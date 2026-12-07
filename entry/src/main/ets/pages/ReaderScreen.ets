@@ -1,0 +1,595 @@
+/**
+ * 墨痕 Mohen - 阅读器（NavDestination，经 router_map 注册）
+ * 对应 Mihon 的 ReaderActivity + reader 模块。
+ *
+ * 支持两种阅读模式（@StorageLink('readerMode') 持久化，PersistentStorage 存储）：
+ * - webtoon：纵向连续滚动（List）
+ * - paged：横向翻页（Swiper）
+ *
+ * 页面加载为 Mihon 式懒加载：fetchPageList 回来即渲染占位，
+ * 后台管线逐页「懒解析图片地址 -> 带头下载 -> 刷新」；
+ * 切章/退出阅读器时管线中止，避免叠加加载。
+ *
+ * 阅读副作用：打开章节即标记已读 + 写入 history；翻页时更新 user_last_page_read；
+ * 关闭阅读器/切章时累加阅读时长。
+ */
+
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { display } from '@kit.ArkUI';
+import { ImageFetcher } from '../common/ImageFetcher';
+import { LocalEventBus, EVENT_HISTORY_CHANGED } from '../common/EventBus';
+import {
+  chapterToSChapter,
+  getAdjacentChapter,
+  getChapterById,
+  getMangaById,
+  markChapterRead,
+  updateLastPageRead,
+  upsertHistory
+} from '../data/MangaRepository';
+import { Chapter, Manga } from '../model/MangaModels';
+import { PageState, ReaderPage, SChapter } from '../model/SourceModels';
+import { CatalogueSource } from '../source/CatalogueSource';
+import { SourceManager } from '../source/SourceManager';
+
+/** 页面管线并发数（解析 + 下载合一） */
+const PAGE_CONCURRENCY: number = 4;
+
+@Component
+export struct ReaderScreen {
+  @State manga: Manga = new Manga();
+  @State chapter: Chapter = new Chapter();
+  @State pageList: ReaderPage[] = [];
+  @State currentPageIndex: number = 0;
+  @State menuVisible: boolean = false;
+  @State loading: boolean = true;
+  @State hasPrev: boolean = false;
+  @State hasNext: boolean = false;
+  @StorageLink('readerMode') readerMode: string = 'webtoon';
+  private chapterId: number = 0;
+  private pathStack: NavPathStack = new NavPathStack();
+  private prevChapter: Chapter | null = null;
+  private nextChapter: Chapter | null = null;
+  private chapterOpenAt: number = 0;
+  private disposed: boolean = false;
+  private pipelineSeq: number = 0;
+  private activeSrc: CatalogueSource | null = null;
+  private activeSch: SChapter | null = null;
+  private scroller: Scroller = new Scroller();
+  private swiperController: SwiperController = new SwiperController();
+  /** 续读恢复页（>0 时在 List 出现后跳转；用后即清） */
+  private pendingRestoreIndex: number = -1;
+
+  aboutToDisappear(): void {
+    this.disposed = true;
+    this.flushReadDuration();
+  }
+
+  private async loadChapter(chapterId: number): Promise<void> {
+    this.loading = true;
+    this.flushReadDuration();
+    this.pipelineSeq += 1;
+    const seq: number = this.pipelineSeq;
+    try {
+      const c = await getChapterById(chapterId);
+      if (c === null) {
+        return;
+      }
+      this.chapter = c;
+      const m = await getMangaById(c.mangaId);
+      if (m === null) {
+        return;
+      }
+      this.manga = m;
+      /** 续读：上次阅读进度有效（0 < lastPageRead < 页数）时恢复到该页 */
+      const restore: number = c.lastPageRead;
+      this.pendingRestoreIndex = -1;
+      const src: CatalogueSource | null = SourceManager.getSourceById(m.sourceId);
+      if (src !== null) {
+        const sch: SChapter = chapterToSChapter(c);
+        const pages = await src.fetchPageList(sch);
+        if (this.disposed || seq !== this.pipelineSeq) {
+          return;
+        }
+        this.pageList = pages;
+        this.currentPageIndex = restore > 0 && restore < pages.length ? restore : 0;
+        if (this.currentPageIndex > 0) {
+          this.pendingRestoreIndex = this.currentPageIndex;
+          this.getUIContext().getPromptAction().showToast({ message: `续读第 ${restore + 1} 页` });
+        }
+        this.startPagePipeline(src, sch, pages, seq);
+      } else {
+        this.pageList = [];
+        this.currentPageIndex = 0;
+      }
+      this.menuVisible = false;
+      await markChapterRead(chapterId, true);
+      await upsertHistory(c.mangaId, chapterId, Date.now(), 0);
+      this.chapterOpenAt = Date.now();
+      await this.refreshNeighbors();
+      LocalEventBus.emit(EVENT_HISTORY_CHANGED);
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(0x0000, 'MohenReader', `loadChapter ${chapterId} failed: ${err.message}`);
+      if (seq === this.pipelineSeq) {
+        this.pageList = [];
+        this.getUIContext().getPromptAction().showToast({ message: '页面加载失败，请检查网络' });
+      }
+    } finally {
+      if (seq === this.pipelineSeq) {
+        this.loading = false;
+      }
+    }
+  }
+
+  /** 把当前章节的阅读时长落库（切章/退出时调用；用 chapterOpenAt==0 防重） */
+  private flushReadDuration(): void {
+    if (this.chapterOpenAt === 0 || this.chapter.id === 0) {
+      return;
+    }
+    const elapsed: number = Date.now() - this.chapterOpenAt;
+    this.chapterOpenAt = 0;
+    if (elapsed > 0) {
+      upsertHistory(this.chapter.mangaId, this.chapter.id, Date.now(), elapsed)
+        .then(() => {
+          LocalEventBus.emit(EVENT_HISTORY_CHANGED);
+        })
+        .catch(() => {
+        });
+    }
+  }
+
+  /**
+   * 逐页后台管线：按序 4 并发处理 ——
+   * 懒解析图片地址（fetchPageList 未带回时）→ 有防盗链头的经 ImageFetcher
+   * 下载到本地 file:// 再显示；无头源直接用远程地址。
+   * disposed（退出阅读器）或 seq 变化（切章）时中止后续页。
+   */
+  private startPagePipeline(src: CatalogueSource, sch: SChapter, pages: ReaderPage[], seq: number): void {
+    this.activeSrc = src;
+    this.activeSch = sch;
+    const headers: Record<string, string> = src.getImageHeaders();
+    const hasHeaders: boolean = Object.keys(headers).length > 0;
+    let next: number = 0;
+    for (let w = 0; w < PAGE_CONCURRENCY; w++) {
+      const step: () => void = (): void => {
+        if (this.disposed || seq !== this.pipelineSeq) {
+          return;
+        }
+        const i: number = next;
+        next++;
+        if (i >= pages.length) {
+          return;
+        }
+        this.processPage(src, sch, pages[i], headers, hasHeaders)
+          .finally(() => {
+            step();
+          });
+      };
+      step();
+    }
+  }
+
+  /** 失败页点击重试（单页重新走解析 + 下载） */
+  private retryPage(p: ReaderPage): void {
+    hilog.info(0x0000, 'MohenRetry', `retryPage enter idx=${p.index} state=${p.state} url=${p.url}`);
+    const src: CatalogueSource | null = this.activeSrc;
+    const sch: SChapter | null = this.activeSch;
+    if (src === null || sch === null) {
+      return;
+    }
+    const headers: Record<string, string> = src.getImageHeaders();
+    const hasHeaders: boolean = Object.keys(headers).length > 0;
+    p.state = PageState.LOADING;
+    this.processPage(src, sch, p, headers, hasHeaders)
+      .catch(() => {
+        p.state = PageState.ERROR;
+      });
+  }
+
+  private async processPage(src: CatalogueSource, sch: SChapter, p: ReaderPage,
+    headers: Record<string, string>, hasHeaders: boolean): Promise<void> {
+    /** 单页最多尝试 3 次（瞬时 403 挑战/网络抖动），间隔递增退避 */
+    const MAX_ATTEMPTS: number = 3;
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      if (this.disposed) {
+        return;
+      }
+      p.state = PageState.LOADING;
+      try {
+        let remote: string = p.imageUrl;
+        if (remote === '' && p.url !== '') {
+          remote = await src.fetchPageImageUrl(sch, p);
+        }
+        if (remote === '') {
+          throw new Error(`page ${p.index} imageUrl empty`);
+        }
+        if (hasHeaders) {
+          p.imageUrl = await ImageFetcher.fetchToFile(remote, headers);
+        } else {
+          p.imageUrl = remote;
+        }
+        p.state = PageState.READY;
+        hilog.info(0x0000, 'MohenRetry', `processPage idx=${p.index} READY remote=${remote.slice(0, 60)}`);
+        return;
+      } catch (e) {
+        const msg: string = e instanceof Error ? e.message : `${e}`;
+        hilog.info(0x0000, 'MohenRetry', `processPage idx=${p.index} attempt=${attempt} failed: ${msg}`);
+        if (attempt >= MAX_ATTEMPTS) {
+          p.state = PageState.ERROR;
+        } else {
+          await ReaderScreen.delay(800 * attempt);
+        }
+      }
+    }
+  }
+
+  private static delay(ms: number): Promise<void> {
+    return new Promise<void>((resolve: (value: void) => void) => {
+      setTimeout(() => {
+        resolve();
+      }, ms);
+    });
+  }
+
+  private async refreshNeighbors(): Promise<void> {
+    this.prevChapter = await getAdjacentChapter(this.chapter.mangaId, this.chapter.order, -1);
+    this.nextChapter = await getAdjacentChapter(this.chapter.mangaId, this.chapter.order, 1);
+    this.hasPrev = this.prevChapter !== null;
+    this.hasNext = this.nextChapter !== null;
+  }
+
+  private onPageChanged(index: number): void {
+    this.currentPageIndex = index;
+    if (this.chapter.id > 0) {
+      updateLastPageRead(this.chapter.id, index).catch(() => {
+      });
+    }
+  }
+
+  /** 跳到指定页（滑杆拖动结束 / 翻页按钮用） */
+  private jumpToPage(index: number): void {
+    const total: number = this.pageList.length;
+    if (total === 0) {
+      return;
+    }
+    const i: number = Math.max(0, Math.min(total - 1, Math.round(index)));
+    if (i === this.currentPageIndex) {
+      return;
+    }
+    this.currentPageIndex = i;
+    if (this.readerMode === 'paged') {
+      this.swiperController.changeIndex(i, false);
+    } else {
+      this.scroller.scrollToIndex(i, false);
+    }
+  }
+
+  /**
+   * 内容区点击（Mihon tap zones）：
+   * - paged：左 1/3 上一页，右 1/3 下一页，中间切菜单
+   * - webtoon：点击切菜单
+   */
+  private onReaderTap(event: ClickEvent): void {
+    if (this.readerMode === 'paged') {
+      const widthPx: number = display.getDefaultDisplaySync().width;
+      const x: number = event.windowX;
+      if (x < widthPx / 3) {
+        if (this.currentPageIndex > 0) {
+          this.swiperController.showPrevious();
+        }
+        return;
+      }
+      if (x > widthPx * 2 / 3) {
+        if (this.currentPageIndex < this.pageList.length - 1) {
+          this.swiperController.showNext();
+        }
+        return;
+      }
+    }
+    this.menuVisible = !this.menuVisible;
+  }
+
+  private goPrevChapter(): void {
+    if (this.prevChapter !== null) {
+      this.loadChapter(this.prevChapter.id);
+    }
+  }
+
+  private goNextChapter(): void {
+    if (this.nextChapter !== null) {
+      this.loadChapter(this.nextChapter.id);
+    }
+  }
+
+  private toggleMode(): void {
+    this.readerMode = this.readerMode === 'webtoon' ? 'paged' : 'webtoon';
+  }
+
+  build() {
+    NavDestination() {
+      Stack() {
+        if (this.loading) {
+          this.loadingBuilder()
+        } else {
+          if (this.pageList.length === 0) {
+            this.errorBuilder()
+          } else {
+            Stack({ alignContent: Alignment.Center }) {
+              if (this.readerMode === 'paged') {
+                this.pagedBuilder()
+              } else {
+                this.webtoonBuilder()
+              }
+            }
+            .width('100%')
+            .height('100%')
+            .onClick((event: ClickEvent) => {
+              this.onReaderTap(event);
+            })
+          }
+        }
+        if (this.menuVisible) {
+          this.menuBuilder()
+        }
+      }
+      .width('100%')
+      .height('100%')
+    }
+    .hideTitleBar(true)
+    .backgroundColor(Color.Black)
+    .onReady((ctx: NavDestinationContext) => {
+      this.pathStack = ctx.pathStack;
+      if (typeof ctx.pathInfo.param === 'number') {
+        this.chapterId = ctx.pathInfo.param;
+        this.loadChapter(this.chapterId);
+      }
+    })
+  }
+
+  @Builder
+  loadingBuilder() {
+    Column({ space: 12 }) {
+      LoadingProgress()
+        .width(36)
+        .height(36)
+        .color('#99FFFFFF')
+      Text('正在加载章节...')
+        .fontSize(13)
+        .fontColor('#80FFFFFF')
+    }
+    .justifyContent(FlexAlign.Center)
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  errorBuilder() {
+    Column({ space: 14 }) {
+      Text('页面加载失败')
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
+        .fontColor('#CCFFFFFF')
+      Text('请检查网络后重试')
+        .fontSize(13)
+        .fontColor('#80FFFFFF')
+      Button('重试')
+        .height(36)
+        .fontSize(14)
+        .backgroundColor('#33FFFFFF')
+        .fontColor(Color.White)
+        .padding({ left: 24, right: 24 })
+        .onClick(() => {
+          if (this.chapter.id > 0) {
+            this.loadChapter(this.chapter.id);
+          }
+        })
+    }
+    .justifyContent(FlexAlign.Center)
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  webtoonBuilder() {
+    List({ scroller: this.scroller }) {
+      ForEach(this.pageList, (p: ReaderPage) => {
+        ListItem() {
+          ReaderPageItem({ page: p, mangaTitle: this.manga.title, chapterName: this.chapter.name,
+            onRetry: (): void => {
+              this.retryPage(p);
+            } })
+        }
+      }, (p: ReaderPage) => `rp-${this.chapter.id}-${p.index}`)
+    }
+    .width('100%')
+    .height('100%')
+    .onScrollIndex((first: number) => {
+      this.onPageChanged(first);
+    })
+    .onAppear(() => {
+      if (this.pendingRestoreIndex > 0) {
+        const idx: number = this.pendingRestoreIndex;
+        this.pendingRestoreIndex = -1;
+        this.scroller.scrollToIndex(idx, false);
+      }
+    })
+  }
+
+  @Builder
+  pagedBuilder() {
+    Swiper(this.swiperController) {
+      ForEach(this.pageList, (p: ReaderPage) => {
+        ReaderPageItem({ page: p, mangaTitle: this.manga.title, chapterName: this.chapter.name,
+          onRetry: (): void => {
+            this.retryPage(p);
+          } })
+      }, (p: ReaderPage) => `rp-${this.chapter.id}-${p.index}`)
+    }
+    .loop(false)
+    .indicator(false)
+    .index(this.currentPageIndex)
+    .width('100%')
+    .height('100%')
+    .onChange((index: number) => {
+      this.onPageChanged(index);
+    })
+  }
+
+  @Builder
+  menuBuilder() {
+    Column() {
+      Row({ space: 12 }) {
+        Text('‹')
+          .fontSize(30)
+          .fontColor(Color.White)
+          .onClick(() => {
+            this.pathStack.pop();
+          })
+        Column({ space: 3 }) {
+          Text(this.manga.title)
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Color.White)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.chapter.name)
+            .fontSize(12)
+            .fontColor('#99FFFFFF')
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+      .backgroundColor('#CC000000')
+
+      Blank()
+
+      Column({ space: 12 }) {
+        Row({ space: 10 }) {
+          Text(`${this.currentPageIndex + 1}`)
+            .fontSize(13)
+            .fontColor('#B3FFFFFF')
+          Slider({
+            value: this.currentPageIndex,
+            min: 0,
+            max: Math.max(1, this.pageList.length - 1),
+            step: 1,
+            style: SliderStyle.OutSet
+          })
+            .layoutWeight(1)
+            .blockColor(Color.White)
+            .trackColor('#33FFFFFF')
+            .selectedColor('#80FFFFFF')
+            .onChange((value: number, mode: SliderChangeMode) => {
+              if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+                this.jumpToPage(value);
+              }
+            })
+          Text(`${this.pageList.length}`)
+            .fontSize(13)
+            .fontColor('#B3FFFFFF')
+        }
+        .width('100%')
+        Row({ space: 10 }) {
+          Button('上一章')
+            .enabled(this.hasPrev)
+            .height(36)
+            .fontSize(13)
+            .backgroundColor('#26FFFFFF')
+            .fontColor(Color.White)
+            .layoutWeight(1)
+            .onClick(() => {
+              this.goPrevChapter();
+            })
+          Button(this.readerMode === 'webtoon' ? '切换为翻页' : '切换为纵向')
+            .height(36)
+            .fontSize(13)
+            .backgroundColor('#26FFFFFF')
+            .fontColor(Color.White)
+            .layoutWeight(1)
+            .onClick(() => {
+              this.toggleMode();
+            })
+          Button('下一章')
+            .enabled(this.hasNext)
+            .height(36)
+            .fontSize(13)
+            .backgroundColor('#26FFFFFF')
+            .fontColor(Color.White)
+            .layoutWeight(1)
+            .onClick(() => {
+              this.goNextChapter();
+            })
+        }
+        .width('100%')
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 14, bottom: 24 })
+      .backgroundColor('#CC000000')
+    }
+    .width('100%')
+    .height('100%')
+  }
+}
+
+@Builder
+export function ReaderBuilder(name: string) {
+  if (name === 'reader') {
+    ReaderScreen()
+  }
+}
+
+/** 单页视图：@ObjectLink 感知懒加载管线对该页 state/imageUrl 的改写 */
+@Component
+struct ReaderPageItem {
+  @ObjectLink page: ReaderPage;
+  @Prop mangaTitle: string;
+  @Prop chapterName: string;
+  onRetry: () => void = (): void => {
+  };
+
+  build() {
+    if (this.page.state === PageState.READY && this.page.imageUrl !== '') {
+      Image(this.page.imageUrl)
+        .width('100%')
+        .objectFit(ImageFit.Contain)
+        .interpolation(ImageInterpolation.High)
+    } else {
+      Column({ space: 14 }) {
+        if (this.page.state === PageState.ERROR) {
+          Text('图片加载失败，点击重试')
+            .fontSize(13)
+            .fontColor('#80FFFFFF')
+        } else {
+          LoadingProgress()
+            .width(28)
+            .height(28)
+            .color('#66FFFFFF')
+        }
+        Text(`${this.page.index + 1}`)
+          .fontSize(48)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#66FFFFFF')
+        Text(`${this.mangaTitle} · ${this.chapterName}`)
+          .fontSize(13)
+          .fontColor('#40FFFFFF')
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .width('100%')
+      .height(560)
+      .justifyContent(FlexAlign.Center)
+      .backgroundColor('#141414')
+      .onClick(() => {
+        if (this.page.state === PageState.ERROR) {
+          this.onRetry();
+        }
+      })
+    }
+  }
+}

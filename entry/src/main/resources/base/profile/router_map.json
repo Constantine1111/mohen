@@ -1,0 +1,29 @@
+{
+  "routerMap": [
+    {
+      "buildFunction": "MangaDetailBuilder",
+      "name": "mangaDetail",
+      "pageSourceFile": "src/main/ets/pages/MangaDetailPage.ets"
+    },
+    {
+      "buildFunction": "ReaderBuilder",
+      "name": "reader",
+      "pageSourceFile": "src/main/ets/pages/ReaderScreen.ets"
+    },
+    {
+      "buildFunction": "SourceManageBuilder",
+      "name": "sourceManage",
+      "pageSourceFile": "src/main/ets/pages/SourceManagePage.ets"
+    },
+    {
+      "buildFunction": "DebugConsoleBuilder",
+      "name": "debugConsole",
+      "pageSourceFile": "src/main/ets/pages/DebugConsolePage.ets"
+    },
+    {
+      "buildFunction": "PluginRepoBuilder",
+      "name": "pluginRepo",
+      "pageSourceFile": "src/main/ets/pages/PluginRepoPage.ets"
+    }
+  ]
+}

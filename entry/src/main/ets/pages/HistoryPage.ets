@@ -1,0 +1,171 @@
+/**
+ * 墨痕 Mohen - 历史页
+ * 对应 Mihon 的 HistoryScreen。阅读器完成后由其写入 history 表。
+ */
+
+import { formatDateTime } from '../common/DateUtils';
+import { ImageFetcher } from '../common/ImageFetcher';
+import { LocalEventBus, EVENT_HISTORY_CHANGED } from '../common/EventBus';
+import { getHistory } from '../data/MangaRepository';
+import { HistoryItem } from '../model/MangaModels';
+import { SourceManager } from '../source/SourceManager';
+
+@Component
+export struct HistoryPage {
+  @Consume('navPathStack') navPathStack: NavPathStack;
+  @State historyList: HistoryItem[] = [];
+  @State loading: boolean = true;
+  /** 源要求带头下载时的封面本地路径（远程 URL -> file://） */
+  @State coverFiles: Map<string, string> = new Map();
+  private historyListener: () => void = (): void => {
+    this.loadHistory();
+  };
+
+  aboutToAppear(): void {
+    LocalEventBus.on(EVENT_HISTORY_CHANGED, this.historyListener);
+    this.loadHistory();
+  }
+
+  aboutToDisappear(): void {
+    LocalEventBus.off(EVENT_HISTORY_CHANGED, this.historyListener);
+  }
+
+  async loadHistory(): Promise<void> {
+    try {
+      this.historyList = await getHistory();
+      this.resolveCovers();
+    } catch (e) {
+      this.historyList = [];
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /** 历史条目的源声明了图片请求头时，封面需带头下载到本地再显示 */
+  private resolveCovers(): void {
+    for (const item of this.historyList) {
+      const url: string = item.coverUrl;
+      if (url === '' || this.coverFiles.has(url)) {
+        continue;
+      }
+      const src = SourceManager.getSourceById(item.sourceId);
+      if (src === null) {
+        continue;
+      }
+      const headers: Record<string, string> = src.getImageHeaders();
+      if (Object.keys(headers).length === 0) {
+        continue;
+      }
+      ImageFetcher.fetchToFile(url, headers)
+        .then((fileUri: string) => {
+          this.coverFiles.set(url, fileUri);
+        })
+        .catch(() => {
+        });
+    }
+  }
+
+  build() {
+    Column() {
+      this.headerBuilder()
+      if (this.loading) {
+        LoadingProgress()
+          .width(36)
+          .height(36)
+          .margin({ top: 120 })
+      } else {
+        if (this.historyList.length === 0) {
+          this.emptyBuilder()
+        } else {
+          List({ space: 0 }) {
+            ForEach(this.historyList, (item: HistoryItem) => {
+              ListItem() {
+                Row({ space: 12 }) {
+                  if (item.coverUrl !== '') {
+                    Image(this.coverFiles.get(item.coverUrl) ?? item.coverUrl)
+                      .width(44)
+                      .height(60)
+                      .objectFit(ImageFit.Cover)
+                      .borderRadius(6)
+                      .backgroundColor($r('app.color.divider'))
+                  } else {
+                    Column() {
+                      Text(item.mangaTitle)
+                        .fontSize(10)
+                        .fontColor($r('app.color.text_secondary'))
+                        .maxLines(2)
+                        .textAlign(TextAlign.Center)
+                    }
+                    .width(44)
+                    .height(60)
+                    .borderRadius(6)
+                    .backgroundColor($r('app.color.card_bg'))
+                    .justifyContent(FlexAlign.Center)
+                    .padding(4)
+                  }
+
+                  Column({ space: 4 }) {
+                    Text(item.mangaTitle)
+                      .fontSize(15)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.text_primary'))
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text(`${item.chapterName} · ${formatDateTime(item.readAt)}`)
+                      .fontSize(12)
+                      .fontColor($r('app.color.text_secondary'))
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
+                }
+                .width('100%')
+                .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+                .onClick(() => {
+                  this.navPathStack.pushPathByName('mangaDetail', item.mangaId);
+                })
+              }
+            }, (item: HistoryItem) => `his-${item.historyId}`)
+          }
+          .layoutWeight(1)
+          .divider({
+            strokeWidth: 1,
+            color: $r('app.color.divider'),
+            startMargin: 72,
+            endMargin: 16
+          })
+        }
+      }
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  headerBuilder() {
+    Row() {
+      Text('历史')
+        .fontSize(26)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+    }
+    .width('100%')
+    .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+  }
+
+  @Builder
+  emptyBuilder() {
+    Column({ space: 10 }) {
+      Text('暂无阅读历史')
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary'))
+      Text('开始阅读后，这里会显示你的足迹')
+        .fontSize(13)
+        .fontColor($r('app.color.text_secondary'))
+    }
+    .width('100%')
+    .margin({ top: 140 })
+  }
+}

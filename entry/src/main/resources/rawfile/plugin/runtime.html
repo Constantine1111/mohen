@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>mochen-runtime</title>
+</head>
+<body>
+<script>
+(function () {
+  var plugins = {};
+  var pendingHttp = {};
+  var httpSeq = 0;
+
+  function env(payload) {
+    return JSON.stringify(payload);
+  }
+
+  /** 插件可见的宿主 API（mochen.http.get 走原生网络，含 cookie jar） */
+  window.mochen = {
+    http: {
+      get: function (url, headers) {
+        return new Promise(function (resolve, reject) {
+          httpSeq += 1;
+          var id = 'http_' + httpSeq;
+          pendingHttp[id] = { resolve: resolve, reject: reject };
+          try {
+            mohenBridge.httpGet(id, url, JSON.stringify(headers || {}));
+          } catch (e) {
+            delete pendingHttp[id];
+            reject(new Error('bridge httpGet failed: ' + String(e)));
+          }
+        });
+      }
+    },
+    log: function (msg) {
+      try {
+        mohenBridge.log(String(msg));
+      } catch (e) {
+      }
+    }
+  };
+
+  /** 原生注入的宿主入口（runJavaScript 调用） */
+  window.__mohenHost = {
+    onHttpResult: function (id, payloadJson) {
+      var entry = pendingHttp[id];
+      if (!entry) {
+        return;
+      }
+      delete pendingHttp[id];
+      var payload = null;
+      try {
+        payload = JSON.parse(payloadJson);
+      } catch (e) {
+        entry.reject(new Error('bad http payload'));
+        return;
+      }
+      if (payload && payload.ok) {
+        entry.resolve(payload.data);
+      } else {
+        entry.reject(new Error((payload && payload.error) || 'http failed'));
+      }
+    },
+    loadPlugin: function (pid, code) {
+      try {
+        var factory = new Function('mochen', String(code) +
+          '\n;return (typeof source !== "undefined" && source !== null) ? source : null;');
+        var inst = factory(window.mochen);
+        if (!inst) {
+          mohenBridge.log('plugin load failed (no source object): ' + pid);
+          return;
+        }
+        plugins[pid] = inst;
+        mohenBridge.log('plugin loaded: ' + pid);
+      } catch (e) {
+        mohenBridge.log('plugin load error: ' + pid + ' ' + String(e));
+      }
+    },
+    invoke: function (callId, pid, method, argsJson) {
+      var plugin = plugins[pid];
+      if (!plugin) {
+        mohenBridge.onResult(callId, env({ ok: false, error: 'plugin not loaded: ' + pid }));
+        return;
+      }
+      var fn = plugin[method];
+      if (typeof fn !== 'function') {
+        mohenBridge.onResult(callId, env({ ok: false, error: 'method not found: ' + method }));
+        return;
+      }
+      var args = [];
+      try {
+        args = JSON.parse(argsJson || '[]');
+      } catch (e) {
+        mohenBridge.onResult(callId, env({ ok: false, error: 'bad invoke args' }));
+        return;
+      }
+      Promise.resolve()
+        .then(function () {
+          return fn.apply(plugin, args);
+        })
+        .then(function (r) {
+          mohenBridge.onResult(callId, env({ ok: true, data: (r === undefined ? null : r) }));
+        })
+        .catch(function (e) {
+          mohenBridge.onResult(callId, env({ ok: false, error: String((e && e.message) || e) }));
+        });
+    }
+  };
+  try {
+    mohenBridge.log('mochen runtime booted');
+  } catch (e) {
+  }
+})();
+</script>
+</body>
+</html>

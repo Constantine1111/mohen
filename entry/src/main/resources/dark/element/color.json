@@ -1,0 +1,36 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#000000"
+    },
+    {
+      "name": "page_bg",
+      "value": "#111114"
+    },
+    {
+      "name": "card_bg",
+      "value": "#1D1D21"
+    },
+    {
+      "name": "text_primary",
+      "value": "#F0FFFFFF"
+    },
+    {
+      "name": "text_secondary",
+      "value": "#99FFFFFF"
+    },
+    {
+      "name": "divider",
+      "value": "#14FFFFFF"
+    },
+    {
+      "name": "accent",
+      "value": "#7C8CFF"
+    },
+    {
+      "name": "badge_bg",
+      "value": "#99FFFFFF"
+    }
+  ]
+}

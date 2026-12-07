@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "app.mohen.reader",
+    "vendor": "Mohen",
+    "versionCode": 1000702,
+    "versionName": "0.7.2",
+    "icon": "$media:layered_image",
+    "label": "$string:app_name"
+  }
+}

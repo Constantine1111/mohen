@@ -1,0 +1,52 @@
+/**
+ * 墨痕 Mohen - 图源抽象基类
+ * 对应 Mihon source-api 的 CatalogueSource + HttpSource 契约。
+ * 内置图源直接继承本类；未来的 JS 插件图源在适配层实现同样的方法集。
+ */
+
+import { MangasPage, ReaderPage, SChapter, SManga } from '../model/SourceModels';
+
+export abstract class CatalogueSource {
+  /** 图源唯一 ID（上游用 name+lang 的 MD5 前缀；内置源用 10 万起的固定段） */
+  abstract getId(): number;
+
+  abstract getName(): string;
+
+  /** BCP-47 语言标签 */
+  abstract getLang(): string;
+
+  abstract fetchPopularManga(page: number): Promise<MangasPage>;
+
+  abstract fetchLatestUpdates(page: number): Promise<MangasPage>;
+
+  abstract fetchSearchManga(page: number, query: string): Promise<MangasPage>;
+
+  /** 拉取漫画详情（封面/简介/作者/状态等） */
+  abstract fetchMangaDetails(manga: SManga): Promise<SManga>;
+
+  /** 拉取章节列表 */
+  abstract fetchChapterList(manga: SManga): Promise<SChapter[]>;
+
+  /** 拉取某一章的页面列表 */
+  abstract fetchPageList(chapter: SChapter): Promise<ReaderPage[]>;
+
+  /**
+   * 单页图片地址懒解析：fetchPageList 未带回 imageUrl 的页由阅读器逐页调用。
+   * 默认实现直接返回页上已有地址（内置源 fetchPageList 一次性带回全部地址）；
+   * JS 插件源覆盖本方法走运行时 fetchPageImage。
+   */
+  fetchPageImageUrl(chapter: SChapter, page: ReaderPage): Promise<string> {
+    return Promise.resolve(page.imageUrl);
+  }
+
+  /**
+   * 图片（封面/正文）请求需要附加的头（如 Referer / UA 防盗链）。
+   * 返回空对象表示图片可直连加载（Image 组件直接用远程 URL）；
+   * 非空时 UI 层需经 ImageFetcher 带头下载到本地 file:// 再显示。
+   * 对应 Mihon 的 headersBuilder()（Coil 加载图片时注入）。
+   */
+  getImageHeaders(): Record<string, string> {
+    const empty: Record<string, string> = {};
+    return empty;
+  }
+}

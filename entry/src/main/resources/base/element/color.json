@@ -1,0 +1,40 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "page_bg",
+      "value": "#F4F4F6"
+    },
+    {
+      "name": "card_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "text_primary",
+      "value": "#E5000000"
+    },
+    {
+      "name": "text_secondary",
+      "value": "#99000000"
+    },
+    {
+      "name": "divider",
+      "value": "#14000000"
+    },
+    {
+      "name": "accent",
+      "value": "#3D5AFE"
+    },
+    {
+      "name": "badge_bg",
+      "value": "#99000000"
+    },
+    {
+      "name": "danger",
+      "value": "#E5484D"
+    }
+  ]
+}

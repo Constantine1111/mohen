@@ -1,0 +1,24 @@
+/node_modules
+**/node_modules
+/oh_modules
+**/oh_modules
+/local.properties
+/.idea
+**/build
+/.hvigor
+.cxx
+**/.cxx
+/.clangd
+/.clang-format
+/.clang-tidy
+**/.test
+/.appanalyzer
+/.cache
+/.verify
+# 独立仓库（Gitee 分发，自带 .git）
+/mohen-plugins
+# 签名材料（含密钥口令，不入库；克隆后参照 build-profile.example.json5 配置）
+/build-profile.json5
+# OS junk
+Thumbs.db
+.DS_Store

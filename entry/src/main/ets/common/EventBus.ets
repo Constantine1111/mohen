@@ -1,0 +1,47 @@
+/**
+ * 墨痕 Mohen - 轻量事件总线
+ * 用于跨页面通知（如：详情页收藏变更 -> 书架页刷新）。
+ * V1 状态管理下 @State 无法跨树自动同步，用此中心解耦。
+ */
+
+export const EVENT_LIBRARY_CHANGED: string = 'library_changed';
+export const EVENT_HISTORY_CHANGED: string = 'history_changed';
+export const EVENT_CATEGORY_CHANGED: string = 'category_changed';
+export const EVENT_SOURCE_CHANGED: string = 'source_changed';
+export const EVENT_DEBUG_LOG: string = 'debug_log';
+
+export class LocalEventBus {
+  private static listeners: Map<string, Array<() => void>> =
+    new Map<string, Array<() => void>>();
+
+  static on(event: string, listener: () => void): void {
+    const arr: Array<() => void> | undefined = LocalEventBus.listeners.get(event);
+    if (arr === undefined) {
+      LocalEventBus.listeners.set(event, [listener]);
+    } else {
+      arr.push(listener);
+    }
+  }
+
+  static off(event: string, listener: () => void): void {
+    const arr: Array<() => void> | undefined = LocalEventBus.listeners.get(event);
+    if (arr === undefined) {
+      return;
+    }
+    const idx: number = arr.indexOf(listener);
+    if (idx >= 0) {
+      arr.splice(idx, 1);
+    }
+  }
+
+  static emit(event: string): void {
+    const arr: Array<() => void> | undefined = LocalEventBus.listeners.get(event);
+    if (arr === undefined) {
+      return;
+    }
+    const snapshot: Array<() => void> = arr.slice();
+    for (const listener of snapshot) {
+      listener();
+    }
+  }
+}

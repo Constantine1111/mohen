@@ -1,0 +1,216 @@
+/**
+ * 墨痕 Mohen - 图源管理页（NavDestination，经 router_map 注册）
+ * 对应 Mihon 的 SourcesScreen（源列表 + 启用开关）。
+ */
+
+import { picker } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
+import { getDisabledSourceIds, setSourceEnabled } from '../data/MangaRepository';
+import { ImportedPluginStore } from '../plugin/ImportedPluginStore';
+import { JSPluginSourceAdapter } from '../plugin/JSPluginSourceAdapter';
+import { PluginManager } from '../plugin/PluginManager';
+import { CatalogueSource } from '../source/CatalogueSource';
+import { SourceManager } from '../source/SourceManager';
+
+@Component
+struct SourceManagePage {
+  @State sources: CatalogueSource[] = [];
+  @State disabledIds: Set<number> = new Set();
+  @State importing: boolean = false;
+  private pathStack: NavPathStack = new NavPathStack();
+
+  aboutToAppear(): void {
+    this.load();
+  }
+
+  private async load(): Promise<void> {
+    try {
+      this.disabledIds = await getDisabledSourceIds();
+      this.sources = SourceManager.getSources();
+    } catch (e) {
+      this.sources = SourceManager.getSources();
+    }
+  }
+
+  private async toggleSource(id: number, enabled: boolean): Promise<void> {
+    const next: Set<number> = new Set(this.disabledIds);
+    if (enabled) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    this.disabledIds = next;
+    try {
+      await setSourceEnabled(id, enabled);
+      LocalEventBus.emit(EVENT_SOURCE_CHANGED);
+    } catch (e) {
+      this.getUIContext().getPromptAction().showToast({ message: '保存失败' });
+      this.load();
+    }
+  }
+
+  /** 选 .js 文件 → 校验导入 → 刷新列表 */
+  private async pickAndImport(): Promise<void> {
+    if (this.importing) {
+      return;
+    }
+    const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
+    const opts: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
+    opts.maxSelectNumber = 1;
+    opts.fileSuffixFilters = ['.js'];
+    try {
+      const uris: string[] = await docPicker.select(opts);
+      if (uris.length === 0) {
+        return;
+      }
+      this.importing = true;
+      const code: string = ImportedPluginStore.readTextFromUri(uris[0]);
+      const fileName: string = uris[0].substring(uris[0].lastIndexOf('/') + 1);
+      await PluginManager.importPlugin(fileName, code);
+      SourceManager.invalidate();
+      LocalEventBus.emit(EVENT_SOURCE_CHANGED);
+      this.getUIContext().getPromptAction().showToast({ message: '导入成功' });
+      this.load();
+    } catch (e) {
+      const err = e as BusinessError;
+      this.getUIContext().getPromptAction()
+        .showToast({ message: `导入失败: ${err.message ?? '未知错误'}` });
+    } finally {
+      this.importing = false;
+    }
+  }
+
+  /** 删除导入插件（确认后） */
+  private confirmRemove(id: number, name: string): void {
+    AlertDialog.show({
+      title: '删除插件',
+      message: `确定删除「${name}」吗？相关收藏与进度记录保留。`,
+      primaryButton: {
+        value: '取消',
+        action: (): void => {
+        }
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: $r('app.color.danger'),
+        action: (): void => {
+          const ok: boolean = PluginManager.removePlugin(id);
+          if (ok) {
+            SourceManager.invalidate();
+            LocalEventBus.emit(EVENT_SOURCE_CHANGED);
+            this.getUIContext().getPromptAction().showToast({ message: '已删除' });
+          } else {
+            this.getUIContext().getPromptAction().showToast({ message: '删除失败' });
+          }
+          this.load();
+        }
+      }
+    });
+  }
+
+  build() {
+    NavDestination() {
+      Column() {
+        List({ space: 0 }) {
+          ForEach(this.sources, (s: CatalogueSource) => {
+            ListItem() {
+              Row({ space: 12 }) {
+                Column({ space: 3 }) {
+                  Text(s.getName())
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_primary'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(`ID ${s.getId()}`)
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_secondary'))
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+
+                if (s instanceof JSPluginSourceAdapter) {
+                  Text('调试')
+                    .fontSize(13)
+                    .fontColor($r('app.color.accent'))
+                    .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                    .onClick(() => {
+                      this.pathStack.pushPathByName('debugConsole', s.getId());
+                    })
+                  if (PluginManager.isImported(s.getId())) {
+                    Text('删除')
+                      .fontSize(13)
+                      .fontColor($r('app.color.danger'))
+                      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                      .onClick(() => {
+                        this.confirmRemove(s.getId(), s.getName());
+                      })
+                  }
+                }
+
+                Toggle({ type: ToggleType.Switch, isOn: !this.disabledIds.has(s.getId()) })
+                  .selectedColor($r('app.color.accent'))
+                  .onChange((isOn: boolean) => {
+                    if (isOn === !this.disabledIds.has(s.getId())) {
+                      return;
+                    }
+                    this.toggleSource(s.getId(), isOn);
+                  })
+              }
+              .width('100%')
+              .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+              .backgroundColor($r('app.color.card_bg'))
+            }
+          }, (s: CatalogueSource) => `src-${s.getId()}`)
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .divider({
+          strokeWidth: 1,
+          color: $r('app.color.divider'),
+          startMargin: 16,
+          endMargin: 16
+        })
+
+        // 底部导入入口
+        Row({ space: 10 }) {
+          Button('插件仓库')
+            .fontSize(14)
+            .height(42)
+            .layoutWeight(1)
+            .backgroundColor($r('app.color.card_bg'))
+            .fontColor($r('app.color.accent'))
+            .onClick(() => {
+              this.pathStack.pushPathByName('pluginRepo', '');
+            })
+          Button(this.importing ? '导入中…' : '导入插件 (.js)')
+            .fontSize(14)
+            .height(42)
+            .layoutWeight(1)
+            .backgroundColor($r('app.color.accent'))
+            .enabled(!this.importing)
+            .onClick(() => {
+              this.pickAndImport();
+            })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 10, bottom: 14 })
+      }
+      .width('100%')
+      .height('100%')
+    }
+    .title('图源管理')
+    .backgroundColor($r('app.color.page_bg'))
+    .onReady((ctx: NavDestinationContext) => {
+      this.pathStack = ctx.pathStack;
+    })
+  }
+}
+
+@Builder
+export function SourceManageBuilder(name: string) {
+  if (name === 'sourceManage') {
+    SourceManagePage()
+  }
+}

@@ -1,0 +1,492 @@
+# 墨痕 Mohen — 移植工作沉淀文档
+
+> 本文档是 Mihon → HarmonyOS 移植工程的**唯一进度与知识沉淀入口**，供后续接手的智能体或开发者查阅。
+> 每完成一个阶段或踩到新的坑，请更新本文档对应章节。
+
+---
+
+## 1. 项目基本信息
+
+| 项 | 值 |
+|---|---|
+| 中文名 | 墨痕 |
+| 工程名 | Mohen |
+| 工程路径 | `E:\HW\Mohen` |
+| 包名 | `app.mohen.reader` |
+| API Level | 26（`build-profile.json5`） |
+| 设备类型 | phone |
+| 上游项目 | [mihonapp/mihon](https://github.com/mihonapp/mihon)（Android, Kotlin + Compose，Apache-2.0） |
+| 上游源码参考副本 | `C:\Users\11949\AppData\Local\Temp\deveco\mihon`（浅克隆，可能被清理，必要时重新 clone） |
+| 命名由来 | "Mihon" 音译 → 墨痕（"墨之痕迹"，契合漫画阅读） |
+
+## 2. 移植总策略
+
+**这不是代码级移植，而是"设计资产复用 + ArkTS 全量重写"**：
+
+- ✅ 直接复用：SQLite Schema（.sq 文件转 DDL）、source-api 接口契约、页面信息架构、交互设计
+- ✅ 平移改写：Repository 模式、事件通知机制、目录结构
+- ❌ 无法复用：Kotlin/Compose 代码、OkHttp 拦截器体系、APK/DEX 扩展机制、WorkManager/Glance/Shizuku 等 Android 专属能力
+- 🔄 替代实现：图源扩展系统改为 **内置 ArkTS 源 + 远期 JS 插件源（JSVM Kit 沙箱）** 双轨制
+
+## 3. 架构设计
+
+```
+entry/src/main/ets/
+├── entryability/EntryAbility.ets   # 应用入口，onCreate 初始化数据库
+├── model/                          # 数据模型（对应上游 domain/data 模型的实体）
+│   ├── MangaModels.ets             #   Manga/Chapter/Category/HistoryItem + 枚举
+│   └── SourceModels.ets            #   SManga/SChapter/ReaderPage/MangasPage（对应上游 source-api）
+├── data/                           # 数据层
+│   ├── Database.ets                #   RelationalStore 单例 + 建表 DDL（移植自 .sq）
+│   └── MangaRepository.ets         #   漫画/章节/历史的 CRUD（文件级导出函数）
+├── source/                         # 图源层（对应上游 source-api + ExtensionManager）
+│   ├── CatalogueSource.ets         #   图源抽象基类（8 个契约方法）
+│   ├── DemoSource.ets              #   内置演示源（纯本地数据，离线可跑全流程）
+│   ├── MangaDexSource.ets          #   内置真实源（MangaDex JSON API，id 100002）
+│   ├── HttpHelper.ets              #   网络封装（@ohos.net.http）
+│   └── SourceManager.ets           #   图源注册中心
+├── common/                         # 公共工具
+│   ├── EventBus.ets                #   轻量事件总线（跨页刷新，如收藏→书架）
+│   ├── DateUtils.ets               #   时间格式化
+│   └── BackupService.ets           #   备份导出/导入（JSON v1，v0.5）
+├── components/
+│   └── MangaCard.ets               # 封面卡片（书架/探索网格共用）
+└── pages/
+    ├── Index.ets                   # @Entry 主页：Navigation + Tabs（书架/探索/历史/我的）
+    ├── LibraryPage.ets             # 书架（收藏网格 + 分类过滤，v0.5）
+    ├── BrowsePage.ets              # 探索（图源选择 + 搜索 + 热门分页网格）
+    ├── HistoryPage.ets             # 历史列表
+    ├── SettingsPage.ets            # 设置（图源管理/阅读器设置/备份恢复/关于）
+    ├── SourceManagePage.ets        # 图源管理（启停开关，v0.5，NavDestination）
+    ├── MangaDetailPage.ets         # 漫画详情（NavDestination，router_map 注册）
+    └── ReaderScreen.ets            # 阅读器（NavDestination，双模式，见下）
+```
+
+**导航方案**：`Navigation(NavPathStack)` + 系统路由表（`resources/base/profile/router_map.json` + `module.json5` 的 `routerMap` 字段）。主页通过 `@Provide('navPathStack')` 向 Tab 子页共享栈；详情页作为 NavDestination 从 `onReady` 的 `NavDestinationContext` 取栈。
+
+**状态管理**：全局统一 V1（`@Component` + `@State/@Consume/@Prop`），不用 V2，避免混用。
+
+## 4. 数据库 Schema（与上游对照）
+
+`Database.ets` 中的 DDL 移植自上游 `data/src/main/sqldelight/tachiyomi/data/*.sq`：
+
+| 表 | 上游文件 | 差异说明 |
+|---|---|---|
+| manga | manga.sq | 去掉 SQLDelight 适配器类型（Instant/List/JsonObject→INTEGER/TEXT）；`remote_memo` 等列暂缓 |
+| chapter | chapter.sq | 同上 |
+| category | category.sq | ⚠️ 上游列名 `order` 是 SQL 关键字，改名 `sort_order` |
+| manga_category | manga_category.sq | 原样 |
+| history | history.sq | 原样 |
+| source | source.sq | 暂未建（无多源管理时不需要） |
+
+备份兼容性提示：将来做 Mihon `.tachibk` 备份导入时，按此列名映射还原即可。
+
+## 5. 进度看板
+
+### ✅ 已完成（2026-12-03，v0.1 骨架）
+- [x] 工程脚手架（devecocli create，API 26）
+- [x] 数据库六表 Schema + RelationalStore 单例封装
+- [x] source-api 契约层（SManga/SChapter/ReaderPage/MangasPage + CatalogueSource 抽象基类）
+- [x] 内置演示图源 DemoSource（30 部示例漫画/搜索/详情/12 级章节，纯离线）
+- [x] 四 Tab 主页骨架：书架（收藏网格）/ 探索（源选择+搜索+分页）/ 历史 / 我的
+- [x] 漫画详情页：详情初始化、章节同步入库、收藏切换（事件总线通知书架刷新）、章节排序切换
+- [x] 深色模式颜色资源（base/dark 双份 color.json）
+- [x] `devecocli build` 构建通过
+
+### ✅ 已完成（2026-12-04，v0.2 阅读器）
+- [x] 阅读器 ReaderScreen（NavDestination）：**纵向滚动（webtoon，List）** 与 **横向翻页（paged，Swiper）** 双模式
+- [x] 阅读模式持久化：`PersistentStorage.persistProp('readerMode')` + `@StorageLink`
+- [x] 阅读副作用链路：开章标记已读（user_read）→ 翻页写进度（user_last_page_read）→ 退出/切章累加时长（history.read_duration upsert）
+- [x] 历史页写入闭环：阅读产生 history 记录 → 事件总线 `EVENT_HISTORY_CHANGED` → 历史页/详情页自动刷新
+- [x] 详情页「开始阅读」：定位第一个未读章节；章节行点击直读该章
+- [x] 阅读菜单栏：点击呼出/隐藏（书名/章节名/页码指示/上一章/模式切换/下一章）
+- [x] 数据层新增：getChapterById / chapterToSChapter / markChapterRead / updateLastPageRead / upsertHistory / getFirstUnreadChapter / getAdjacentChapter
+
+### ✅ 已完成（2026-12-04，v0.3 真实网络图源）
+- [x] **MangaDex 图源**（`source/MangaDexSource.ets`，id 100002）：热门/最新/搜索列表、详情（含作者）、章节列表（zh/zh-hk/en 过滤）、at-home 页面列表；纯 JSON API，**无需 HTML 解析**
+- [x] SourceManager 注册 MangaDexSource（探索页源切换 chips 出现两个源）
+- [x] 网络失败 UI 反馈：探索页列表加载/翻页失败 toast；详情页加载失败 toast；阅读器页面加载失败 toast
+- [x] 阅读器空页面错误态：`errorBuilder`（错误文案 + 重试按钮，重试重拉 `fetchPageList`）
+- [x] 设置页图源数动态化（`SourceManager.getSources().length`，不再硬编码）
+- [x] `arkts_check`（仅 SDK 误报）+ `devecocli build` 构建通过
+
+**真机验证结论（2026-12-04 晚）**：
+- ✅ **MangaDex 真机基本可用**：UA 改为中性 `Mohen/0.3 (HarmonyOS)` 后列表/详情/阅读器图片全部正常（之前伪装 Chrome UA 被 302 到 JS 挑战页）
+- ✅ MangaDex 列表加 `availableTranslatedLanguage[]=zh/zh-hk/en` 过滤：修复「热门榜大作因版权下架中英章节、点开章节目录为 0」的问题（榜首 Solo Leveling 32 万关注但 en/zh 章节已删）
+- ⚠️ MangaDex 到 45.129.229.x 的链路丢包严重，偶发 `2300016 HTTP2 framing layer` 错误（HttpHelper 待加重试）
+- ❌ **拷贝漫画源（CopyMangaSource，id 100003）已写完但真机被阻断**：api.2025copy.com 的 CDN 按 TLS 指纹过滤，openssl/curl/netstack 直连均被 RST（App 内报 `2300999 Internal error`），仅浏览器/OkHttp（Mihon）可通。待办：改走 WebView fetch 通道或调研 rcp
+- [x] HttpHelper 增加 hilog 错误日志（`MohenHttp` tag，含错误码/URL）——本轮排障的关键工具
+
+### ✅ 已完成（2026-12-04，v0.3.1 HttpHelper 自动重试）
+- [x] **HttpHelper 网络层自动重试**：`getString` 内部对 `req.request` 抛出的网络层错误（2300016 HTTP2 framing / 超时 / 2300999 等）最多重试 2 次，退避 600ms/1200ms 递增；每次尝试独立的 HttpRequest 即用即毁（`requestOnce` + finally destroy）
+- [x] 非 2xx 应答**不重试**直接抛（服务器已应答，重试只会触发限频）；重试与最终失败均打 hilog warn/error
+- [x] `arkts_check` + `devecocli build` 通过（仅既有 toast WARN）
+
+### ✅ 已完成（2026-12-04，v0.3.2 漫画160 图源 + 图片防盗链通用方案）
+- [x] **新源调研（mangabz 放弃 / mh160 入选）**：mangabz.com（Cloudflare）PC 可过但 DNS 污染（系统解析→假 IP 31.13.70.33，真机 netstack 无自定义 DNS，弃）；yymanhua SNI 阻断弃；批量候选实测 www.mh160mh.com 直连可用且最轻量（首页 64KB）→ 拟定目标
+- [x] **漫画160 源（Manga160Source，id 100004，真机全链路验证通过）**：
+  - 调研路径：keiyoushi 扩展 APK（~112KB）jadx 反编译（`--show-bad-code --comments-level debug` 才能拿到被跳过的方法 dump）→ `d0.java` 基类全部解析规则 + 站点 HTML 实测交叉验证
+  - 站点结构（晴天 CMS/qTcms 模板）：人气 `m./kanmanhua/zaixian_hit.html`、最新 `zaixian_recent.html`（.itemBox 列表，单页）；详情/章节 `www./kanmanhua/{id}/`（mh-chapter-list-ol 容器，最新在前→入库反转升序）；正文 `www./kanmanhua/{mid}/{cid}.html` → `qTcms_S_m_murl_e` = base64(`$qingtiandy$` 分隔路径)，CDN 按 `qTcms_S_p_id` 选（>542724 取 CDNS[pid%5]，否则 mhpic6）
+  - 真机验证：列表（50 部含封面）→ 斗罗大陆详情 → 开始阅读 → 正文图片渲染 → 页码 1/26，全链路 PASS（截图 `.verify/mh160/`）
+  - 已知限制：搜索接口 `statics/searchelxt1e1.aspx` 被 Cloudflare 挑战拦截（403，www/m 两域同），待接 WebView 通道；旧章节（p_id≤542724）走 mhpic6 可能部分失效未测
+- [x] **图片防盗链通用方案（ImageFetcher + getImageHeaders）**：
+  - 背景：mh160 正文图（mhpic*.tgmhfc.uk）无 Referer 一律 404 且校验 Referer 值；封面（p.miyeye.cn）无 Referer 一律 403——ArkUI `Image` 组件无法带请求头
+  - 方案：`CatalogueSource.getImageHeaders()` 默认空（直连源零影响）；`common/ImageFetcher` 带头下载到 `cacheDir/imgcache/`（FNV 双哈希文件名，并发去重，命中缓存跳过）；UI 层（Browse/Detail/Library/History 封面 + Reader 正文 4 并发预取整章）非空头时解析为 file:// 再显示
+  - 对应 Mihon 的 Coil + source headersBuilder 机制；MangaDex/CopyManga 等无头源完全不走下载路径
+  - 附带：HistoryItem/getHistory 增加 source_id 字段（封面解析需要按源带头）
+- [x] `arkts_check` + `devecocli build` 通过；`getContext(this)` 已弃用 → 改 `this.getUIContext().getHostContext()`
+
+### 🚧 进行中（v0.4：JS 插件图源运行时）
+- [x] **WebView 通道 PoC（三轮真机实验，2026-12-04）**：
+  - ✅ **桥全链路验证通过**：隐藏 Web 组件 + `javaScriptProxy`（`mohenBridge.onResult(callId, result)`）+ `runJavaScript` 注入 + 页内 `fetch`，单次往返约 400-600ms——JS 插件运行时的技术底座成立（`plugin/WebBridge.ets`）
+  - ✅ 中性 UA 下 WebView 加载 api.mangadex.org + 同源 fetch('/ping') 返回 pong（`WebOK body=pong`）
+  - ⚠️ ArkWeb 默认 UA 是浏览器 UA，访问 MangaDex 被 302 到 `/edge/challenge` Bot 挑战页——与 HttpHelper 同坑，`onControllerAttached` 里 `setCustomUserAgent` 解决
+  - ❌ ArkWeb 加载 api.2025copy.com 主文档 ERR_CONNECTION_RESET——实锤 **ArkWeb 网络传输层走 netstack**，对 TLS 指纹过滤型站点无效
+- [x] **拷贝漫画通道结案（2026-12-04 晚，真机验证通过）**：
+  - 调查链：四通道（netstack/ArkWeb/rcp）全灭 → 启动纯 JS TLS 伪造 → PC 建 Python ClientHello 试验台（`Temp/deveco/tls_probe*.py`）→ **查 keiyoushi index.json 发现 Mihon 扩展根本不用 2025copy.com**（homeUrl=www.mangacopy.com，mirrors=copy4000/copy5000/copy20/copymanga.fun）→ 实测 **api.copy4000.com / api.copy5000.com 无指纹过滤**（PC openssl 直连 TLS1.3 通过）
+  - 修复：`CopyMangaSource` 切镜像 `api.copy4000.com`（备 `api.copy5000.com`），`cpGet()` 带镜像轮换 + 成功固化下标
+  - 真机验证：rcp 打 copy4000 排行接口 `200 请求成功`；用户 UI 验证列表/详情可显示，但章节列表空
+- [x] **拷贝漫画 210 风控破解（2026-12-04，version 头升级）**：
+  - 症状：列表/详情可显示，章节接口 `code:210`「請到官網更新最新APP...您或您身邊的人曾經下載過破解版本...等待1小時限制會自動解除」
+  - 根因：**version 头过旧**。`2023.08.14` 是老 CopyMangaJava 时代的值，被判「破解版」
+  - 破案方法：下载 keiyoushi 扩展 APK（tachiyomi-zh.kaobeimanhua-v1.6.1.apk，112KB）→ jadx 反编译（DevEco JBR 提供 JDK25）→ `z0.java:187` 实锤：`headersBuilder().set("platform","1").set("version","2026.10.16").build()`——**正确 version 头是 `2026.10.16`**（日期式递增，非 App 版本号 3.1.1）
+  - 官方 App（copymanga.release_20261110_3.1.1.apk，105MB）是 Flutter 壳（libapp.so Dart AOT），里面没有明文 version 头——**别从官方 App 找，直接反编译 keiyoushi 扩展最快**
+  - 210 风控特性：按 IP 标记（PC 打错误 version/无 UA 的请求会把整个出口 IP 拉入「1 小时」限制）；ranks 宽松仍 200，comic2/chapters 严格 210；copy4000/copy5000 后端共享风控状态
+  - 修复：`cpHeaders()` version 改 `2026.10.16`；待 IP 解封后复测全链路
+  - **二次修复（同日）**：version 修复版真机仍「章节空」→ 排查发现 WebBridge PoC 残留 rcp 测试用旧 version 打 ranks，每次 App 启动自动把 IP 重新标记 → 清理 `Index.ets` 的 WebViewHost/pocResult 临时 UI + `WebBridge.ets` 删 rcp 测试（保留桥骨架供 v0.4），产物 abc 验证无 `2023.08.14` 残留
+  - 结论：**2025copy.com 只是被指纹墙保护的新域名；遇到「某站连不上」先查上游扩展的真实 baseUrl，再对抗指纹**
+### ✅ 已完成（2026-12-04，v0.4 JS 插件图源运行时——真机全链路验证通过）
+- [x] **JS 插件运行时落地（方案 A：Web 组件沙箱）**：
+  - `rawfile/plugin/runtime.html` 沙箱 shim（`__mohenHost.invoke`/`mochen.http`/`mochen.log`）+ `rawfile/plugin/jiuling.js` 九零漫画插件（fetchPopularLatest/fetchSearch/fetchMangaDetails/fetchChapterList/fetchPageList/fetchPageImage 六方法）
+  - `plugin/JSRuntimeHub.ets` 中枢：callId 信封 `{ok,data}`、120s 超时、cookie jar（原生 http 共享）、`javaScriptProxy` 桥往返 ~5-10ms（不含网络）
+  - `plugin/JSPluginHost.ets` 宿主：**双 Web 结构**——沙箱 Web（1x1 加载 runtime.html）+ 导航 Web（360x640 透明，供 CF 挑战用）
+  - `plugin/JSPluginSourceAdapter.ets` 适配器实现 CatalogueSource；`plugin/PluginManager.ets` 清单挂载（id 100101）
+  - Index.ets 挂载 JSPluginHost（Stack Bottom 对齐，随首页常驻）
+- [x] **阅读器懒加载改造（Mihon 式，解决整章预取卡死 30-60s+）**：
+  - 旧版 `fetchPageList` 整章逐页解析阻塞且退出不取消（叠加 74 请求）→ 改为 fetchPageList 秒回页结构（只抓首个 m. 页拿 `#k_total`+首图），管线逐页「懒解析→下载→刷新」
+  - `SourceModels.ets`：`@Observed ReaderPage` + `PageState` 枚举（QUEUE/LOADING/READY/ERROR）+ `state` 字段
+  - `CatalogueSource.ets`：新增非抽象 `fetchPageImageUrl(chapter, page)` 默认返回 `page.imageUrl`（内置源零影响）
+  - `ReaderScreen.ets`：PAGE_CONCURRENCY=4 管线 + disposed/pipelineSeq 双守卫（退出/切章中止）+ `ReaderPageItem` 子组件（@ObjectLink 逐页重渲染）+ 失败自动重试 3 次（800ms×n 退避）+ 点击重试 + `.interpolation(ImageInterpolation.High)` 超分
+- [x] **WebNavChannel（Cloudflare Managed Challenge 回退通道）**：
+  - 背景：16:53 时刻 90mh 全站从自定义 403 挑战升级为 CF Managed Challenge（"Just a moment..."，cType managed），原生 http 无法通过
+  - `plugin/WebNavChannel.ets`：串行队列；隐藏 Web 真实导航目标 URL，CF 挑战 JS 在 ArkWeb 内执行通过后探测（`document.title + window._cf_chl_opt`，onPageEnd 最多 8 次）→ `encodeURIComponent(outerHTML)` 抽取正文 → `fetchCookieSync` 收 cookie 回灌原生 jar；单请求超时 25s
+  - `JSRuntimeHub.execHttp`：`isChallengeBody` 检测（_cf_chl_opt/challenge-platform/403+Just a moment）→ 挑战体自动回退 WebNavChannel
+  - 本次手动验证时 CF 已回落为旧版 403 挑战（站点防护动态浮动），通道部署未触发——作为常态化保险留存
+- [x] **v0.4 全链路真机验证（手动 uitest 驱动，2026-12-04 晚）**：探索→九零漫画（8s 出真实列表）→详情（标签/简介/131 章）→开始阅读→阅读器多页真实渲染，截图取证（mohen_fixed1/2.jpeg）
+- [x] **关键 Bug 修复——fetchPageImage 返回契约不匹配（本轮最深的坑）**：
+  - 症状：阅读器仅第 1 页正常（fetchPageList 预解析首图），第 2 页起全部「图片加载失败」；点击重试也无效
+  - 根因：jiuling.js `fetchPageImage` 返回**裸字符串 URL**，适配器按 `{imageUrl}` 对象解析 → `doc.imageUrl` 为 undefined → 恒返回 ''——**日志里 78 字节的"成功结果"其实就是真实图片 URL**，被解析层丢弃
+  - 定位方法：插桩 `MohenRetry`/`MohenInvoke` hilog（retryPage 入口/processPage 成败/invoke 耗时与长度），一眼看出 `invoke ok in 7ms len=78` + `imageUrl empty` 的矛盾
+  - 修复：js 侧统一返回 `{imageUrl}` 对象（空 URL 不写缓存）；适配器侧兼容裸字符串（trimmed.startsWith('"') 分支）
+  - 教训：**跨语言桥的返回契约必须有集成验证**（首图走的是另一条路径 fetchPageList 预解析，掩盖了懒解析路径的断裂）；插桩日志比 UI 现象推断可靠得多
+- [x] TachiyomiOH（github.com/Twopuding/TachiyomiOH，TachiyomiSY 鸿蒙移植）克隆至 `%TEMP%\deveco\TachiyomiOH` 作参考：无 JS 运行时（每站 ArkTS 原生源）；其 ChapterDownloadService/BackupService(.tachibk JSON)/LibraryUpdateWorkExtension/ReaderMangaImage(超分) 可作 Backlog 实现参考
+
+### ✅ 已完成（2026-12-04，v0.5 离线冲刺：续读/阅读器增强/分类收藏/增量同步/MangaDex 翻页/设置页/图源管理）
+**背景**：真机被用户取回，网络/设备依赖项全部搁置；本批为纯离线可完成项，每项独立 build 验证。
+
+- [x] **源清单重构**：删除 DemoSource（文件已删）；SourceManager 顺序改为 [九零(插件), MangaDex, 拷贝漫画, 漫画160]，九零为探索页默认源（真机验证 chips 顺序与默认列表加载正常）
+- [x] **拷贝漫画切换 copymanga-copy20 方案**（参考 TachiyomiOH v1.4.80）：弃 kaobeimanhua 头（platform=1 + 日期 version 触发 210「破解版」）；`cpHeaders()` 改 umstring=b4c89ca4104ea9a97750314d791520ac + region=1 + source='' + version=2.3.0 + Windows Chrome UA；`fetchPopularManga` 从 ranks 改 `/api/v3/recs?pos=3200102`（recs 响应 `results.list[].comic` 与 ranks 的 item.comic 同构）——真机 recs 列表已通，**详情章节仍 (0)，待真机继续排查**（copy4000 间歇维护页 + PC IP 被 210 无法辅助）
+- [x] **续读跳转**：`loadChapter` 读 `chapter.lastPageRead`，有效（0 < p < 页数）时恢复；webtoon 用 Scroller + List `.onAppear` 时机 `scrollToIndex`（占位高度 560vp 保证恢复位置近似准）、paged 用 Swiper `.index()` 初始页；恢复时 toast「续读第 N 页」
+- [x] **页码滑杆**：菜单底部页码文本升级为 `当前页 + Slider(OutSet) + 总页数`；`jumpToPage()` 统一跳页（webtoon scrollToIndex / paged swiperController.changeIndex(i,false)），`onChange` 仅响应 End/Click
+- [x] **点击分区翻页（Mihon tap zones）**：内容区 `onClick((event) => onReaderTap(event))`；paged 模式按 `event.windowX` 对比 `display.getDefaultDisplaySync().width` 三分屏——左 1/3 `showPrevious()`、右 1/3 `showNext()`、中间切菜单；webtoon 点击仍切菜单
+- [x] **分类/收藏夹**（Repository + 书架 + 详情页三层）：
+  - 新增分类 CRUD：`getCategories`/`ensureDefaultCategory`（懒建「默认」）/`insertCategory`（sort_order=max+1）/`renameCategory`/`deleteCategory`（级联清 manga_category，不动漫画）/`getCategoriesForManga`/`setMangaCategories`（覆盖式）；新增事件 `EVENT_CATEGORY_CHANGED`；`setMangaFavorite(false)` 顺带清分类关联
+  - 书架页：分类 chips 条（横向滚动，「全部」+ 分类 +「+」新建），点击过滤（`getFavoriteManga(categoryId)` JOIN 过滤）；新建分类用 @CustomDialog 输入弹窗（controller 成员**不初始化**，框架注入）
+  - 详情页：「加入书架」改为弹分类选择层（Stack 覆盖层 + Checkbox 多选 + 弹层内即时新建），确认后 setMangaFavorite(true)+setMangaCategories；「已在书架」点击直接移出
+- [x] **章节增量同步**：`syncChapters` 从 DO NOTHING 升级为事务式增量——已存在章节 UPDATE 远端元数据（name/scanlator/number/date_upload；user_* 与 remote_order 保留）；上游已移除且**本地未读**的章节删除（已读保留防抽风丢进度，删前清 history 悬空引用）；单事务包 500+ 章；更新 manga.state_chapter_last_update；`throw e` 受 arkts-limited-throw 限制需 `throw new Error(...)`
+- [x] **MangaDex feed offset 翻页**：`fetchChapterList` 改循环 `offset += 500` 拉全（`MdChapterListRaw` 补 `total?` 字段判终止；guard 20 页上限 = 1 万章）
+- [x] **备份/恢复（JSON，version=1）**：新 `common/BackupService.ets`——导出走 DocumentSavePicker（默认名 mohen-backup-日期.json），导入走 DocumentSelectPicker + `fileIo.statSync(fd)` 定长 + `readSync(fd, buf)` + util.TextDecoder（**readTextSync 只收 path 不收 fd**，fd 读取必须先分配 buffer）；备份内容：分类（按名称关联，跨设备可合并）、收藏漫画全量字段+分类内联、有进度的章节（read/bookmark/lastPageRead）、历史；恢复策略：分类按名 upsert、manga INSERT ON CONFLICT（已有收藏不覆盖 favoriteAt）、章节进度只进不退（max 合并）、历史 max 合并；设置页「备份与恢复」弹层接入（导出/导入/结果 toast）
+- [x] **设置页落地 + 图源管理**：
+  - Database 补 `source` 表（id + enabled，缺省启用）；`getDisabledSourceIds`/`setSourceEnabled` 入 Repository；新事件 `EVENT_SOURCE_CHANGED`
+  - 新页面 `SourceManagePage`（NavDestination，router_map 注册 `sourceManage`）：源列表 + Toggle 启停，即时写库并广播；BrowsePage 监听事件过滤禁用源（选中源被禁用时回落第一个）
+  - SettingsPage 重写：图源管理跳转（`pushPathByName` 必须带 param，单参会报 Expected 2-4 arguments）、阅读器设置弹层（默认模式 webtoon/paged，写 AppStorage 即全局生效）、关于弹层；外观主题/下载管理保留占位
+- [x] **阅读器增强**（v0.5 第 2 项，见上节）
+- [x] **mh160 搜索接入 WebNavChannel（仅代码，待真机验证）**：`fetchSearchManga` 原生 http 先行；403/挑战体（challenge-platform/_cf_chl_opt 探测）时 `WebNavChannel.fetchViaWeb` 隐藏 Web 真实导航回退（挑战引擎内自动通过 + cookie 回灌原生 jar）；通道未挂载（无插件 Web）时抛错，UI 报加载失败——真机上有九零插件即有通道
+- 踩坑：本 SDK `Swiper` 构造器是位置参数 `Swiper(controller)` 而非对象字面量；`throw e` 违反 arkts-limited-throw 需包成 `new Error(...)`；@CustomDialog 的 `controller` 成员不初始化（框架注入），初始化为 `new CustomDialogController({})` 反而报 `{}` 不可赋给 CustomDialogControllerOptions
+
+### 🔧 v0.5.1 真机回归修复（网络健壮性）
+真机回归发现两类瞬时网络错误会直接打断章节/页面加载，均已修复并真机验证：
+- **现象 1**：90mh 源站经 Cloudflare 返回 **502 + Retry-After: 60**（`fetchPageList` 直接抛错 → 阅读器错误页）
+- **现象 2**：netstack 抛 **2300999 Internal error / 2300028 Operation timeout**（mochen.http.get reject，此前完全无重试）
+- **修复**（jiuling.js `http()`）：状态码重试列表从 403/429/405 扩到 **+502/504**；新增 **网络层异常（reject）退避重试**（3 次，1s/2s/3s）。真机日志实证：`network error retry #1 (2300028)`、`challenge 403 retry #1` 后页面继续 READY
+- **诊断补强**：MangaDetailPage/ReaderScreen 的 catch 此前吞错误无日志，现补 `hilog.error`（MohenDetail/MohenReader tag）；syncChapters 抛错保留原始 message
+- **调试技巧**：`hdc file recv /data/app/el2/100/database/<bundle>/entry/rdb/*.db` 拉库后用 Python sqlite3 直接查（本次用它定位了「已读徽章 vs 第一个未读」的表面矛盾——实为用户同时在设备上操作）
+
+### 🔧 v0.5.2 真机回归修复（离线优先 + 限流节流）
+用户真机走查反馈三类问题，两项修复一项定性：
+- **详情页转圈**：`loadDetail` 原来等 `fetchChapterList`（15s 超时 × 4 次重试可达 60s+）才置 `loaded`。改为**离线优先**：先读 DB 缓存章节立即渲染（`loaded=true` 提前），网络刷新拆到 `refreshFromNetwork()` 后台跑，失败 toast 带真实原因（如 `CopyManga API code=210…`）但保留缓存章节
+- **90mh 图片 403**：阅读器 4 并发逐页解析图片地址请求过密触发源站限流（403 重试耗尽后该页失败）。jiuling.js 加**全局请求节流**（队列化，≥400ms 间隔），403/挑战退避 700ms→1200ms
+- **拷贝漫画 210 定性**：服务端封用户公网 IP（"破解版本"风控，提示 1 小时自动解除），客户端无解；copymanga 章节加载失败现在会在 toast 显示真实原因
+- **备份/恢复真机验证通过**（DB 拉取实证：默认分类、收藏+分类关联、7 条进度、15 条历史全部恢复）；**图源管理验证通过**（DB source 表见 MangaDex/漫画160 已被用户禁用，探索页过滤生效）
+- 调试技巧补充：RelationalStore 是 WAL 模式，`hdc file recv` 拉库必须连 `-wal`/`-shm` 一起拉，只拉主文件会看到"空库"假象
+
+### 🔧 v0.5.3 拷贝漫画 210 根因修复（copymanga-copy20 smali 逐字段对齐）
+用户质疑「Mihon 同网络能用为何我们不能」→ 反编译 copymanga-copy20 扩展 v1.4.57（repo 自带 smali/ 目录，无需 jadx）逐字段对照，**发现我们三处指纹错误**：
+- **域名错**：copy20 扩展的 API_DOMAINS 是 8 域（默认 index 0 = **api.mangacopy.com**，其余 copymanga.tv/org/info/net/site、xsskc.com、www.copy20.com），**根本不含 copy4000/copy5000**——我们一直撞官方风控最严的主站
+- **多余头**：fork 已把 version/region/platform 头**全部注释掉**（其 setVersion 被改为只设固定 PC Chrome UA），我们却在发 version=2.3.0/region=1/platform=3——「PC UA + 官方 App 头」的自相矛盾组合，哪个真实客户端都不长这样
+- **缺头**：fork 恒发 `authorization: Token`（空 token 亦发，OkHttp 会 trim 成 `Token`）与 `source: `（空值）
+- 端点 query 一并对齐：搜索 platform=1→**2** 且去 format=json；comic2 去 `?platform=3&format=json`；chapters/chapter2 去 platform 参数（fork 全注释了）
+- **cpGet 容错重构**：非 JSON（维护页/CDN 拦截）→ 轮换 8 镜像重试；JSON 但 code!==200（210 风控等服务端明确拒绝）→ **直抛真实 message 不轮换**（与 fork 行为一致，避免轮换火上浇油触发更重风控）
+
+### 🔧 v0.5.4 域名族修正（v0.5.3 上线即双源全挂的教训）
+- **v0.5.3 部署后九零+拷贝全挂**。诊断：九零 = www.90mh.cc 源站 502 宕机（PC 同 502，插件已 3 次重试，非我方问题，等站方恢复）；拷贝 = v0.5.3 换的国际服 8 域**在大陆全被掐**（PC curl/schannel/openssl 全 RST，GFW+TLS 指纹双墙），设备 netstack 同样进不去
+- **PC 批量探测结论（2026-12-07）**：国际服族（mangacopy.com/copymanga.tv/org/info/net/site/xsskc）全部 000；大陆专线族 api.2026copy/2025copy/manga2025/mapi.copy20 也 000（TLS 指纹墙，仅 OkHttp/浏览器放行——这就是「Mihon 能用我们不能」的真正答案：Mihon 默认走 api.2026copy.com，OkHttp 的 BoringSSL 指纹过墙，netstack 是 curl 系进不去）；**唯一 curl/openssl/netstack 全放行的是 mapi.copy2000.site**
+- **但 copy2000 严格端点（comic2/chapters）仍 210**（recs 宽松 200）：copy4000/copy2000 共享后端黑名单仍在，且反复探测可能续期；openssl 指纹交叉验证同样是 210 → **黑名单是 IP 级而非 TLS 指纹级**
+- **修复**：CP_API_MIRRORS 改为 `['https://mapi.copy2000.site', 'https://www.copy20.com', 'https://api.mangacopy.com']`（copy2000 唯一可达故首选，后两个兜底）；头方案（v1.4.57 四头）与端点对齐保持不变
+- **复验纪律**：对 copy2000 严格端点保持静默 ≥1 小时（每次 210 可能重置计时器），期间 PC/设备都不打 comic2/chapters，然后单次探测验证黑名单解除再真机复验
+
+### 🚧 进行中（v0.6 插件调试器——代码级完成，待真机验证）
+- **目标**：Legado 式书源调试器——选插件源跑通全链路（搜索/推荐→详情→章节→页面→图片），实时流式查看运行时埋点与插件日志，为后续插件导入 UI 铺路（用户指定顺序：调试器→导入）
+- **架构**：
+  - `common/DebugLogHub.ets`（新建）：中心环形缓冲 800 条（always-on，开页前的日志也在）；`DebugLogEntry(seq/time/level/tag/msg)`，seq 单调序号；每条镜像 hilog（保留 hdc 排查手段）；通过 `LocalEventBus.emit(EVENT_DEBUG_LOG)` 推送 UI
+  - `EventBus.ets` 加 `EVENT_DEBUG_LOG = 'debug_log'`
+  - `plugin/JSRuntimeHub.ets` 埋点：插件桥 `log()`→D 级；`invokePlugin` 开始（→ 方法名）/完成（← 耗时+结果条数）/超时（E）；`execHttp` GET 状态码+耗时+字节数、非 JSON 容错轮换、CF 挑战转 Web 导航、挑战通过；`loadPlugin` 装载成功/失败
+  - `rawfile/plugin/jiuling.js` 成功路径日志：list ok N 条有无下页 / detail ok 标题作者状态 / chapters ok N 章 / pages ok N 页 / image ok（前 90 字符）/ image miss —— 此前只有报错日志，成功链路无输出，调试器无法观察中间步骤
+- **调试器页面** `pages/DebugConsolePage.ets`（新建，router_map 注册 `debugConsole`）：
+  - 源选择 chips（PluginManager.getSources()）；关键词输入 + 「一键调试」按钮（有关键词走搜索、空走推荐，自动链到首图）；单步按钮（推荐/最新/搜索/详情/章节/页面，缺前置时 log W 提示）
+  - 链路状态行（lastManga/lastChapter）；实时日志台（List + Scroller 自动滚底 + 清空）；级别五色（D 灰/I 绿/W 橙/E 红/JS 蓝）+ HH:mm:ss.SSS 时间戳
+  - 入口：SourceManagePage 插件源行加「调试」按钮（`instanceof JSPluginSourceAdapter` 判断），pushPathByName 传 sourceId 预选
+- **踩坑**：`Text` 没有 `.minWidth()`（TextAttribute 上不存在），最小宽度要用 `.constraintSize({ minWidth })`；arkts_check 对 `@arkts.lang.d.ets` 有 6 条 SDK 误报（interface/Retention/const enum），直接忽略看业务文件的错
+- **状态**：build SUCCESS + 已部署真机（Smoke PASS），待用户手测一键调试链与实时日志
+- **监控联动**：九零 10:59 已恢复（90mh 200）；拷贝 copy2000 comic2 12:19 仍 210，下次 13:21 探测，解除后通知真机复验
+
+### ✅ 已完成（2026-12-07，v0.6 插件调试器 + 双新源 + 插件导入——真机验证通过）
+- **插件调试器**：✅ 用户真机验证通过——图源管理 → 插件源「调试」→ 一键调试链 + 实时日志台（DebugLogHub/DebugConsolePage/JSRuntimeHub 埋点，见前节架构）
+- **双新源**：✅ 用户真机验证通过——漫画1234（id 100102）/瓜子漫画（id 100103）全链路可用（搜索→详情→章节→阅读全通过，作为拷贝/九零失联期的替代源）
+- **插件导入 UI**（代码级完成，待真机验证）：
+  - `plugin/ImportedPluginStore.ets`（新建）：导入插件持久化——`{filesDir}/plugin/registry.json` 记录 `[{file,id,name}]`，脚本存 `{id}_{fileName}.js`；`readTextFromUri`（fd 读取，兼容 picker docs URI）、`sanitizeName`（文件名清洗）；损坏 registry 容错返回空表
+  - `PluginManager`：`importPlugin(fileName, code)`——沙箱临时 key 试装 → `meta()` 校验取 name（无 name 报「不是墨痕插件」）→ 顺序分配导入 id（**100201+**，避开内置 1001xx/原生 1000xx）→ `reqHeaders()` 采图片头（失败用默认桌面 UA）→ 落盘 → 正式挂载；`removePlugin(id)`（registry 去项+删文件+摘适配器，沙箱残留无害）；`mountImported`（启动时逐条装载，单条失败不影响其余）；manifest 加 `bundled` 标记（rawfile vs filesDir）
+  - `SourceManager.invalidate()`：导入/删除后清缓存重建源列表
+  - `SourceManagePage`：底部「导入插件 (.js)」按钮（DocumentViewPicker 选文件 → 导入 → toast + 刷新）；导入插件行加红色「删除」按钮（AlertDialog 确认）；新增 `app.color.danger`
+  - 验证路径：导入一个 .js 插件文件 → 源列表出现新源 → 可调试/禁用/删除；重启后仍在（registry 持久化）
+
+### 🔧 v0.6 新源调研与双源接入（拷贝/九零双双失联的应对）
+- **背景**：用户报告拷贝漫画在 Mihon 上也不能用了（此前 OkHttp/BoringSSL 指纹可过），九零 502 恢复后升级为 CF managed challenge（403 + `cType:'managed'`，www/m 全站，PC Chrome UA+curl 也被挑战，监控的 200 是探测恰好未触发挑战的误报）——两大源同时进入不可用状态，且九零的挑战是 IP/UA 级无法靠减法头方案绕过
+- **调研方法**：api.github.com 直连列 keiyoushi/extensions-source `src/zh` 全 111 个中文源；ghfast.top 代理拉 index.json + 扩展源码；PC curl（≈netstack 指纹）做连通矩阵筛选
+- **连通矩阵结论**：**大牌站全被 TLS 指纹墙挡**（mangabz/manhuagui/baozimh/dm5/1kkk/dumanwu/liumanhua/mangabz 全 000，与 copymanga 国际服同款 GFW+指纹双墙）；curl 直通的：漫画1234(m.wmh1234.com)、瓜子漫画(guazimanhua.com)、我爱漫画(woimh)、西皮(hipmh)、MHkami(manshen.mikeno.xyz，要 POST)、杂志迷(zazhimi)、vomic、看漫(kanman)、311s 等
+- **选定双源**（keiyoushi 契约 + PC 全链路实测均通过，纯 GET 无 CF）：
+  - **漫画1234**（`mh1234.js`，id 100102）：人气 `/category/order/hits`、最新 `addtime`、搜索 `/search/{q}`；列表 `article.comic-card`；详情+章节同页（`#mintWorkTitle`/`.mint-work-info p`/`#mintIntroPanel`/`.mint-chapter-grid a`）；**阅读链特殊**：章节页 302 到 `/go/{token}` → 页面 `replace("https://reader.hqread.cc/r/{token}")` 跳独立阅读器域 → `img.reader-image` data-src 带签名 CDN 图全量带回；日漫覆盖好（海贼王/咒术回战/一拳超人均有）；图片 CDN wmh1234.wszwhg.net curl 200 (506KB webp)
+  - **瓜子漫画**（`guazi.js`，id 100103）：`/category.php?sort=hits|update[&keyword=Q]&page=N`；列表 `article.card`；详情 `comic.php?id=X`（`.mobile-comic-title` 系列选择器）；章节 `section.mobile-comic-all-chapters .mobile-chapter-grid a`；阅读页 `section[data-reader-images] img` 绝对地址全量带回；海贼王 2193 章、103 页实测；图片 CDN img.guazicdn.com curl 200；**必须 Windows 桌面 UA**（移动 UA 返回 APP 下载页无图）
+  - 共性处理：章节网格文档序均为**最新在前**，插件内 reverse 升序；`第N话` 正则提 chapterNumber；fetchPageList 全量解析图片（无懒解析），fetchPageImage 回缓存；300ms 节流 + 5xx/网络错误退避重试
+- **注册**：PluginManager 清单加 ENTRY_MH1234/ENTRY_GUAZI（imageHeaders 各带桌面 UA+Referer），SourceManager/调试器/图源管理自动可见
+- **状态**：build SUCCESS + 已部署真机（Smoke PASS），待用户用 v0.6 调试器跑「一键调试」验证双源全链路
+- **九零遗留**：CF managed challenge 无法靠请求头绕过（需 JS 引擎过挑战，WebNavChannel 理论可过但未验证）；保持插件代码不动，等 CF 策略放松或后续接 Web 通道实测；拷贝漫画等 13:21 监控探测
+
+### ✅ 已完成（2026-12-07，v0.6 全源插件化改造——所有内置源清空，源皆插件）
+- **背景**：用户决策——删除全部内置图源，4 个可用源（漫画1234/瓜子/MangaDex/漫画160）全部做成独立 .js 插件文件交付，用户经「导入插件 (.js)」装回，验证「应用只是壳、图源皆插件」闭环（对齐 Mihon/Legado 理念）
+- **双原生源插件化**（参照原生 .ets 实现全量移植，两个新 .js 已入 `plugins-dist/`）：
+  - **mangadex.js**：MangaDexSource 移植（纯 JSON API，无需鉴权）——列表 `/manga?limit=20&offset&order[followedCount|latestUploadedChapter|relevance]=desc`；详情 `/manga/{id}?includes[]=cover_art&includes[]=author`（relationship 取封面/作者）；章节 `/manga/{id}/feed?limit=500&offset` 循环翻页拉全（guard 20 页）+ zh/zh-hk/en 语言过滤 + externalUrl 过滤；页面 `/at-home/server/{id}` → baseUrl + data|dataSaver；封面 `uploads.mangadex.org/covers/{id}/{file}.256.jpg`；状态映射 ongoing=1/completed=2/hiatus=6/cancelled·rejected=5
+  - **mh160.js**：Manga160Source 移植（晴天CMS/qTcms 模板，正则解析）——人气/最新 `m.mh160mh.com/kanmanhua/zaixian_hit|recent.html` 解析 `.itemBox`（单页）；搜索 `www/statics/searchelxt1e1.aspx`（CF 挑战由宿主 `execHttp` 自动转 WebNavChannel，插件无感）；详情 `.mh-date-info-name`/`.mh-date-bgpic`/`作者：<em>`/`状态：<em>`/`#workint`；章节 `ul[id^=mh-chapter-list-ol] li a`（最新在前 reverse 升序）；**页面解密**：`qTcms_S_m_murl_e` base64 → `atob`+`Uint8Array`+`TextDecoder` 解 UTF-8 → `$qingtiandy$` 分隔 → `qTcms_S_p_id>542724` 取 `CDNS[pid%5]` 否则 mhpic6，`/` 开头走 CDN+逐段 `encodePath`，否则 `/statics/pic/?p=` 代理；`+http` 前缀识别下架章；reqHeaders 带 UA+Referer（防盗链关键，导入时采集为图片头）
+  - 共性：300ms 节流队列 + 403/429/5xx/网络错误退避重试 3 次；fetchPageList 全量解析图片、fetchPageImage 回缓存
+- **注册清空**：
+  - `PluginManager.entries` 清空（删除 ENTRY_JIULING/ENTRY_MH1234/ENTRY_GUAZI 常量），`mount()` 的 rawfile 分支保留但无调用方
+  - `SourceManager.getSources()` 改为只返回 `PluginManager.getSources()`；MangaDex/CopyManga/Manga160 原生源不再 new（.ets 源文件保留作参照实现，仅源内互引无外部依赖）
+  - rawfile/plugin 下 5 个 .js（jiuling/mh1234/guazi/mangadex/mh160）移出至 `E:\HW\Mohen\plugins-dist\`（交付目录），rawfile 仅留 `runtime.html` 沙箱运行时
+- **交付**：hdc file send 推 5 个插件到设备 `/storage/media/100/local/files/Docs/` 根目录（**坑：shell 不能 mkdir Docs 子目录（Permission denied），但可直接写根目录**）；用户在 图源管理 →「导入插件 (.js)」→ 文件选择器 Docs 下选 .js 导入
+- **验证路径**：依次导入 mh1234/guazi/mangadex/mh160 四个 .js → 源列表出现 4 源（id 100201~100204 顺序分配）→ 各源「调试」一键链验证；jiuling.js 可选导入（站点 CF 挑战，预期调试链失败属正常）
+- **影响面**：收藏/历史里旧 sourceId（100002/100003/100004/100101~100103）的 getSourceById 返回 null 已有安全处理（显示占位不崩）；导入后源 id 变为 100201+，旧收藏不会自动挂到新源（预期内，等价于换装扩展）
+- **状态**：✅ 用户真机验证通过（2026-12-07）——4 个可用源（漫画1234/瓜子/MangaDex/漫画160）经「导入插件」全部装回，各源调试链/浏览/阅读正常，「应用只是壳、图源皆插件」闭环打通；build SUCCESS + Smoke PASS；零源启动日志干净（runtime booted/ready，无装载报错）；arkts_check 干净
+
+### ✅ 已完成（2026-12-07，v0.7 插件仓库——Gitee 分发，在线安装/更新）
+- **背景**：用户决策——仓库用于分发，托管选 Gitee（国内直连可达，零服务器运维）；实现 Mihon ExtensionRepositories/BrowseExtension 对等能力
+- **新增文件**：
+  - `plugin/PluginRepoStore.ets`：仓库地址持久化（`{filesDir}/plugin/repos.json`，增删去重，http(s):// 校验）
+  - `plugin/PluginRepoService.ets`：索引模型（`RepoIndex`/`RepoPluginEntry` 严格解析，坏条目跳过）+ `fetchIndex`/`fetchPluginCode`（复用 HttpHelper 重试）；**地址规则**：以 `.json` 结尾=index 直链（文件取其目录），否则追加 `/index.json`——Gitee raw 目录/GitHub 代理前缀/自建静态目录通吃
+  - `pages/PluginRepoPage.ets`：仓库增删（AlertDialog 确认）+ 刷新（单仓库失败不拖垮其余）+ 分仓库插件列表（名称/版本/语言/源名/18+ 标记）+ 安装/更新/已最新状态按钮
+- **改造**：
+  - `ImportedPluginRecord` 扩展 `repoUrl`/`repoId`/`version` 字段（旧 registry 兼容，缺省 ''/0）
+  - `PluginManager`：抽 `validateInSandbox`（meta+reqHeaders 采集）与 `mountNewAdapter`；新增 `installFromRepo`——**三级匹配**：① 同仓库+同插件 id → 原位更新（id 不变收藏/进度不脱链：覆盖脚本文件 + `JSRuntimeHub.loadPlugin` 同 key 重挂（runtime `plugins[pid]=inst` 支持覆盖）+ `adapter.updateMeta` 刷名称/图片头 + 记录新版本）② 本地导入（无仓库绑定）且 meta 名称相同 → **认领**绑定仓库原位更新（旧 4 源平滑迁移）③ 全新安装（100201+ 顺序 id + 仓库元数据）；另加 `getRecords`/`getRepos`/`addRepo`/`removeRepo` 门面（页面不碰 context）
+  - `JSPluginSourceAdapter.updateMeta(name, imageHeaders)`：仓库更新后刷新展示名与图片头
+  - `SourceManagePage` 底部加「插件仓库」入口按钮；`router_map` 注册 `pluginRepo`
+- **索引格式**（keiyoushi 裁剪版，`version` 整数递增驱动更新检测，`nsfw` 标记）：
+  `{ "name": "墨痕官方插件库", "plugins": [ { "id": "mh1234", "name": "漫画1234", "version": 1, "lang": "zh", "file": "plugins/mh1234.js", "nsfw": false, "sources": [{...}] } ] }`
+- **仓库内容**：本地 `E:\HW\Mohen\mohen-plugins\`（index.json + plugins/5 个 .js + README 含 Gitee 发布指引）；发布后 App 端添加 `https://gitee.com/<user>/mohen-plugins/raw/master/` 即用
+- **真机测试通道**：PC `python -m http.server 8000`（serve mohen-plugins）+ `hdc fport tcp:8000 tcp:8000`（设备 127.0.0.1:8000 → PC，绕开无管理员权限加不了的防火墙 Public 入站规则）；App 添加仓库 `http://127.0.0.1:8000`
+- **正式发布（Gitee）**：仓库已上线 **https://gitee.com/constantine1/mohen-plugins**（API 建仓 + git 推送，凭据走 Windows credential manager `cmdkey /generic:git:https://gitee.com`，令牌不落盘代码目录）；App 端仓库地址 = `https://gitee.com/constantine1/mohen-plugins/raw/master/`（**注意：必须带 `/raw/master/`，填仓库主页地址会 404**——索引规则是"地址 + index.json"）；raw 为 302 → CDN（@ohos.net.http 自动跟随，PC curl 需 -L）
+- **发布踩坑（Gitee 风控两连）**：
+  1. 新账号建仓**强制私有**：`private=false` 参数被忽略，PATCH 转公开报「帐号安全评级较低，发布公开内容前请完成 2FA 或绑定第三方帐号（QQ/微信/GitHub 等）」——用户绑定后 PATCH（**必带 name 参数**，否则报 name is missing）成功转公开
+  2. Gitee API 用户名与登录名可能不一致（输入 Constantine，API 实际 login=constantine1，仓库路径以 API 返回为准）
+- **状态**：build SUCCESS + 已部署真机（Smoke PASS）；arkts_check 干净（修 1 处：`object[]` 不能 typeof 收窄 string，改 `Object[]`）；待用户真机验证仓库流（添加仓库→列表→安装/更新→认领旧 4 源）
+
+### ✅ 已完成（2026-12-07，v0.7.1 智能地址识别——仓库主页地址直接可用，真机验证通过）
+- **背景**：用户在 App 里填了仓库**主页**地址（`https://gitee.com/constantine1/mohen-plugins`），v0.7 规则「地址 + /index.json」→ Gitee 仓库页 HTML 被当索引解析失败（404/解析空）。要求：填主页、raw 目录、.json 直链都要能用
+- **实现**（`PluginRepoService.ets`）：
+  - `indexCandidates(url)` 生成候选探测序列：`.json` 结尾 → 直链本身；`gitee.com|github.com/{owner}/{repo}`（含 `.git` 后缀）→ 依次 `{raw}/master/`、`{raw}/main/`、主页 `+/index.json`；其余 → `url + /index.json`
+  - `fetchIndex` 依序探测候选，**首个 200 且解析成功者固化 `baseUrl`**（index 直链取其目录；主页命中时 baseUrl 取探测成功的完整前缀，插件文件相对它取）
+  - `fetchPluginCode(baseUrl, file)`：插件文件一律相对固化后的 baseUrl 拉取
+- **效果**：用户填仓库主页即可；Gitee raw 302→CDN 系统自动跟随
+- **真机验证**：✅ 用户确认「成功加载了」（主页地址 → 列表 5 插件全部可见）
+
+### ✅ 已完成（2026-12-07，v0.7.2 仓库改名 + Keiyoushi 可达源批次移植——4 新插件入仓）
+- **仓库改名**：`index.json` name「墨痕官方插件库」→「**墨痕插件库**」（用户版权顾虑：不称官方，当中性普通插件库）
+- **移植方法沉淀**（每源固定流程）：① ghfast.top 拉 keiyoushi `.kt` 源码读契约（端点/UA/选择器）→ ② PC curl 全链路实测（列表/搜索/详情/章节/页图逐端点验证）→ ③ 按 .kt 语义写 ES5 插件（节流 300ms + 退避重试 3 次 + fetchPageList 全量带回图片）→ ④ node --check + 入 index.json + push Gitee
+- **copymanga.js**（拷贝漫画，200003）：从原生 CopyMangaSource.ets 移植；三镜像轮换（mapi.copy2000.site / www.copy20.com / api.mangacopy.com）+ 尝试上限镜像数×2 + 非 JSON 轮换 / `code!==200` 直抛真实 message 不轮换；cpApiHeaders 四头（Chrome113 UA / umstring / source空 / authorization: Token）；chapters `limit=500` 翻页拉全 + words[] 重排；**当前 copy2000 系处于 IP 黑名单（210），待解封后真机复验**
+- **woimh.js**（我爱漫画，200005）：⚠️ 站点已改版，`.kt` 选择器全灭（`#rankList_2`/`p.detail-main-info-title`/`a.chapteritem` 0 命中）——全部按实测新版结构重写：列表 `div.mh-item`（封面为 `p.mh-cover` 的 background-image）、人气 `/rank` 单页按 url 去重、最新 `/booklist?last=1&page=N` 翻页链接判停、详情 `h1` + meta description「漫画简介：」截取、章节 `#detail-list-select a`、页图 `img` src 匹配 `/book/{bid}/{cid}/` 且 http→https
+- **zazhimi.js**（杂志迷，200006）：API `android2026.zazhimi.net/api` + 专用 UA `ZaZhiMi_6.0.0`（浏览器 UA 被拒）；一期杂志=一部作品单章，`show.php?a=` 一次带回整本页图（实测 195 页）；**图片 URL 含空格/非 ASCII，必须逐路径段 encodeURIComponent**；搜索结果无封面用 magDate 目录拼 `aazzmpic-l` 缩略图兜底；index/search 的 `p` 参数翻页实测有效（20/10 条每页）
+- **kanman.js**（看漫画，200007）：列表 API `getsortlist`（click/date，size=48）；**响应 `total_page` 不可靠**（首页报 1 但第 2/3 页仍有内容）——沿用 .kt「4 个 API 页捆一 app 页掩下架空洞，整捆全空判停」简化版；搜索逐页拉全（关键词列表首空页即止，上限 30 页）；详情走桌面页 `og:novel:*` meta（移动 API 不含付费章节）；章节 `#j_chapter_list li.item`（`lock` class → 🔒 前缀）；页图 `getchapterinfov2`（图片 URL 带 auth_key 签名 1 小时有效）
+- **vomic 评估后缓做**：SignInterceptor 签名本身可移植（纯 rotate/xor 位运算），但**章节接口必须登录**（邮箱/密码 POST → Bearer token，401 时 re-login），沙箱仅有 GET 且无 prefs——列入 v0.8（`mochen.http.post` + prefs 一起解锁）
+- **发布**：commit `ca08fbb` 推 Gitee；raw 实测 4 个新 js 全 200，index.json 含 9 插件（mh1234/guazi/mangadex/mh160/jiuling/copymanga/woimh/zazhimi/kanman）；同步备份至 `E:\HW\Mohen\plugins-dist\`
+- **待真机验证**：App 插件仓库刷新 → 新 4 插件安装 → 各源「调试」跑通（copymanga 预期 210，woimh/zazhimi/kanman 应全通）
+
+
+### 🚧 进行中（待真机回归清单）
+真机回归时按序验证（v0.5 离线冲刺全部为代码级完成，未经真机验证）：
+- [ ] **续读跳转**：重开已读过的章节应跳到上次位置并 toast「续读第 N 页」（用户操作中，待最终确认 toast）
+- [x] **页码滑杆**：✅ 真机验证（菜单滑杆「当前页/总数」+ Slider + 上一章/切换模式/下一章按钮渲染与绑定正确）
+- [ ] **分区翻页**：paged 模式左/右 1/3 点击翻页、中间切菜单（webtoon 模式已验证，paged 待测）
+- [ ] **分类/收藏夹**：详情页收藏弹分类选择（可多选/即时新建），书架分类 chips 过滤与「+」新建
+- [ ] **章节增量同步**：重复打开详情页章节列表不重复/不丢进度（初验：131 章无重复无丢失）
+- [ ] **MangaDex 翻页**：超 500 章漫画（如有）章节拉全
+- [x] **图源管理 + 探索过滤**：✅ 用户真机验证通过（禁用/启用切换生效）
+- [x] **备份导出/导入**：✅ 用户真机验证通过（导出→清数据→导入，DB 实证完整恢复）
+- [ ] **mh160 搜索**：搜索关键词，观察 CF 挑战是否经 Web 通道自动通过
+- [x] **阅读器渲染与加载链路**：✅ 真机验证（详情 131 章恢复、「开始阅读」正确打开第一个未读的第7话、页面图片清晰完整、瞬时网络错误自动重试恢复）
+- [ ] 阅读器失败页点击重试复验（契约 Bug 修复后机制验证）
+- [ ] 拷贝漫画详情章节：v0.5.3 已按 copy20 v1.4.57 smali 逐字段对齐（域名/头/端点），待真机复验（api.mangacopy.com 独立后端，不受 copy4000 黑名单影响）
+
+### 📋 待办 Backlog（按优先级）
+1. **JS 插件图源**：✅ 核心已落地（见 v0.4 完成节）；✅ 调试器（v0.6，真机验证通过）；✅ 插件导入 UI（v0.6，真机验证通过）；✅ 全源插件化（v0.6 完成，内置源清空、4 可用源交付 .js 供导入）；剩余：插件仓库索引
+2. **拷贝漫画通道**：✅ recs 已通（v0.5 copy20 方案）；剩详情章节 (0) 待真机排查（见上清单）
+3. **阅读器增强**：✅ 续读跳转 / 页码滑杆 / 点击分区翻页（v0.5 已做，见上）；剩：LTR/RTL 方向、图片预加载/缓存
+4. **章节增量同步**：✅ v0.5 已完成（事务式 upsert + 未读章节清理，见上节）
+5. **MangaDex feed 翻页**：✅ v0.5 已完成（offset 循环拉全）
+6. **分类/收藏夹**：✅ v0.5 已完成（书架分类过滤 + 收藏选分类，见上节）
+7. **设置页落地**：✅ v0.5 已完成（图源管理页 + 阅读器默认设置 + 关于页；外观主题/下载管理仍占位）
+8. **下载离线阅读**：下载管理器 + 本地封面缓存（参考 TachiyomiOH ChapterDownloadService）
+9. **备份/恢复**：✅ v0.5 已完成（JSON v1 导入导出，见上节）；`.tachibk`/Mihon protobuf+gz 兼容另评估
+10. **追踪器**（AniList/Bangumi 等，靠后）
+11. **插件仓库/在线安装更新**：✅ v0.7 已完成（Gitee 分发，仓库增删/在线安装/原位更新/本地插件认领，见 v0.7 节）；剩：仓库插件搜索过滤、多语言筛选
+12. **AppGallery 上架合规**（远期）：隐私声明、内容审核风险需评估
+
+### 🔭 JS 插件图源技术预案（v0.4 方向，待用户确认后细化）
+**定位**：Mihon 的插件生态（APK 扩展）无法移植到鸿蒙（无 DEX/JVM），JS 插件是对其「应用只是壳、图源皆插件」理念的对等替代；参考 Legado（阅读）的 JS 书源生态证明该模式在中文社区可行。
+**候选运行时（二选一或组合）**：
+- **A. Web 组件运行时（推荐先做）**：隐藏 Web 实例执行插件 JS，`javaScriptProxy` 暴露宿主 API（`mohen.http.get` / `mohen.storage` 等），`runJavaScript` 驱动调用。优点：无需 C++ 原生模块；Web 的 fetch 走浏览器 TLS 指纹 → **直接解决拷贝漫画 CDN 过滤**；沙箱天然隔离。缺点：常驻 Web 实例内存开销（数十 MB 级）、生命周期管理复杂
+- **B. JSVM Kit 运行时**：NDK C API，引擎创建/销毁/JS 执行/C++ 交互均有稳定接口，可运行时执行动态加载 JS。优点：轻量、可控。缺点：需写 C++ 原生桥接模块；无内置网络，宿主 API 全靠 C++ 注册；走宿主网络 = netstack 指纹，**不解决 TLS 过滤问题**
+**结论倾向**：A 先行（同时解决 #2 拷贝漫画），插件规范按宿主无关设计（`export const source = {...}` 契约与 CatalogueSource 对齐），后续性能瓶颈再评估 B。
+
+**APK 扩展生态 vs JS 书源生态对比**（决定 Mohen 插件形态的参照）：
+- APK 生态（Mihon）：扩展仓库一键装 APK；写源要 Kotlin+AS+签名，门槛高；质量高但贡献者少；APK 是任意代码、权限大风险高；Android 14 后动态加载 DEX 受限，越来越别扭
+- JS 书源生态（Legado）：一个文本文件粘贴/导入/扫码即装；文本编辑器热改热用；**宿主内置书源调试器**（实时看规则命中/失败日志）是生态能自我维持的核心；沙箱只调宿主 API，安全可控；社区论坛分享、数量巨大，但站点改版即集体失效、靠社区抢修
+- Mohen 取两家之长：体验抄 Legado（导入即用 + 调试器必做），工程抄 Mihon（pkgName/version/minAppVersion 元数据 + 仓库索引，避免满天飞文本的混乱）
+
+**存量生态移植路径评估**：
+1. ❌ 直接加载 APK：无 JVM/DEX，不可能
+2. ⚠️ Kotlin→JS 自动转译：扩展全依赖 JVM 库（OkHttp/Jsoup），每个源都要人工换网络/解析层，工作量≈手写，不做
+3. ✅ 手写移植（现行做法）：读公开扩展源码（keiyoushi/extensions），复用契约知识（端点/请求头/解析规则）用 JS 重写；MangaDex/拷贝漫画即此路径
+4. ✅ 兼容 Legado 书源格式（v0.5+ 评估）：实现其规则引擎子集（JSONPath/XPath/正则/内嵌 JS）即可导入社区数千现成书源；注意 Legado 以小说站为主、漫画源占比低
+5. ✅ Suwayomi 服务器桥接（v0.5+ 候选）：用户在 PC/NAS/云跑 JVM 服务器加载真正的 Mihon APK 扩展（公开 HTTP/GraphQL API），Mohen 做客户端——**唯一原封不动用存量插件的路**，App 端成本低，适合有 NAS 的重度用户
+
+### 已知问题 / 功能缺口
+- **verify_ui 工具当前不可用**（ScasReject 基础设施故障，踩坑 #25），UI 验证用 uitest 手动驱动替代（踩坑 #26）
+- **拷贝漫画详情章节仍 (0)**：v0.5.3 已修复根因（域名/头/端点全面对齐 copy20 v1.4.57 smali，见踩坑 #30），待真机复验
+- **漫画160 搜索**：✅ 已接 WebNavChannel 回退（v0.5，代码完成）；此前搜索接口被 Cloudflare 挑战拦截（403，踩坑 #23），真机回归验证
+- 漫画160 旧章节（p_id≤542724）走 mhpic6 CDN，未实测是否仍有效
+- 90mh m 站偶发 2300028 Operation timeout / 2300999 Internal error / 源站 502（Cloudflare Retry-After 60），✅ v0.5.1 插件 http() 已覆盖：状态码 502/504 + 网络层异常均 3 次退避重试 + 点击重试兜底
+- MangaDex 链路丢包偶发失败已缓解（HttpHelper 自动重试 v0.3.1），极端丢包仍可能 3 连败，待真机观察
+- ~~MangaDex 章节列表 500 条上限未翻页~~ ✅ v0.5 offset 翻页拉全
+- ~~阅读器无续读：重开章节从第 0 页开始~~ ✅ v0.5 已实现续读跳转（user_last_page_read → 恢复页 + toast）
+- ImageFetcher 缓存无 LRU 淘汰（cacheDir 低存储时系统可回收，暂够用）；~~阅读整章预取首屏等待偏长~~ ✅ 已由 v0.4 懒加载改造解决
+- ReaderScreen 插桩日志（MohenRetry/MohenInvoke）与 JSRuntimeHub invoke 耗时日志为排障期产物，链路稳定后可降级为 warn 级或移除
+- ~~设置页所有条目点击均为"开发中"占位~~ ✅ v0.5 图源管理/阅读器设置/备份恢复/关于已落地；外观主题、下载管理仍占位
+- 书架封面无本地缓存，全部走在线 URL（无头源）
+
+## 6. 技术决策记录（ADR）
+
+| # | 决策 | 理由 |
+|---|---|---|
+| ADR-1 | 不用 Kotlin/KMP，纯 ArkTS 重写 | 鸿蒙 NEXT 无 JVM，KMP 无官方鸿蒙 target |
+| ADR-2 | 图源 = ArkTS 抽象类（近期待），远期 JS 插件 | DEX 加载在鸿蒙不可行；JSVM 可执行运行时 JS |
+| ADR-3 | DB 用 RelationalStore 而非 Preferences/分布式对象 | 与上游同为 SQLite，schema 可平移，SQL 技能可复用 |
+| ADR-4 | category 表 `order` 列改名 `sort_order` | SQL 关键字冲突，转义麻烦 |
+| ADR-5 | 状态管理统一 V1（@State 系），不用 V2 | 团队/生态示例以 V1 为主，避免混用事故 |
+| ADR-6 | 跨页刷新用自研轻量 EventBus 而非 AppStorage | 类型安全、不依赖字符串 key 的全局可变状态 |
+| ADR-7 | 导航用系统路由表 router_map 而非手写 navDestination | 支持后续多目的地扩展、避免链式覆盖陷阱 |
+| ADR-8 | 网络层先用 @ohos.net.http，预留升级 rcp | http 满足 MVP；拦截器需求（CF 绕过）出现后再迁 rcp |
+| ADR-9 | MangaDex 源 id 用 100002 而非上游真实 id 2499283573021220253 | 上游 id 超出 Number.MAX_SAFE_INTEGER，ArkTS number 存不下；内置源用 1000xx 段自增 |
+| ADR-10 | 第一个真实源选 MangaDex（JSON API）而非 HTML 站 | 免 HTML 解析即可验证网络层全链路；HTML 解析工具另立待办 |
+
+## 7. 踩坑记录（持续更新）
+
+1. **router_map.json 字段名是 `buildFunction`，不是 `buildMethod`**（2026-12-03）
+   hvigor 对路由表有 JSON Schema 校验，允许字段为 `name/pageSourceFile/buildFunction/data/customData`。写错直接 BUILD FAILED，错误信息会打印允许值列表。
+2. **`LoadingProgress().size(36)` 不合法**（2026-12-03）
+   `size()` 参数是 `SizeOptions`（对象），不接受裸数字。统一改 `.width(36).height(36)`。
+3. **`NavDestinationContext.pathInfo.param` 类型是 unknown**（2026-12-03）
+   不能 `const p = ctx.pathInfo.param` 推断（触发 arkts-no-any-unknown），需 `typeof ctx.pathInfo.param === 'number'` 内联收窄。
+4. **`@arkts.lang.d.ets` 的 6 条报错是 SDK 声明文件误报**（2026-12-03）
+   arkts_check 会扫描到 DevEco SDK 自带声明文件的报错，与业务代码无关，忽略即可（构建不受影响）。
+5. **SQL 关键字**：上游 `category.order`、`chapter.remote_order` 这类命名，前者必须改名，后者作为值安全（我们 DDL 里 `remote_order` 不冲突）。
+6. **Tabs 切回书架页数据不刷新问题**：TabContent 切换不销毁子组件，`aboutToAppear` 不会再触发。从详情页返回书架后数据是旧的 → 用 EventBus（EVENT_LIBRARY_CHANGED）解决，详情页收藏变更后 emit。
+7. **模型类与页面组件命名冲突预防**（2026-12-04）：模型类 `ReaderPage`（对应上游 source-api 的 Page）与阅读器页面组件同名会撞 ArkTS 顶层声明合并限制 → 约定：**模型类保留 Mihon 原名，页面组件在可能冲突时用 `Screen` 后缀**（如 `ReaderScreen`，文件名 ReaderScreen.ets）。
+8. **跨组件状态持久化**：阅读模式用 `PersistentStorage.persistProp('readerMode', 'webtoon')`（EntryAbility onCreate 中调用一次）+ 页面内 `@StorageLink('readerMode')`，写入即持久化，无需手动 save。
+9. **`getUIContext().getPromptAction().showToast(...)` 在 async 方法里调用会告警**（2026-12-04，v0.3）：构建产生 `Function may throw exceptions. Special handling is required.` WARN（非 ERROR，构建通过）。模式统一为错误分支 toast + 状态回退（清列表/显示错误态），不做 try/catch 包裹。
+10. **MangaDex 反爬：伪装浏览器 UA 会被 302 到 JS 挑战页**（2026-12-04 真机排障）：手机 Chrome UA → 302 `mangadex.org/edge/challenge`（2026 字节 HTML），@ohos.net.http 拿回 HTML 后 JSON.parse 失败，表象为「没有找到漫画」。修复：UA 用应用身份 `Mohen/0.3 (HarmonyOS)`，非浏览器 UA 直接放行。**排查利器：hilog 里 NETSTACK 模块的 LogHttpInfo 会记录 response_code/content_type/size/redirect_count，先看它再看业务日志**
+11. **拷贝漫画 CDN 按 TLS 指纹（JA3）过滤**（2026-12-04）：openssl/curl/netstack 的 ClientHello 被直接 RST（手机电脑皆然），浏览器/OkHttp 放行——所以「Mihon 能通、curl 不通」不是网络差异而是客户端 TLS 指纹差异。同一 Wi-Fi 无代理下 Mihon（OkHttp）可访问 api.2025copy.com。App 内表现为 `2300999 Internal error`。绕行方案候选：WebView fetch 通道（浏览器指纹）、rcp 调研。
+12. **netstack 瞬时错误**：MangaDex 链路丢包时偶发 `2300016 Error in the HTTP2 framing layer`（HTTP/2 帧层错误）与超时，重试即可恢复；HttpHelper 待加自动重试。
+13. **GitHub 直连不稳时的取源码姿势**（2026-12-04）：`ghfast.top` 等 gh 代理镜像可用但限速（连续请求会被掐，单发+间隔 3~4 秒最稳）；也可用 `api.github.com` 的 contents/tree API 定位文件后走代理拉 raw。
+14. **ArkWeb ≠ 浏览器网络栈**（2026-12-04，v0.4 真机实锤）：Web 组件的 UA 是浏览器 UA（会被 MangaDex 302 挑战），但**网络传输层走 netstack**——加载被 TLS 指纹过滤的站点（拷贝漫画）直接 `ERR_CONNECTION_RESET`。「WebView = 浏览器指纹」的直觉是错的，只能指望它过 JS 挑战/Cookie 墙，不能过 TLS 指纹墙。
+15. **rcp 也是 curl 系指纹**（2026-12-04）：Remote Communication Kit 独立于 netstack/http，但拷贝漫画 CDN 同样不放行（`1007900035 SSL connect error`）。至此 netstack/ArkWeb/rcp 三通道全灭，指纹过滤型站点在鸿蒙上只能走中继。
+16. **`runJavaScript` 注入时机**（2026-12-04）：页面未完成导航（about:blank/挑战页跳转中）时注入的相对路径 fetch 会报 `Failed to parse URL`；必须以 `onPageEnd` 为注入时机，定时器兜底要留足余量（mangadex 冷加载可超 10s）。桥回传（javaScriptProxy）不受影响，始终可用。
+17. **「某站连不上」先查上游扩展的真实 baseUrl 再对抗指纹**（2026-12-04，拷贝漫画结案）：api.2025copy.com 是被 TLS 指纹墙保护的新域名（netstack/ArkWeb/rcp/openssl/SChannel 全被掐），但 keiyoushi index.json 显示 Mihon 扩展用的是镜像系（homeUrl=www.mangacopy.com，mirrors=copy4000/copy5000/copy20/copymanga.fun），其中 **api.copy4000.com/api.copy5000.com 完全无指纹过滤**（PC openssl 直连 TLS1.3 + curl 打 API 直接 200）。换了域名一行不用伪造。查法：`index.json`（1.7MB 完整版，非 765B 的 min 版）里搜扩展名，看 sources[].homeUrl/mirrorUrls。
+18. **手搓 TLS ClientHello 必做对照实验**（2026-12-04）：自构造 ClientHello 打目标站全部报 alert 时，先打一个已知正常的服务器（MangaDex/百度）排除自身 bug——本轮漏写 handshake header（type 0x01 + u24 长度）导致所有蓝本报 unexpected_message/illegal_parameter，对照实验 10 分钟定位。正确结构：`record(0x16 0x0301 u16len) + handshake(0x01 u24len) + ClientHelloBody`。
+19. **拷贝漫画 210 风控三层结构**（2026-12-04）：① version 头过旧（`2023.08.14`）→ 触发；② 风控按 IP 标记，PC 上 curl 无 UA + 乱试 version 会把出口 IP 拉黑 1 小时（期间 comic2/chapters 全 210，ranks 仍 200 可当探针）；③ copy4000/copy5000 后端共享风控状态，换镜像无效。正确 version 从 keiyoushi 扩展反编译获得（`2026.10.16`，随上游更新递增，`z0.java` 的 `d()` 方法）。**诊断口诀：ranks 通 + 内容接口 210 = version 头过期，别怀疑网络**。
+    - **补充（同日二踩）**：宽松接口（ranks）上的旧 version 请求**同样触发 IP 重标记**——version 修复版部署后仍「章节空」，根因是 App 启动时 WebBridge PoC 的 rcp 测试还在用 `2023.08.14` 打 ranks，每次启动自动把 IP 打回黑名单。**修复验证时务必确认产物里没有任何残留旧头值**（解压 HAP 搜 modules.abc 字节串），临时代码验证完立刻删。
+20. **反编译 keiyoushi 扩展是获取图源真实请求头的最快路径**（2026-12-04）：扩展 APK 只有 ~112KB，`ghfast.top` 代理从 GitHub releases 下载，jadx（`ghfast.top` 下载 zip，用 DevEco JBR 的 JDK25 跑 `jadx.bat --no-res -d out dir`）30 秒出源码；官方 App 是 105MB Flutter 壳且 libapp.so（Dart AOT）里找不到明文头——**优先反编译扩展而非官方 App**。
+21. **mh160 图片防盗链：无 Referer 必 404/403，且校验 Referer 值**（2026-12-04）：mhpic*.tgmhfc.uk 正文图不带 Referer 404、带百度 Referer 也 404，必须带 mh160 域 Referer；p.miyeye.cn 封面不带 Referer 403。ArkUI `Image` 组件不支持自定义请求头 → 通用解法是 `CatalogueSource.getImageHeaders()` + ImageFetcher 带头下载转 `file://`（对应 Mihon 的 Coil+headersBuilder）。**调研新源时先 curl 无头测一下图片域，有防盗链就早做 ImageFetcher 方案，别等写完源才发现封面全挂**。
+22. **jadx 方法被跳过时用 `--show-bad-code --comments-level debug`**（2026-12-04）：默认 jadx 对混淆协程状态机方法常打印 "Method dump skipped"；加这两个参数可拿到 smali 风格寄存器 dump，人工读出逻辑（mh160 的 getPageList 即此法还原：base64 解码 → p_id 阈值选 CDN → `$qingtiandy$` 分隔）。**别相信一次反编译的完整性**。
+ 23. **mh160 搜索被 Cloudflare 挑战拦截（403）**（2026-12-04）：www/m 两域的搜索接口（searchelxt1e1.aspx / search.aspx）均返回 CF「Just a moment」挑战页，但普通列表/详情/正文页完全无挑战——**CF 保护可以是端点级的**，搜索这类易被滥用的接口单独设防。Mihon 生态靠 App 内 WebView 过挑战；我们待 v0.4 WebView 通道复用 WebBridge 骨架解决。
+ 24. **90mh 的防护是动态浮动的（自定义 403 ↔ CF Managed Challenge）**（2026-12-04）：15:45 设备还能过老版自定义 403 挑战（403 + window.location 跳转，带 cookie 重试即过）；15:53 全站升级 CF Managed Challenge（"Just a moment...", `_cf_chl_opt`, cType managed），此时原生 http 全灭；约 25 分钟后又回落。**挑战等级随时会变，运行时必须同时具备「cookie 重试过旧挑战」+「Web 导航过 CF」双通道**（JSRuntimeHub 前者 + WebNavChannel 后者，isChallengeBody 自动切换）。PC 端则被硬封（128B 裸 403），无法 PC 复现，只能真机验证。
+ 25. **verify_ui 基础设施故障：ScasReject**（2026-12-04）：连续两次返回 "我无法回答该问题。我是HarmonyOS智能助手 code 405"——与测试计划内容无关（中性计划同样被拒）。**且注意：被拒的尝试实际已在设备上执行了测试计划**（设备上 App 状态被改变），"Internal error" 只是汇总模型拒绝，不能据此认为没跑。verify_ui 不可用时的替代方案见踩坑 #26 的 uitest 手动驱动。
+ 26. **真机手动 UI 驱动（verify_ui 替代方案）**（2026-12-04）：
+     - 布局树：`hdc shell "uitest dumpLayout -p /data/local/tmp/ui.json"` + `hdc file recv` + python 解析（递归找 bundleName==app.mohen.reader 后打印 text/type/clickable/bounds；控制台 GBK 乱码但坐标结构可读，加 `-X utf8` + `reconfigure` 更稳）
+     - 点击/滑动：`hdc shell "uitest uiInput click X Y"` / `swipe x1 y1 x2 y2 dur`——对 onClick 组件（非 clickable=true 节点）同样有效
+     - 截图：`hdc shell snapshot_display -f /data/local/tmp/x.jpeg`（jpeg 快且小）
+     - 坐标参考（Pura X Max 1264x2784）：底部 tab 书架(114-202)/探索(430-518)/历史(746-834)/我的(1062-1150) y≈1671-1723；探索页源 chips 第 5 个九零漫画 [988,405][1197,479]；详情页「开始阅读」[649,723][1221,833]
+     - **List 离屏节点不出现在布局树**：webtoon 阅读器只能看到可视区的 1-2 页，要验证第 N 页必须先 swipe
+ 27. **PowerShell Start-Job 后台抓 hilog 是陷阱**（2026-12-04）：`Start-Job { hdc shell hilog -x > file }` 的管道在作业启动后很快断开（FinishShellProc），只落了启动瞬间的缓冲内容，后续实时输出全丢。**改用事后 `hdc shell hilog -x` 拉缓冲区**（约保留近 10 分钟），或清 buffer（`hilog -r`）后操作期间分多段前台抓。
+ 28. **跨语言桥的返回契约必须有集成验证**（2026-12-04，v0.4 最深的坑）：jiuling.js `fetchPageImage` 返回裸字符串 URL，ArkTS 适配器按 `{imageUrl}` 对象解析 → `doc.imageUrl` undefined → 恒 ''，表象是「第 2 页起全部失败、重试也无效」。**只有第 1 页正常**（首图走 fetchPageList 预解析的另一条路径），掩盖了懒解析路径的断裂。78 字节的"成功结果"其实就是被丢弃的真实 URL。教训：① 多路径实现同一功能时，验证必须覆盖每条路径；② 排查「UI 现象与日志矛盾」时先插桩（MohenRetry/MohenInvoke hilog：入口参数/成败/耗时/长度），比推断可靠；③ 契约改动要两侧同步改，适配器对裸字符串/对象做双兼容是廉价保险。
+ 29. **子组件回调成员不能 private**（2026-12-04）：`@Component` 子组件的回调成员（如 `onRetry: () => void`）声明为 private 时，父组件构造注入会被编译器告警并静默忽略，回调变成空操作、点击无反应——去掉 private 即正常。
+ 30. **拷贝漫画 210 结案：仿官方指纹的关键是「减法」不是「加法」**（2026-12-07，v0.5.3）：我们此前思路是「把官方 App 的头都凑齐」（version/region/platform 全带上），结果 210；反编译 copymanga-copy20 v1.4.57（repo 自带 `smali/1.4.55-copy20/` 目录，`api.github.com` trees API 定位 + `ghfast.top` 拉 raw，无需下载 APK）发现 fork 恰恰相反——**version/region/platform 头全注释掉**，只发 4 个头（PC Chrome UA / umstring / source空 / authorization: Token空），域名用独立的 api.mangacopy.com 系（8 域，不含 copy4000）。三个教训：① 「PC UA + 官方 App 头」的自相矛盾组合是最差解，服务端按「头组合是否匹配已知真实客户端」判定；② 扩展 repo 自带反编译产物的（如 copymanga-copy20 的 smali/ 目录），先翻目录再动手反编译；③ 210 消息里「下载正版等 1 小时」针对的是**触发风控的那个后端**（copy4000 系），换独立后端（mangacopy 系）立即可用，无需干等。
+  31. **反编译参照系要选「与你网络环境相同」的版本**（2026-12-07，v0.5.4 血泪）：照抄 copy20 repo 里 v1.4.55/1.4.57 的 smali（默认 api.mangacopy.com 国际服）上线即全挂——那 8 域在大陆全被 GFW/TLS 墙掐死；而 TachiyomiOH 打包的 **v1.4.80** 域名表完全不同（大陆专线族，默认 api.2026copy.com，含 mapi.copy2000.site）。同一扩展两个版本域名策略天差地别，**老版本的「正确答案」在新网络环境下可能是全错的**；且 curl/openssl/schannel 全 000 的域≠宕机，先想 TLS 指纹墙（netstack 是 curl 系同样进不去；Mihon 能用是因为 OkHttp/BoringSSL 指纹过墙——这是「同 IP 同头为什么他能用我不能」的最终答案）。**域名族可用性必须从本机实测**（批量 curl + 严格端点单点验证），不能从别处的参照实现推断。
+  32. **上游 .kt 的选择器是「快照」不是「契约」，站点改版即全灭**（2026-12-07，woimh 移植）：Woaimanhua.kt 的 `#rankList_2`、`p.detail-main-info-title`、`a.chapteritem` 在当前 www.woimh.com 上全部 0 命中——站点已改版。**移植 HTML 站源前必须先 curl 实测每个选择器**，把 .kt 当「端点 + 字段语义」的线索而非可照抄的选择器表；实测中还需注意 rank 页 143 个书籍链接仅 38 个唯一 id（多榜单重复引用同一批书），按 url 去重才是有效列表。
+  33. **图片 URL 含空格/非 ASCII 必须逐路径段编码**（2026-12-07，zazhimi 移植）：`show.php` 返回的 `magPic` 形如 `https://img2020.zazhimi.net/aazzmpic/2701/LDK the Beauty 27-0105-CN/001.jpg`——空格直接进请求行非法，图片必挂。方案：scheme/host 保留，路径按 `/` 分段后逐段 `encodeURIComponent` 再拼接（空格→`%20`，非 ASCII 同步转义）。凡站点用「杂志名/期刊名」做图片目录的都要预设此坑。
+  34. **API 自报的分页元数据可能是垃圾，端点行为要实测到「尽头」**（2026-12-07，kanman 移植）：`getsortlist` 响应里 `total_page` 恒为 1，但 `page=2/3` 仍有 17/7 条内容——自报总页数不可信；且下架作品留下空洞导致 `count` 逐页漂移（33→17→7）。原扩展用「站内 HTML 分页找真实末页 + 4 页一捆掩洞」，但站内分页也已 JS 渲化（`div.J_pages` 消失）。落地简化版：捆内判空代替全列表末页探测（整捆 4 页全空 = 末页），接受「深翻页偶尔提前见底」的折损——**当参照实现的复杂度是为已消失的站点特性服务时，按现状重新实测再决定抄多少**。
+
+
+## 8. 环境与构建
+
+```powershell
+# 静态检查（改了 .ets 后、构建前跑一次）
+# 注意：arkts_check 需列出本轮改动的所有文件
+devecocli build              # 构建（当前已通过，产物 entry/build/default/outputs/default/*.hap）
+devecocli run                # 构建+装机运行（需已配置签名与设备）
+```
+
+- 构建已验证通过（2026-12-04 v0.3，hvigor BUILD SUCCESSFUL，无签名配置仅出未签名 HAP；仅剩 toast 相关 7 条 WARN，见踩坑 #9）
+- 依赖：当前零三方依赖（oh-package 无额外包），后续 protobuf 等引入时更新本节
+
+## 9. 上游模块 → 墨痕文件对照表
+
+| Mihon 模块/文件 | 墨痕对应物 | 状态 |
+|---|---|---|
+| `source-api/` (SManga, SChapter, Page, MangasPage) | `model/SourceModels.ets` | ✅ 简化版 |
+| `source-api/` CatalogueSource/HttpSource | `source/CatalogueSource.ets` | ✅ 抽象类（Http 拆到 HttpHelper） |
+| `core/common/` NetworkHelper (OkHttp) | `source/HttpHelper.ets` | ✅ 最小实现 |
+| `data/` *Repository + .sq schema | `data/Database.ets` + `data/MangaRepository.ets` | ✅ 核心 CRUD |
+| `domain/` interactors | 暂未独立（逻辑并入 Repository） | ⏸ |
+| `app/.../extension/` ExtensionManager | `source/SourceManager.ets` + `plugin/PluginManager.ets` | ✅ 内置源×4 + JS 插件运行时（v0.4） |
+| keiyoushi/extensions 扩展 APK | `rawfile/plugin/*.js` + `plugin/JSRuntimeHub/JSPluginHost/JSPluginSourceAdapter.ets` | ✅ JS 沙箱运行时（v0.4，九零漫画首发） |
+| keiyoushi/extensions MangaDex 扩展 | `source/MangaDexSource.ets` | ✅ JSON API 版 |
+| `presentation-core/` Theme | `resources/*/element/color.json` | ✅ 基础双色 |
+| LibraryScreen | `pages/LibraryPage.ets` | ✅ 收藏网格 + 分类过滤/新建（v0.5） |
+| BrowseScreen/SourcesScreen | `pages/BrowsePage.ets` | ✅ 骨架 |
+| HistoryScreen | `pages/HistoryPage.ets` | ✅ 骨架 |
+| MoreScreen(设置) | `pages/SettingsPage.ets` + `pages/SourceManagePage.ets` | ✅ 图源管理/阅读器设置/备份恢复(BackupService)/关于（v0.5） |
+| MangaScreen | `pages/MangaDetailPage.ets` | ✅ 骨架 |
+| ReaderActivity + reader 模块 | `pages/ReaderScreen.ets` | ✅ 双模式 + 懒加载管线（v0.4：秒开占位/4 并发逐页/重试/切章中止） |
+| 下载/追踪/备份/更新检查 | —— | ❌ 未开始 |
+
+---
+
+*最后更新：2026-12-07 · v0.7.2：仓库改名「墨痕插件库」+ Keiyoushi 可达源批次移植（copymanga/woimh/zazhimi/kanman 4 新插件入仓，vomic 缓做待 v0.8 POST+prefs）；v0.7.1 智能地址识别（主页/raw/直链通吃）真机验证通过*
