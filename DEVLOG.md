@@ -1,6 +1,6 @@
-# 墨痕 Mohen — 移植工作沉淀文档
+# 墨痕 Mohen — 产品与工程沉淀文档
 
-> 本文档是 Mihon → HarmonyOS 移植工程的**唯一进度与知识沉淀入口**，供后续接手的智能体或开发者查阅。
+> 本文档是墨痕（HarmonyOS 原生开放内容聚合阅读平台）的**唯一进度与知识沉淀入口**，供后续接手的智能体或开发者查阅。
 > 每完成一个阶段或踩到新的坑，请更新本文档对应章节。
 
 ---
@@ -14,19 +14,41 @@
 | 工程路径 | `E:\HW\Mohen` |
 | 包名 | `app.mohen.reader` |
 | API Level | 26（`build-profile.json5`） |
-| 设备类型 | phone |
-| 上游项目 | [mihonapp/mihon](https://github.com/mihonapp/mihon)（Android, Kotlin + Compose，Apache-2.0） |
-| 上游源码参考副本 | `C:\Users\11949\AppData\Local\Temp\deveco\mihon`（浅克隆，可能被清理，必要时重新 clone） |
-| 命名由来 | "Mihon" 音译 → 墨痕（"墨之痕迹"，契合漫画阅读） |
+| 设备类型 | phone / tablet / 2in1 |
+| 灵感来源（非移植上游） | [mihonapp/mihon](https://github.com/mihonapp/mihon)（插件生态模式）、[gedoor/legado](https://github.com/gedoor/legado)（JS 书源模式），均 Apache-2.0 |
+| 命名由来 | "Mihon" 音译 → 墨痕（"墨之痕迹"，契合阅读） |
 
-## 2. 移植总策略
+## 2. 产品定位与总体策略（2026-12-07 定稿）
 
-**这不是代码级移植，而是"设计资产复用 + ArkTS 全量重写"**：
+**定位**：墨痕是**鸿蒙原生的开放内容聚合阅读平台**——不是任何现有 App 的移植。受 Mihon（插件生态模式）与 Legado（JS 书源模式）启发；**全部代码原创**，外部源码仅作协议/端点参考，不抄实现。
 
-- ✅ 直接复用：SQLite Schema（.sq 文件转 DDL）、source-api 接口契约、页面信息架构、交互设计
-- ✅ 平移改写：Repository 模式、事件通知机制、目录结构
-- ❌ 无法复用：Kotlin/Compose 代码、OkHttp 拦截器体系、APK/DEX 扩展机制、WorkManager/Glance/Shizuku 等 Android 专属能力
-- 🔄 替代实现：图源扩展系统改为 **内置 ArkTS 源 + 远期 JS 插件源（JSVM Kit 沙箱）** 双轨制
+**三类内容统一为「源」**，全部实现同一 `CatalogueSource` 抽象（DB/书架/阅读器/历史/备份零改动，源以稳定 id 段注册）：
+- **JS 插件源**（网络站点，沙箱运行时，✅ 已有）
+- **本地源**（文件夹/CBZ，规划 v0.9）
+- **服务器源**（WebDAV 优先、SMB 后置，规划 v0.9+；NAS 几乎都带 WebDAV，纯 TS 实现 SMB 成本高后置）
+
+**生态飞轮**：插件仓库（✅ 已有）+ 调试器（✅ 已有）+ 造源工坊（规划）。
+
+**Legado 兼容范围**：只做**漫画源**导入；数据模型预留 `contentType`（manga/text）字段，架构不锁死但**不做文字阅读器**（Legado 生态以小说为主，全面兼容=范围失控）。
+
+**路线图定稿**：
+
+| 版本 | 内容 |
+|---|---|
+| v0.8 | **哔咔等登录源**（`mochen.http.post` + 插件 prefs + 纯 JS HMAC-SHA256）→ **阅读体验优化**；deviceTypes 修复（✅ phone/tablet/2in1） |
+| v0.9 | **本地源** + **WebDAV 源一期** |
+| v0.10 | **造源工坊一期** |
+| v0.11+ | Legado 漫画源导入器、SMB、下载管理器、AppGallery 评估 |
+
+**本地源规则草案**（深度消歧，参照 Mihon 本地源已验证约定）：
+- 根目录：子文件夹/CBZ/ZIP = **一部作品**（压缩包文件名即作品名）；仅散图无子目录 → 整根视为单章作品；散图与作品混放 → 散图忽略并提示
+- 作品目录：子文件夹/CBZ/ZIP = **一章**（去扩展名）；散图 = 合并为一个「散图」章
+- 章节目录：散图自然排序（0001 < 2 < 10）= 页，**不递归**
+- 封面三级 fallback：`cover.jpg/png` → 第一章第一页 → 品牌色占位
+- 元数据：支持 **ComicInfo.xml**（ComicRack 社区标准，author/summary/status）；缺省字段不渲染，详情页收成紧凑形态（不跳过页面——历史/收藏入口挂在详情链路上）
+
+**造源工坊流程（定稿，人工点选为主、启发式辅助）**：
+输入 URL（+UA/头）→ 抓页 → DOM 树摊开（可折叠，节点显示 tag#id.class + 属性 + 命中预览）→ **人工点选映射角色（主流程）** → 基于点选自动找兄弟重复组扩展为选择器（启发式仅作点选后的自动补全）→ 生成带 TODO 的插件骨架 → 一键送调试器跑五链路逐步绿。
 
 ## 3. 架构设计
 

@@ -1,6 +1,6 @@
 # 墨痕 Mohen
 
-HarmonyOS（NEXT）漫画阅读器。ArkTS 全量重写，复用 [Mihon](https://github.com/mihonapp/mihon) / Tachiyomi 的设计资产（数据模型、交互流、插件理念），非代码级移植。
+HarmonyOS（NEXT）原生**开放内容聚合阅读平台**：JS 插件源（网络站点）、本地源（文件夹/CBZ，规划中）、服务器源（WebDAV/SMB，规划中）统一为一个「源」体系。全部代码原创；受 [Mihon](https://github.com/mihonapp/mihon) / Tachiyomi（插件生态模式）与 [Legado](https://github.com/gedoor/legado)（JS 书源模式）启发，非任何项目的移植。
 
 ## 特性
 
@@ -49,9 +49,11 @@ entry/src/main/ets/
 - [x] v0.5 书架分类/续读/备份/MangaDex 翻页
 - [x] v0.6 插件调试器 + 插件导入 + 全源插件化
 - [x] v0.7 插件仓库（Gitee 分发）+ 智能地址识别 + Keiyoushi 源批量移植
-- [ ] v0.8 `mochen.http.post` + 插件 prefs（解锁登录源：哔咔/vomic 等）
-- [ ] 多设备适配（手机 / 平板 / PC）
-- [ ] 下载离线阅读、外观主题、AppGallery 上架评估
+- [x] v0.7.3 多设备适配 Phase 1（手机/平板/PC：断点网格、阅读器限宽、内容页 720vp 居中）
+- [ ] v0.8 哔咔等登录源（`mochen.http.post` + 插件 prefs + 纯 JS HMAC）+ 阅读体验优化
+- [ ] v0.9 本地源（文件夹/CBZ/ComicInfo.xml）+ WebDAV 源
+- [ ] v0.10 造源工坊（网址 → DOM 摊开 → 点选映射 → 插件骨架，一站式造源）
+- [ ] v0.11+ Legado 漫画源导入器、SMB、下载离线阅读、AppGallery 上架评估
 
 ## 致谢
 
