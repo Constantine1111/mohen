@@ -16,7 +16,13 @@ import { PluginRepoStore } from './PluginRepoStore';
 import { RepoPluginEntry } from './PluginRepoService';
 
 const PM_TAG: string = 'MohenPlugin';
-/** 导入插件 id 起点（避开内置插件 1001xx 与原生源 1000xx） */
+/**
+ * 导入插件 id 起点（避开内置插件 1001xx 与原生源 1000xx）。
+ * ⚠️ 不可逆约定（ADR-11）：安装 id 一经分配并写入 registry.json 即永不改变——
+ * DB 的 manga.sourceId 外键靠它关联收藏/进度/历史，换 id = 用户书架数据脱链。
+ * 仓库侧同理：index.json 的插件 id/file 与插件 meta() 内的 200xxx 也永不更改，
+ * 仓库更新只换脚本内容、只递增 version，绝不动 id。
+ */
 const IMPORTED_ID_BASE: number = 100201;
 /** 导入插件装载沙箱临时 key */
 const IMPORT_TMP_KEY: string = '__import_tmp';
@@ -119,7 +125,11 @@ export class PluginManager {
     return PluginRepoStore.removeRepo(ctx, url);
   }
 
-  /** 下一个导入插件 id（顺序分配，100201 起） */
+  /**
+   * 下一个导入插件 id（顺序分配，100201 起）。
+   * ⚠️ 本方法只服务「全新安装」；已装插件的更新必须复用 registry 里的原 id
+   * （见 installFromRepo 原位更新路径），绝不允许经此换号——换号即断链。
+   */
   private static nextImportedId(): number {
     let nextId: number = IMPORTED_ID_BASE;
     for (const adapter of PluginManager.adapters) {
