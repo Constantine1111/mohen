@@ -327,6 +327,7 @@ struct PluginRepoPage {
           .width('100%')
         }
         .width('100%')
+        .constraintSize({ maxWidth: 720 })
         .layoutWeight(1)
 
         if (this.statusText !== '') {

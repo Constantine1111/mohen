@@ -327,6 +327,20 @@ entry/src/main/ets/
 - **vomic 评估后缓做**：SignInterceptor 签名本身可移植（纯 rotate/xor 位运算），但**章节接口必须登录**（邮箱/密码 POST → Bearer token，401 时 re-login），沙箱仅有 GET 且无 prefs——列入 v0.8（`mochen.http.post` + prefs 一起解锁）
 - **发布**：commit `ca08fbb` 推 Gitee；raw 实测 4 个新 js 全 200，index.json 含 9 插件（mh1234/guazi/mangadex/mh160/jiuling/copymanga/woimh/zazhimi/kanman）；同步备份至 `E:\HW\Mohen\plugins-dist\`
 - **待真机验证**：App 插件仓库刷新 → 新 4 插件安装 → 各源「调试」跑通（copymanga 预期 210，woimh/zazhimi/kanman 应全通）
+- **真机确认**：✅ 用户验证「新装插件没问题没有报错」（2026-12-07）
+
+### ✅ 已完成（2026-12-07，v0.7.3 工程规范化 + 多设备适配 Phase 1——用户 4 项反馈全部落地）
+- **工程 git 化**（反馈 1）：主仓库 `git init -b master`，首次提交 `490d3a4`（78 文件）；`.gitignore` 排除 `**/oh_modules`、`/.verify`、嵌套独立仓 `/mohen-plugins`、**签名口令载体 `/build-profile.json5`**（另提供 `build-profile.example.json5` 脱敏模板）；Gitee 凭据只存 Windows 凭据管理器，不落盘
+- **LICENSE + README**（反馈 2）：根目录 Apache-2.0 LICENSE（"Copyright 2026 the Mohen Authors"）+ README.md（特性/结构/构建/路线图/致谢）
+- **版本对齐**（反馈 3）：app.json5 vendor example→**Mohen**、versionName 跟随 DEVLOG（本版 **0.7.3**）；versionCode 方案固化为 `1000000 + minor*100 + patch`（必须 ≥1000000 且单调递增，低于设备已装版本判降级须卸载重装丢数据）
+- **多设备适配 Phase 1**（反馈 4，手机/平板竖横屏/PC 自由窗口）：
+  - `common/BreakpointManager.ets`：`UIContext.getMediaQuery().matchMediaSync('(min-width: 600vp / 840vp)')` 懒初始化单例（mediaquery 依赖 UI 上下文，不能在 UIAbility 里启动），sm<600vp / md 600-840 / lg≥840（官方推荐档位）；组件 aboutToAppear register / aboutToDisappear unregister，register 即回 fire 一次当前档
+  - 网格自适应：书架/探索 Grid columnsTemplate 动态化（**sm 3 列 / md 6 列 / lg 8 列**）；MangaCard 本就 aspectRatio(0.72) 宽度自适应，无需改
+  - 阅读器限宽：webtoon List 与 paged Swiper 宽度 **sm 100% / md 70% / lg 56%**（外层 Stack alignContent Center 居中；点击分区翻页仍按全屏宽计算不受影响）
+  - 内容页限宽 720vp 居中：设置/漫画详情/历史/图源管理/插件仓库/调试台 6 页——利用 **Column 默认 HorizontalAlign.Center / Stack 默认 Center** 的容器居中特性，节点静态 `constraintSize({ maxWidth: 720 })` 即自动居中，**无需断点监听**（手机 720>屏宽完全无感，零回归风险）
+  - Phase 2（平板双栏 Navigation Split / PC sidebar 导航重构）待用户平板实测后再议
+- **真机部署**：0.7.3(1000703) 原地升级数据保留，Smoke PASS；sm 档行为与 0.7.2 完全一致（3 列网格/全宽阅读/全宽内容页不变）
+
 
 
 ### 🚧 进行中（待真机回归清单）
@@ -451,7 +465,8 @@ entry/src/main/ets/
   31. **反编译参照系要选「与你网络环境相同」的版本**（2026-12-07，v0.5.4 血泪）：照抄 copy20 repo 里 v1.4.55/1.4.57 的 smali（默认 api.mangacopy.com 国际服）上线即全挂——那 8 域在大陆全被 GFW/TLS 墙掐死；而 TachiyomiOH 打包的 **v1.4.80** 域名表完全不同（大陆专线族，默认 api.2026copy.com，含 mapi.copy2000.site）。同一扩展两个版本域名策略天差地别，**老版本的「正确答案」在新网络环境下可能是全错的**；且 curl/openssl/schannel 全 000 的域≠宕机，先想 TLS 指纹墙（netstack 是 curl 系同样进不去；Mihon 能用是因为 OkHttp/BoringSSL 指纹过墙——这是「同 IP 同头为什么他能用我不能」的最终答案）。**域名族可用性必须从本机实测**（批量 curl + 严格端点单点验证），不能从别处的参照实现推断。
   32. **上游 .kt 的选择器是「快照」不是「契约」，站点改版即全灭**（2026-12-07，woimh 移植）：Woaimanhua.kt 的 `#rankList_2`、`p.detail-main-info-title`、`a.chapteritem` 在当前 www.woimh.com 上全部 0 命中——站点已改版。**移植 HTML 站源前必须先 curl 实测每个选择器**，把 .kt 当「端点 + 字段语义」的线索而非可照抄的选择器表；实测中还需注意 rank 页 143 个书籍链接仅 38 个唯一 id（多榜单重复引用同一批书），按 url 去重才是有效列表。
   33. **图片 URL 含空格/非 ASCII 必须逐路径段编码**（2026-12-07，zazhimi 移植）：`show.php` 返回的 `magPic` 形如 `https://img2020.zazhimi.net/aazzmpic/2701/LDK the Beauty 27-0105-CN/001.jpg`——空格直接进请求行非法，图片必挂。方案：scheme/host 保留，路径按 `/` 分段后逐段 `encodeURIComponent` 再拼接（空格→`%20`，非 ASCII 同步转义）。凡站点用「杂志名/期刊名」做图片目录的都要预设此坑。
-  34. **API 自报的分页元数据可能是垃圾，端点行为要实测到「尽头」**（2026-12-07，kanman 移植）：`getsortlist` 响应里 `total_page` 恒为 1，但 `page=2/3` 仍有 17/7 条内容——自报总页数不可信；且下架作品留下空洞导致 `count` 逐页漂移（33→17→7）。原扩展用「站内 HTML 分页找真实末页 + 4 页一捆掩洞」，但站内分页也已 JS 渲化（`div.J_pages` 消失）。落地简化版：捆内判空代替全列表末页探测（整捆 4 页全空 = 末页），接受「深翻页偶尔提前见底」的折损——**当参照实现的复杂度是为已消失的站点特性服务时，按现状重新实测再决定抄多少**。
+   34. **API 自报的分页元数据可能是垃圾，端点行为要实测到「尽头」**（2026-12-07，kanman 移植）：`getsortlist` 响应里 `total_page` 恒为 1，但 `page=2/3` 仍有 17/7 条内容——自报总页数不可信；且下架作品留下空洞导致 `count` 逐页漂移（33→17→7）。原扩展用「站内 HTML 分页找真实末页 + 4 页一捆掩洞」，但站内分页也已 JS 渲化（`div.J_pages` 消失）。落地简化版：捆内判空代替全列表末页探测（整捆 4 页全空 = 末页），接受「深翻页偶尔提前见底」的折损——**当参照实现的复杂度是为已消失的站点特性服务时，按现状重新实测再决定抄多少**。
+   35. **`UIContext.getMediaQuery()` 的返回类型未导出，显式标注会编译错**（2026-12-07，v0.7.3 多设备适配）：`MediaQuery` 接口在 @ohos.mediaquery 的 .d.ts 里存在但**未从命名空间导出**，`const mq: mediaquery.MediaQuery = ui.getMediaQuery()` 报 "Namespace has no exported member 'MediaQuery'"。正确写法：链式调用只标注叶子类型 `const l: mediaquery.MediaQueryListener = ui.getMediaQuery().matchMediaSync(...)`。另两条同场教训：① 类静态属性赋值后 TS 不收窄（`BreakpointManager.instance` 判空分支里直接用仍报 possibly null），先存局部变量再解引用；② **Column 默认 alignItems 是 HorizontalAlign.Center、Stack 默认 alignContent 是 Center**——内容页限宽居中（constraintSize maxWidth + 容器默认对齐）根本不需要断点监听，手机上无感、大屏自动居中。
 
 
 ## 8. 环境与构建
@@ -489,4 +504,4 @@ devecocli run                # 构建+装机运行（需已配置签名与设备
 
 ---
 
-*最后更新：2026-12-07 · v0.7.2：仓库改名「墨痕插件库」+ Keiyoushi 可达源批次移植（copymanga/woimh/zazhimi/kanman 4 新插件入仓，vomic 缓做待 v0.8 POST+prefs）；v0.7.1 智能地址识别（主页/raw/直链通吃）真机验证通过*
+*最后更新：2026-12-07 · v0.7.3：工程 git 化（.gitignore 防签名泄露）+ LICENSE/README + 版本对齐（vendor=Mohen，versionCode=1000000+minor*100+patch）+ 多设备适配 Phase 1（BreakpointManager 断点单例 / 网格 sm3-md6-lg8 列 / 阅读器限宽居中 / 6 内容页 720vp 限宽），真机 Smoke PASS；v0.7.2 Keiyoushi 批次移植 4 插件入仓真机确认无报错*

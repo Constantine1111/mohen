@@ -128,6 +128,8 @@ export struct HistoryPage {
               }
             }, (item: HistoryItem) => `his-${item.historyId}`)
           }
+          .width('100%')
+          .constraintSize({ maxWidth: 720 })
           .layoutWeight(1)
           .divider({
             strokeWidth: 1,

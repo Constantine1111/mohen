@@ -6,6 +6,7 @@
 import { ImageFetcher } from '../common/ImageFetcher';
 import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { MangaCard } from '../components/MangaCard';
+import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { getDisabledSourceIds, insertNetworkManga } from '../data/MangaRepository';
 import { mangaStatusToLabel } from '../model/MangaModels';
 import { MangasPage, SManga } from '../model/SourceModels';
@@ -24,17 +25,24 @@ export struct BrowsePage {
   @State loading: boolean = false;
   /** 源要求带头下载时的封面本地路径（远程 URL -> file://） */
   @State coverFiles: Map<string, string> = new Map();
+  /** 响应式网格列模板（sm 3 / md 6 / lg 8，随窗口尺寸切换） */
+  @State gridColumns: string = '1fr 1fr 1fr';
   private sourceListener: () => void = (): void => {
     this.loadSources();
+  };
+  private bpListener: BreakpointListener = (bp: AppBreakpoint): void => {
+    this.gridColumns = BreakpointManager.get(this.getUIContext()).columnsFor(3, 6, 8);
   };
 
   aboutToAppear(): void {
     LocalEventBus.on(EVENT_SOURCE_CHANGED, this.sourceListener);
+    BreakpointManager.get(this.getUIContext()).register(this.bpListener);
     this.loadSources();
   }
 
   aboutToDisappear(): void {
     LocalEventBus.off(EVENT_SOURCE_CHANGED, this.sourceListener);
+    BreakpointManager.get(this.getUIContext()).unregister(this.bpListener);
   }
 
   /** 加载启用的源列表；当前选中源被禁用时回落到第一个 */
@@ -178,7 +186,7 @@ export struct BrowsePage {
               }
             }, (m: SManga) => `${m.url}-${this.selectedSourceId}-${this.coverFiles.size}`)
           }
-          .columnsTemplate('1fr 1fr 1fr')
+          .columnsTemplate(this.gridColumns)
           .columnsGap(12)
           .rowsGap(16)
           .padding({ left: 16, right: 16, bottom: 16 })

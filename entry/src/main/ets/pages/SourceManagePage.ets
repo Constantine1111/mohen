@@ -165,6 +165,7 @@ struct SourceManagePage {
           }, (s: CatalogueSource) => `src-${s.getId()}`)
         }
         .width('100%')
+        .constraintSize({ maxWidth: 720 })
         .layoutWeight(1)
         .divider({
           strokeWidth: 1,
@@ -195,6 +196,7 @@ struct SourceManagePage {
             })
         }
         .width('100%')
+        .constraintSize({ maxWidth: 720 })
         .padding({ left: 16, right: 16, top: 10, bottom: 14 })
       }
       .width('100%')

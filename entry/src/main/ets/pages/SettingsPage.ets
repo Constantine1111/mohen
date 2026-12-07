@@ -56,6 +56,7 @@ export struct SettingsPage {
       }
       .width('100%')
       .height('100%')
+      .constraintSize({ maxWidth: 720 })
 
       if (this.readerSettingsVisible) {
         this.readerSettingsBuilder()

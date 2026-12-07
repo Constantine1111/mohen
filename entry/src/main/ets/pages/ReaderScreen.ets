@@ -18,6 +18,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { display } from '@kit.ArkUI';
 import { ImageFetcher } from '../common/ImageFetcher';
+import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { LocalEventBus, EVENT_HISTORY_CHANGED } from '../common/EventBus';
 import {
   chapterToSChapter,
@@ -47,6 +48,8 @@ export struct ReaderScreen {
   @State hasPrev: boolean = false;
   @State hasNext: boolean = false;
   @StorageLink('readerMode') readerMode: string = 'webtoon';
+  /** 阅读内容宽度（sm 全宽 / md 70% / lg 56%，大屏限宽居中） */
+  @State contentWidth: string = '100%';
   private chapterId: number = 0;
   private pathStack: NavPathStack = new NavPathStack();
   private prevChapter: Chapter | null = null;
@@ -60,8 +63,16 @@ export struct ReaderScreen {
   private swiperController: SwiperController = new SwiperController();
   /** 续读恢复页（>0 时在 List 出现后跳转；用后即清） */
   private pendingRestoreIndex: number = -1;
+  private bpListener: BreakpointListener = (bp: AppBreakpoint): void => {
+    this.contentWidth = BreakpointManager.get(this.getUIContext()).readerWidth();
+  };
+
+  aboutToAppear(): void {
+    BreakpointManager.get(this.getUIContext()).register(this.bpListener);
+  }
 
   aboutToDisappear(): void {
+    BreakpointManager.get(this.getUIContext()).unregister(this.bpListener);
     this.disposed = true;
     this.flushReadDuration();
   }
@@ -403,7 +414,7 @@ export struct ReaderScreen {
         }
       }, (p: ReaderPage) => `rp-${this.chapter.id}-${p.index}`)
     }
-    .width('100%')
+    .width(this.contentWidth)
     .height('100%')
     .onScrollIndex((first: number) => {
       this.onPageChanged(first);
@@ -430,7 +441,7 @@ export struct ReaderScreen {
     .loop(false)
     .indicator(false)
     .index(this.currentPageIndex)
-    .width('100%')
+    .width(this.contentWidth)
     .height('100%')
     .onChange((index: number) => {
       this.onPageChanged(index);

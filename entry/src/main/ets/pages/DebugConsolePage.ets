@@ -342,6 +342,7 @@ struct DebugConsolePage {
           }, (e: DebugLogEntry) => `log-${e.seq}`)
         }
         .width('100%')
+        .constraintSize({ maxWidth: 720 })
         .layoutWeight(1)
         .backgroundColor($r('app.color.card_bg'))
         .divider({ strokeWidth: 1, color: $r('app.color.divider') })

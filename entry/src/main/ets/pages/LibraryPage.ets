@@ -8,6 +8,7 @@ import { ImageFetcher } from '../common/ImageFetcher';
 import { getCategories, getFavoriteManga, insertCategory } from '../data/MangaRepository';
 import { Category, Manga } from '../model/MangaModels';
 import { MangaCard } from '../components/MangaCard';
+import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { SourceManager } from '../source/SourceManager';
 
 /** 新建分类输入弹窗 */
@@ -72,6 +73,8 @@ export struct LibraryPage {
   @State loading: boolean = true;
   /** 源要求带头下载时的封面本地路径（远程 URL -> file://） */
   @State coverFiles: Map<string, string> = new Map();
+  /** 响应式网格列模板（sm 3 / md 6 / lg 8，随窗口尺寸切换） */
+  @State gridColumns: string = '1fr 1fr 1fr';
   private dialogController: CustomDialogController = new CustomDialogController({
     builder: CategoryInputDialog({
       onConfirm: (name: string): void => {
@@ -87,10 +90,14 @@ export struct LibraryPage {
   private categoryListener: () => void = (): void => {
     this.loadCategories();
   };
+  private bpListener: BreakpointListener = (bp: AppBreakpoint): void => {
+    this.gridColumns = BreakpointManager.get(this.getUIContext()).columnsFor(3, 6, 8);
+  };
 
   aboutToAppear(): void {
     LocalEventBus.on(EVENT_LIBRARY_CHANGED, this.libraryListener);
     LocalEventBus.on(EVENT_CATEGORY_CHANGED, this.categoryListener);
+    BreakpointManager.get(this.getUIContext()).register(this.bpListener);
     this.loadCategories();
     this.loadLibrary();
   }
@@ -98,6 +105,7 @@ export struct LibraryPage {
   aboutToDisappear(): void {
     LocalEventBus.off(EVENT_LIBRARY_CHANGED, this.libraryListener);
     LocalEventBus.off(EVENT_CATEGORY_CHANGED, this.categoryListener);
+    BreakpointManager.get(this.getUIContext()).unregister(this.bpListener);
   }
 
   async loadCategories(): Promise<void> {
@@ -189,7 +197,7 @@ export struct LibraryPage {
               }
             }, (m: Manga) => `manga-${m.id}`)
           }
-          .columnsTemplate('1fr 1fr 1fr')
+          .columnsTemplate(this.gridColumns)
           .columnsGap(12)
           .rowsGap(16)
           .padding({ left: 16, right: 16, bottom: 16 })
