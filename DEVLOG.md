@@ -505,6 +505,7 @@ entry/src/main/ets/
   2. **应用筛选偶发被吞**：`resetAndLoad` 在 loading 中 early-return 静默丢弃 → 加 `pendingReload`（loading 时挂起，finally 补跑）
   3. **筛选面板 ✕ 误触**（用户反馈）：`showClose: true` 内置关闭钮是 overlay 不占布局，盖住 header「筛选」按钮和滚动 chips → `showClose: false`；自绘 ✕ 后用户反馈遮罩点击/下滑已可关闭，✕ 冗余 → 最终移除（踩坑 #40）
   4. **手势下滑关闭面板后「筛选」点不开**（用户反馈）：`bindSheet(isShow)` 单向绑定下，dragBar/detents 手势下滑关闭不回写状态 → `filterSheetVisible` 恒 true，再点筛选 true→true 无变化 → 改 `$$this.filterSheetVisible` 双向绑定（踩坑 #41）
+  5. **横向翻页点按分区全部失效**（用户反馈）：`ClickEvent.windowX` 单位是 **vp**、`display.width` 是 **px**，裸比恒 `x < widthPx/3` 成立 → paged 模式任意点击都变「上一页」，中间点永远唤不出菜单；`px2vp()` 换算后修复（踩坑 #42）
 - **9 源 v2 筛选契约**（`fetchFilterList` 静态/动态声明 + `fetchSearchManga(page, query, filters)`，meta version 2；筛选只作用于 Search listing，Mihon 语义）：
   | 源 | 筛选器 | 空关键词路径 | 关键词时 |
   |---|---|---|---|
@@ -688,6 +689,8 @@ entry/src/main/ets/
      40. **`bindSheet` 的 `showClose` 叉是浮层，会盖住自定义 header 和滚动内容**（2026-12-08，v0.9.4 用户反馈）：`showClose: true` 时系统在 sheet 右上角画一个关闭 ✕，**不占布局空间**——自定义「重置|筛选」header 行和滚动的筛选 chips 都从它底下穿过，右上角区域极易误触关闭。教训：bindSheet 的内置装饰（关闭钮/dragBar）都是 overlay 不是布局节点，**sheet 内容自定义 header 时不用内置 showClose**；但也别急着自绘 ✕——半模态 sheet 本身就有**遮罩点击关闭 + dragBar 下滑关闭**两条自然关闭路径（配合 #41 的 `$$` 双向绑定状态都会正确回写），除非产品要求显式关闭钮，否则不需要任何 ✕（自绘版上线即被用户要求移除：冗余且挤占 header）。
 
      41. **`bindSheet(isShow)` 单向绑定：手势下滑关闭后状态不同步，「筛选」按钮永久失灵**（2026-12-08，v0.9.4 用户反馈）：bindSheet 的 isShow 若用普通 `this.xxx` 传参，**dragBar/detents 手势下滑关闭（以及半模态点击遮罩等框架侧关闭路径）不会回写状态变量**——`filterSheetVisible` 停留 true，后续点击「筛选」只是 true→true 赋值，状态无变化不触发弹窗，表象是「多次开关后筛选点不开」。SDK d.ts 明确 isShow 自 API 10 支持 `$$` 双向绑定：改 `$$this.filterSheetVisible` 后框架在关闭时自动回写 false。教训：**bindSheet/bindContentCover 的 isShow 一律用 `$$` 双向绑定**（代码评审见 `bindSheet(this.` 即视为 bug）；自绘关闭按钮的 `= false` 赋值只是单条路径的补丁，覆盖不了手势关闭——两条路径看似都正常，直到用户用第三种方式（下滑）关闭才暴雷。
+
+     42. **`ClickEvent` 坐标是 vp、`display` 尺寸是 px：单位混用让 tap zones 全灭**（2026-12-08，v0.9.5 用户反馈）：阅读器 paged 模式点按分区（左 1/3 上一页 / 右 1/3 下一页 / 中间菜单）自 v0.5 就写着 `event.windowX < display.getDefaultDisplaySync().width / 3`——**ClickEvent.x/windowX 全系 vp，display.width/height 全系 px**，3x 密度设备上 px 宽 ≈ 3× vp 宽，比较恒成立 → 任意位置点击都判成左区「上一页」，中间菜单永远唤不出，右区形同虚设。为什么 v0.5「点击分区翻页 ✅」没抓到：当时的验证只点了左/右区翻页成功（恒走 showPrevious 恰好「看起来对」），没验证「中间点出菜单」这条反向用例。教训：① **坐标比较先统一单位**（`px2vp(display.width)` 或全程 vp），vp/px 混用是静默逻辑错误，不报错、只表现「分区不对」；② 交互分区类功能的验证用例必须覆盖**每个分区的期望行为**（含反向：中间不该翻页），单分区验证会给单位错误开绿灯。
 
 
 ## 8. 环境与构建

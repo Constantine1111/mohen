@@ -306,18 +306,19 @@ export struct ReaderScreen {
    * 内容区点击（Mihon tap zones）：
    * - paged：左 1/3 上一页，右 1/3 下一页，中间切菜单
    * - vertical / webtoon：点击切菜单
+   * 注意：ClickEvent.windowX 单位是 vp，display.width 是 px，必须 px2vp 换算后比较
    */
   private onReaderTap(event: ClickEvent): void {
     if (this.readerMode === 'paged') {
-      const widthPx: number = display.getDefaultDisplaySync().width;
+      const widthVp: number = px2vp(display.getDefaultDisplaySync().width);
       const x: number = event.windowX;
-      if (x < widthPx / 3) {
+      if (x < widthVp / 3) {
         if (this.currentPageIndex > 0) {
           this.swiperController.showPrevious();
         }
         return;
       }
-      if (x > widthPx * 2 / 3) {
+      if (x > widthVp * 2 / 3) {
         if (this.currentPageIndex < this.pageList.length - 1) {
           this.swiperController.showNext();
         }
