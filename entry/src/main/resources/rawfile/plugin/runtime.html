@@ -122,7 +122,7 @@
     },
     loadPlugin: function (pid, code) {
       try {
-        var factory = new Function('mohen', String(code) +
+        var factory = new Function('mochen', String(code) +
           '\n;return (typeof source !== "undefined" && source !== null) ? source : null;');
         var inst = factory(makeMochen(pid));
         if (!inst) {
