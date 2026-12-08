@@ -32,12 +32,24 @@ const DEFAULT_IMAGE_HEADERS: Record<string, string> = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 };
 
+/** select 型设置字段候选（label 显示 / value 存 prefs） */
+export interface PrefOption {
+  label: string;
+  value: string;
+}
+
 /** 源设置字段（插件 prefsSchema() 声明，「源管理 → 设置」渲染编辑） */
 export interface PrefField {
   key: string;
   title: string;
-  /** string | password */
+  /** string | password | select */
   type: string;
+  /** type=select 时的候选 */
+  options: PrefOption[];
+  /** 字段说明（弹层小字，可空） */
+  hint: string;
+  /** 默认值（select 初始选中 / string 占位提示，可空） */
+  def: string;
 }
 
 /** 内置插件清单条目（对应 Mihon 扩展的 name/lang/pkg 元数据） */
@@ -127,7 +139,30 @@ export class PluginManager {
         const type: Object | undefined = rec['type'];
         if (typeof key === 'string' && key !== '' && typeof title === 'string') {
           const fieldType: string = typeof type === 'string' && type !== '' ? type : 'string';
-          out.push({ key: key, title: title, type: fieldType });
+          const hint: Object | undefined = rec['hint'];
+          const def: Object | undefined = rec['def'];
+          const options: PrefOption[] = [];
+          if (fieldType === 'select') {
+            const optArr: object[] = rec['options'] as object[];
+            if (Array.isArray(optArr)) {
+              for (const opt of optArr) {
+                const optRec: Record<string, Object> = opt as Record<string, Object>;
+                const label: Object | undefined = optRec['label'];
+                const value: Object | undefined = optRec['value'];
+                if (typeof label === 'string' && typeof value === 'string') {
+                  options.push({ label: label, value: value });
+                }
+              }
+            }
+          }
+          out.push({
+            key: key,
+            title: title,
+            type: fieldType,
+            options: options,
+            hint: typeof hint === 'string' ? hint : '',
+            def: typeof def === 'string' ? def : ''
+          });
         }
       }
       return out;

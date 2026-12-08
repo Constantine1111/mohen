@@ -9,7 +9,7 @@ import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { getDisabledSourceIds, setSourceEnabled } from '../data/MangaRepository';
 import { ImportedPluginStore } from '../plugin/ImportedPluginStore';
 import { JSPluginSourceAdapter } from '../plugin/JSPluginSourceAdapter';
-import { PrefField, PluginManager } from '../plugin/PluginManager';
+import { PrefField, PrefOption, PluginManager } from '../plugin/PluginManager';
 import { PrefsValue } from '../plugin/PluginPrefsStore';
 import { CatalogueSource } from '../source/CatalogueSource';
 import { SourceManager } from '../source/SourceManager';
@@ -74,7 +74,11 @@ struct SourceManagePage {
       const values: string[] = [];
       for (const field of fields) {
         const v: PrefsValue | undefined = current[field.key];
-        values.push(v === undefined ? '' : String(v));
+        let s: string = v === undefined ? '' : String(v);
+        if (s === '' && field.type === 'select' && field.def !== '') {
+          s = field.def;
+        }
+        values.push(s);
       }
       this.prefsFields = fields;
       this.prefsValues = values;
@@ -275,15 +279,41 @@ struct SourceManagePage {
                     .fontSize(13)
                     .fontColor($r('app.color.text_secondary'))
                     .width('100%')
-                  TextInput({ text: this.prefsValues[i], placeholder: f.title })
-                    .fontSize(14)
-                    .height(44)
+                  if (f.hint !== '') {
+                    Text(f.hint)
+                      .fontSize(11)
+                      .fontColor($r('app.color.text_secondary'))
+                      .width('100%')
+                  }
+                  if (f.type === 'select' && f.options.length > 0) {
+                    Flex({ wrap: FlexWrap.Wrap }) {
+                      ForEach(f.options, (opt: PrefOption) => {
+                        Text(opt.label)
+                          .fontSize(13)
+                          .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+                          .borderRadius(14)
+                          .backgroundColor(this.prefsValues[i] === opt.value
+                            ? $r('app.color.accent') : $r('app.color.page_bg'))
+                          .fontColor(this.prefsValues[i] === opt.value
+                            ? Color.White : $r('app.color.text_secondary'))
+                          .margin({ right: 8, bottom: 8 })
+                          .onClick(() => {
+                            this.prefsValues[i] = opt.value;
+                          })
+                      }, (opt: PrefOption) => `${f.key}-${opt.value}`)
+                    }
                     .width('100%')
-                    .backgroundColor($r('app.color.page_bg'))
-                    .type(f.type === 'password' ? InputType.Password : InputType.Normal)
-                    .onChange((v: string) => {
-                      this.prefsValues[i] = v;
-                    })
+                  } else {
+                    TextInput({ text: this.prefsValues[i], placeholder: f.def !== '' ? f.def : f.title })
+                      .fontSize(14)
+                      .height(44)
+                      .width('100%')
+                      .backgroundColor($r('app.color.page_bg'))
+                      .type(f.type === 'password' ? InputType.Password : InputType.Normal)
+                      .onChange((v: string) => {
+                        this.prefsValues[i] = v;
+                      })
+                  }
                 }
                 .width('100%')
               }, (f: PrefField) => `pf-${f.key}`)

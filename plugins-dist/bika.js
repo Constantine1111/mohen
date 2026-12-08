@@ -17,7 +17,13 @@
  *    {"keyword","sort":"dd"}；详情: GET comics/{id}；
  *    章节: GET comics/{id}/eps?page=N（翻页）；页图: GET comics/{id}/order/{order}/pages?page=N（翻页）
  *  - 图片: {fileServer}/static/{path}；响应统一 {code,message,data}，code 200 成功
- * 账号配置：源管理 → 哔咔漫画 → 设置（用户名/密码，见 prefsSchema）。
+ * v2（对齐 Mihon 扩展设置）：
+ *  - 图片质量 image-quality 头可配（原图 original / 低 low / 中 medium / 高 high）
+ *  - 分流 app-channel 头可配（1=系统 DNS 直连域名；2=init 取分流 IP 后 rcp 静态 DNS
+ *    直连，等价 ChannelDns；官方 App 登录时选的路线即此 channel）
+ *  - 分流 init 地址可自定义（默认 http://68.183.234.72/init）
+ *  - 屏蔽词列表：按分类/标签过滤列表（词间逗号分隔，匹配 tags 优先、无 tags 用 categories）
+ * 账号配置：源管理 → 哔咔漫画 → 设置（见 prefsSchema）。
  */
 
 /* ===== 纯 JS SHA-256 / HMAC-SHA256（无依赖，沙箱可用） ===== */
@@ -141,6 +147,22 @@ var state = { ip: '', token: '', initPromise: null, loginPromise: null };
 function noop() {
 }
 
+/** prefs 读取（空值归一为 def） */
+function prefsGetString(key, def) {
+  return mochen.prefs.get(key, def).then(function (v) {
+    return (v === undefined || v === null || v === '') ? def : String(v);
+  });
+}
+
+/** 每请求动态读：图片质量 + 分流（UI 保存后即时生效） */
+function readReqCfg() {
+  return prefsGetString('imageQuality', 'original').then(function (q) {
+    return prefsGetString('channel', '2').then(function (ch) {
+      return { quality: q, channel: ch };
+    });
+  });
+}
+
 function nonce32() {
   var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   var s = '';
@@ -150,7 +172,7 @@ function nonce32() {
   return s;
 }
 
-/** 分流 IP：init 一次（会话内缓存 + prefs 兜底缓存） */
+/** 分流 IP：init 一次（会话内缓存 + prefs 兜底缓存；init 地址可自定义） */
 function ensureIp() {
   if (state.ip) {
     return Promise.resolve(state.ip);
@@ -158,32 +180,34 @@ function ensureIp() {
   if (state.initPromise) {
     return state.initPromise;
   }
-  state.initPromise = mochen.http.get(INIT_URL, { 'User-Agent': 'okhttp/3.8.1' })
-    .then(function (r) {
-      var doc = null;
-      try {
-        doc = JSON.parse(r.body);
-      } catch (e) {
-        doc = null;
-      }
-      var addr = doc && doc.addresses && doc.addresses[0];
-      if (!addr) {
-        throw new Error('哔咔分流地址获取失败（init HTTP ' + r.status + '）');
-      }
-      state.ip = addr;
-      mochen.prefs.set('channelIp', addr).then(noop, noop);
-      mochen.log('分流 IP: ' + addr);
-      return addr;
-    }, function (e) {
-      return mochen.prefs.get('channelIp', '').then(function (cached) {
-        if (cached) {
-          state.ip = cached;
-          mochen.log('init 失败，用缓存分流 IP: ' + cached + ' (' + (e && e.message) + ')');
-          return cached;
+  state.initPromise = prefsGetString('initUrl', INIT_URL).then(function (initUrl) {
+    return mochen.http.get(initUrl, { 'User-Agent': 'okhttp/3.8.1' })
+      .then(function (r) {
+        var doc = null;
+        try {
+          doc = JSON.parse(r.body);
+        } catch (e) {
+          doc = null;
         }
-        throw new Error('哔咔分流不可达：' + (e && e.message));
+        var addr = doc && doc.addresses && doc.addresses[0];
+        if (!addr) {
+          throw new Error('哔咔分流地址获取失败（init HTTP ' + r.status + '）');
+        }
+        state.ip = addr;
+        mochen.prefs.set('channelIp', addr).then(noop, noop);
+        mochen.log('分流 IP: ' + addr);
+        return addr;
+      }, function (e) {
+        return mochen.prefs.get('channelIp', '').then(function (cached) {
+          if (cached) {
+            state.ip = cached;
+            mochen.log('init 失败，用缓存分流 IP: ' + cached + ' (' + (e && e.message) + ')');
+            return cached;
+          }
+          throw new Error('哔咔分流不可达：' + (e && e.message));
+        });
       });
-    });
+  });
   return state.initPromise;
 }
 
@@ -228,41 +252,49 @@ function ensureToken(force) {
   return state.loginPromise;
 }
 
-/** 签名 + 分流直连的原始请求（无自动登录）；path 无前导斜杠、含 query */
+/** 签名 + 分流直连的原始请求（无自动登录）；path 无前导斜杠、含 query。
+ *  分流 2：ensureIp 后 opts.resolve 静态 DNS 直连（等价 ChannelDns）；
+ *  分流 1：不带 resolve，走系统 DNS 直连域名（对齐 Mihon「分流1」）。 */
 function rawRequest(method, path, bodyObj) {
-  return ensureIp().then(function () {
-    var url = API_BASE + '/' + path;
-    var time = String(Math.floor(Date.now() / 1000));
-    var nonce = nonce32();
-    var raw = (path + time + nonce + method + API_KEY).toLowerCase();
-    var headers = {
-      'api-key': API_KEY,
-      'app-channel': '2',
-      'app-version': '2.2.1.3.3.4',
-      'app-uuid': 'defaultUuid',
-      'app-platform': 'android',
-      'app-build-version': '44',
-      'User-Agent': 'okhttp/3.8.1',
-      'accept': 'application/vnd.picacomic.com.v1+json',
-      'image-quality': 'original',
-      'Content-Type': 'application/json; charset=UTF-8',
-      'time': time,
-      'nonce': nonce,
-      'signature': hmacSha256Hex(SECRET_KEY, raw),
-      'authorization': state.token || ''
-    };
-    var opts = { resolve: { host: API_HOST, ip: state.ip, port: 443 } };
-    var p = (method === 'GET')
-      ? mochen.http.get(url, headers, opts)
-      : mochen.http.post(url, JSON.stringify(bodyObj || {}), headers, opts);
-    return p.then(function (r) {
-      var doc = null;
-      try {
-        doc = JSON.parse(r.body);
-      } catch (e) {
-        doc = null;
-      }
-      return { status: r.status, doc: doc };
+  return readReqCfg().then(function (cfg) {
+    var routed = cfg.channel === '1'
+      ? Promise.resolve(null)
+      : ensureIp().then(function (ip) {
+        return { resolve: { host: API_HOST, ip: ip, port: 443 } };
+      });
+    return routed.then(function (opts) {
+      var url = API_BASE + '/' + path;
+      var time = String(Math.floor(Date.now() / 1000));
+      var nonce = nonce32();
+      var raw = (path + time + nonce + method + API_KEY).toLowerCase();
+      var headers = {
+        'api-key': API_KEY,
+        'app-channel': cfg.channel,
+        'app-version': '2.2.1.3.3.4',
+        'app-uuid': 'defaultUuid',
+        'app-platform': 'android',
+        'app-build-version': '44',
+        'User-Agent': 'okhttp/3.8.1',
+        'accept': 'application/vnd.picacomic.com.v1+json',
+        'image-quality': cfg.quality,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'time': time,
+        'nonce': nonce,
+        'signature': hmacSha256Hex(SECRET_KEY, raw),
+        'authorization': state.token || ''
+      };
+      var p = (method === 'GET')
+        ? mochen.http.get(url, headers, opts)
+        : mochen.http.post(url, JSON.stringify(bodyObj || {}), headers, opts);
+      return p.then(function (r) {
+        var doc = null;
+        try {
+          doc = JSON.parse(r.body);
+        } catch (e) {
+          doc = null;
+        }
+        return { status: r.status, doc: doc };
+      });
     });
   });
 }
@@ -298,6 +330,36 @@ function imageUrlOf(img) {
   return img.fileServer + '/static/' + img.path;
 }
 
+/** 屏蔽词（逗号/中文逗号分隔，小写归一） */
+function readBlocklist() {
+  return mochen.prefs.get('blocklist', '').then(function (raw) {
+    var parts = String(raw || '').split(/[,，]/);
+    var words = [];
+    for (var i = 0; i < parts.length; i++) {
+      var w = parts[i].trim().toLowerCase();
+      if (w) {
+        words.push(w);
+      }
+    }
+    return words;
+  });
+}
+
+/** 对齐 .kt：genres = tags 优先、无 tags 用 categories */
+function hitBlocklist(comic, words) {
+  if (!words || !words.length) {
+    return false;
+  }
+  var genres = (comic.tags && comic.tags.length ? comic.tags : comic.categories) || [];
+  for (var i = 0; i < genres.length; i++) {
+    var g = String(genres[i] || '').trim().toLowerCase();
+    if (g && words.indexOf(g) >= 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function comicToManga(it) {
   return {
     url: API_BASE + '/comics/' + (it._id || ''),
@@ -315,12 +377,12 @@ function idOfManga(manga) {
   return slash >= 0 ? id.substring(0, slash) : id;
 }
 
-function parseComicsPage(data, page) {
+function parseComicsPage(data, page, words) {
   var comics = (data && data.comics) || {};
   var docs = comics.docs || [];
   var out = [];
   for (var i = 0; i < docs.length; i++) {
-    if (docs[i]._id) {
+    if (docs[i]._id && !hitBlocklist(docs[i], words || [])) {
       out.push(comicToManga(docs[i]));
     }
   }
@@ -351,52 +413,84 @@ function collectPaged(firstData, fetchPage) {
 
 var source = {
   meta: function () {
-    return { id: 200008, name: '哔咔漫画', lang: 'zh', version: 1 };
+    return { id: 200008, name: '哔咔漫画', lang: 'zh', version: 2 };
   },
 
   reqHeaders: function () {
     return { 'User-Agent': 'okhttp/3.8.1' };
   },
 
-  /** 源设置字段（源管理页渲染编辑 UI；mochen.prefs 同一存储） */
+  /** 源设置字段（源管理页渲染编辑 UI；mochen.prefs 同一存储）。
+   *  v2 对齐 Mihon：图片质量/分流/分流地址/屏蔽词。 */
   prefsSchema: function () {
     return [
       { key: 'username', title: '用户名', type: 'string' },
-      { key: 'password', title: '密码', type: 'password' }
+      { key: 'password', title: '密码', type: 'password' },
+      {
+        key: 'imageQuality', title: '图片质量', type: 'select', def: 'original',
+        options: [
+          { label: '原图', value: 'original' },
+          { label: '低', value: 'low' },
+          { label: '中', value: 'medium' },
+          { label: '高', value: 'high' }
+        ]
+      },
+      {
+        key: 'channel', title: '分流', type: 'select', def: '2',
+        hint: '1=系统 DNS 直连域名（国内网络通常不可用）；2=官方 init 取分流 IP 直连',
+        options: [
+          { label: '1', value: '1' },
+          { label: '2', value: '2' }
+        ]
+      },
+      {
+        key: 'initUrl', title: '分流 init 地址', type: 'string', def: 'http://68.183.234.72/init',
+        hint: '自定义获取分流 2 目标地址；留空用默认'
+      },
+      {
+        key: 'blocklist', title: '屏蔽词列表', type: 'string',
+        hint: '按分类/标签过滤列表漫画，词间用逗号分隔'
+      }
     ];
   },
 
   fetchPopularManga: function (page) {
-    return apiCall('GET', 'comics?page=' + page + '&s=dd')
-      .then(function (data) {
-        return parseComicsPage(data, page);
-      });
+    return readBlocklist().then(function (words) {
+      return apiCall('GET', 'comics?page=' + page + '&s=dd')
+        .then(function (data) {
+          return parseComicsPage(data, page, words);
+        });
+    });
   },
 
   fetchLatestUpdates: function (page) {
-    return apiCall('GET', 'comics/random').then(function (data) {
-      var arr = (data && data.comics) || [];
-      var out = [];
-      for (var i = 0; i < arr.length; i++) {
-        if (arr[i]._id) {
-          out.push(comicToManga(arr[i]));
+    return readBlocklist().then(function (words) {
+      return apiCall('GET', 'comics/random').then(function (data) {
+        var arr = (data && data.comics) || [];
+        var out = [];
+        for (var i = 0; i < arr.length; i++) {
+          if (arr[i]._id && !hitBlocklist(arr[i], words)) {
+            out.push(comicToManga(arr[i]));
+          }
         }
-      }
-      return { mangas: out, hasNextPage: true };
+        return { mangas: out, hasNextPage: true };
+      });
     });
   },
 
   fetchSearchManga: function (page, query) {
     var q = (query || '').trim();
-    if (!q) {
-      return apiCall('GET', 'comics?page=' + page + '&s=dd')
-        .then(function (data) {
-          return parseComicsPage(data, page);
-        });
-    }
-    return apiCall('POST', 'comics/advanced-search?page=' + page,
-      { keyword: q, sort: 'dd' }).then(function (data) {
-      return parseComicsPage(data, page);
+    return readBlocklist().then(function (words) {
+      if (!q) {
+        return apiCall('GET', 'comics?page=' + page + '&s=dd')
+          .then(function (data) {
+            return parseComicsPage(data, page, words);
+          });
+      }
+      return apiCall('POST', 'comics/advanced-search?page=' + page,
+        { keyword: q, sort: 'dd' }).then(function (data) {
+        return parseComicsPage(data, page, words);
+      });
     });
   },
 

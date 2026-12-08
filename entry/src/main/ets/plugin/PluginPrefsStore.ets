@@ -100,9 +100,9 @@ export class PluginPrefsStore {
     return out;
   }
 
-  /** 覆写整表（UI 保存用） */
+  /** 合并写入（UI 保存用）：只更新传入键，保留插件内部键（token/缓存等） */
   public static setAll(ctx: common.Context, pluginKey: string, values: Record<string, PrefsValue>): void {
-    const record: Record<string, PrefsValue> = {};
+    const record: Record<string, PrefsValue> = PluginPrefsStore.load(ctx, pluginKey);
     const keys: string[] = Object.keys(values);
     for (const key of keys) {
       const v: PrefsValue | undefined = values[key];
@@ -110,7 +110,6 @@ export class PluginPrefsStore {
         record[key] = v;
       }
     }
-    PluginPrefsStore.cache.set(pluginKey, record);
     PluginPrefsStore.save(ctx, pluginKey, record);
   }
 }

@@ -396,6 +396,22 @@ entry/src/main/ets/
 
 
 
+### ✅ 已完成（2026-12-08，v0.8.1 源设置增强——select 类型 + 哔咔对齐 Mihon 四设置项）
+- **背景**：Mihon 哔咔扩展有图片质量/分流(1,2,3)/自定义 init 地址/屏蔽词四设置，官方 App 登录也让用户选分流路线；v0.8 的 bika.js 全部硬编码默认值（image-quality=original、app-channel=2）。
+- **prefsSchema 契约扩展**（原生 + 沙箱两端）：
+  - `PrefField` 增 `options: PrefOption[]`（label/value）+ `hint`（弹层小字说明）+ `def`（select 初始选中 / string 占位提示）；`type` 增 `select`
+  - `PluginManager.getPrefsSchema` 严格解析（options 仅 select 型收取，label/value 必须 string）
+  - `SourceManagePage` 弹层：select 型渲染 chips（Flex wrap，选中 accent 底白字，点击即选）；hint 灰色小字；openPrefs 空值 select 用 def 选中
+- **PluginPrefsStore.setAll 覆写→合并**（重要修复）：原全表覆写会把插件内部键（token/channelIp）随 UI 保存抹掉；改合并写入（load→更新传入键→save），UI 只编辑 schema 键、内部键保留
+- **bika.js v2**（meta version 2，对齐 Picacomic.kt 设置屏）：
+  - 图片质量 select（原图 original/低 low/中 medium/高 high）→ `image-quality` 头每请求动态读 prefs
+  - 分流 select（1/2）→ `app-channel` 头 + 路由行为：**1=系统 DNS 直连域名（不带 resolve，对齐 ChannelDns else 分支，国内不可用但保真）；2=init 取 IP 后 opts.resolve 静态 DNS 直连**；init 单飞/会话缓存/channelIp 兜底不变
+  - 分流 init 地址 string（def=`http://68.183.234.72/init`，自定义优先，等价 .kt APP_CHANNEL_URL）
+  - 屏蔽词列表 string（逗号/中文逗号分隔；过滤对齐 .kt：`genres = tags ?: categories`，人气/最新/搜索三列表入口生效，hitBlocklist 小写归一匹配）
+- **node 3 阶段全链路验证**（runtime_bridge_test.js 扩展，真实 runtime.html+bika.js+忠实 mock 桥）：①image-quality=low/app-channel=2/resolve=104.19.53.76 均按 prefs 生效 ②切分流 1 后请求不带 resolve 且 app-channel=1 ③blocklist=「爱情，禁词」3 条 docs 过滤后仅存 1 条（categories 与 tags 各命中一次）——ALL PASS
+- **发布**：index.json bika version 1→2（ADR-11：id/file 不变只升版本）→ plugins-dist 同步；版本 0.8.1(1000801)；arkts_check 干净（仅 6 条固定 SDK 误报）+ build SUCCESS + 真机部署 Smoke PASS
+- **待真机验证**：插件仓库页 bika 更新（v1→v2）→ 源设置弹层看 6 字段（2 输入框+2 chips 组+2 带占位输入框）→ 切图片质量/分流即时生效
+
 ### 🚧 进行中（待真机回归清单）
 真机回归时按序验证（v0.5 离线冲刺全部为代码级完成，未经真机验证）：
 - [ ] **续读跳转**：重开已读过的章节应跳到上次位置并 toast「续读第 N 页」（用户操作中，待最终确认 toast）
