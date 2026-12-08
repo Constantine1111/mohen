@@ -1,9 +1,15 @@
 /**
- * 墨痕 Mohen - JS 插件运行时中枢（v0.4）
+ * 墨痕 Mohen - JS 插件运行时中枢（v0.4 起，v0.8 加 post/prefs/resolve 通道）
  * 隐藏 Web 组件（JSPluginHost）加载 rawfile plugin/runtime.html 作为 JS 沙箱：
- *  - 插件脚本在页面内执行，window.mochen 暴露宿主 API（http.get / log）
- *  - JS -> 原生：javaScriptProxy mohenBridge（httpGet / onResult / log）
+ *  - 插件脚本在页面内执行，loadPlugin 注入按插件隔离的 mochen（http/prefs/log）
+ *  - JS -> 原生：javaScriptProxy mohenBridge（httpGet/httpPost/prefsGet/prefsSet/onResult/log）
  *  - 原生 -> JS：runJavaScript 注入 __mohenHost.invoke / loadPlugin / onHttpResult
+ * v0.8 新增：
+ *  - mochen.http.post（JSON body POST）
+ *  - mochen.prefs.get/set（PluginPrefsStore 按插件键隔离持久化）
+ *  - opts.resolve（rcp StaticDnsRule 域名→IP 直连，SNI 仍为域名）——
+ *    哔咔这类「公共 DNS 污染/失效，官方 App 靠 init 分流 IP + 自定义 DNS」的
+ *    站点靠它在不改系统网络的前提下走通（等价 OkHttp ChannelDns）。
  * 网络请求走原生 @ohos.net.http，宿主侧维护按 host 隔离的 cookie jar：
  * 采集响应 Set-Cookie，后续同 host 请求自动回放 ——
  * 90mh 这类「403 + JS 跳转挑战」站点靠重试时携带挑战 cookie 通过。
@@ -11,10 +17,13 @@
 
 import { webview } from '@kit.ArkWeb';
 import { http } from '@kit.NetworkKit';
+import { rcp } from '@kit.RemoteCommunicationKit';
+import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { WebNavChannel, WebNavResult } from './WebNavChannel';
 import { DebugLogHub } from '../common/DebugLogHub';
+import { PluginPrefsStore, PrefsValue } from './PluginPrefsStore';
 
 const RT_TAG: string = 'MohenJSRT';
 /** 单次跨端调用超时（页面列表含逐页解析，上限放宽） */
@@ -37,20 +46,20 @@ interface ReadyWaiter {
   reject: (err: Error) => void;
 }
 
-/** mochen.http.get 成功载荷 */
+/** mochen.http 成功载荷 */
 interface HttpOkData {
   status: number;
   body: string;
 }
 
-/** 回给 JS 的 http 信封（成功） */
-interface HttpOkEnvelope {
+/** 回给 JS 的桥信封（成功，http 与 prefs 共用；prefs 的 data 为原始值） */
+interface BridgeOkEnvelope {
   ok: boolean;
-  data: HttpOkData;
+  data: Object | null;
 }
 
-/** 回给 JS 的 http 信封（失败） */
-interface HttpErrEnvelope {
+/** 回给 JS 的桥信封（失败） */
+interface BridgeErrEnvelope {
   ok: boolean;
   error: string;
 }
@@ -62,10 +71,34 @@ interface InvokeEnvelope {
   error?: string;
 }
 
+/** mochen.http opts.resolve：域名→固定 IP 直连（SNI/Host 仍为域名） */
+export interface HttpResolveRule {
+  host: string;
+  ip: string;
+  port: number;
+}
+
+/** mochen.http 调用选项 */
+interface HttpCallOpts {
+  resolve?: HttpResolveRule;
+}
+
 /** 注册到 window.mohenBridge 的桥对象（javaScriptProxy，主线程回调） */
 export class MohenPluginBridge {
-  public httpGet(callId: string, url: string, headersJson: string): void {
-    JSRuntimeHub.onBridgeHttpGet(callId, url, headersJson);
+  public httpGet(callId: string, url: string, headersJson: string, optsJson: string): void {
+    JSRuntimeHub.onBridgeHttp(callId, 'GET', url, '', headersJson, optsJson);
+  }
+
+  public httpPost(callId: string, url: string, body: string, headersJson: string, optsJson: string): void {
+    JSRuntimeHub.onBridgeHttp(callId, 'POST', url, body, headersJson, optsJson);
+  }
+
+  public prefsGet(callId: string, pluginKey: string, key: string, defJson: string): void {
+    JSRuntimeHub.onBridgePrefsGet(callId, pluginKey, key, defJson);
+  }
+
+  public prefsSet(callId: string, pluginKey: string, key: string, valueJson: string): void {
+    JSRuntimeHub.onBridgePrefsSet(callId, pluginKey, key, valueJson);
   }
 
   public onResult(callId: string, payload: string): void {
@@ -87,6 +120,15 @@ export class JSRuntimeHub {
   private static callSeq: number = 0;
   /** host -> cookie 名值对（Set-Cookie 采集 / 请求回放） */
   private static cookieJars: Map<string, Record<string, string>> = new Map();
+  /** app 上下文（PluginManager.init 注入，prefs 读写用） */
+  private static appContext: common.Context | null = null;
+  /** resolve 规则 -> rcp 会话缓存（StaticDnsRule 会话可复用连接） */
+  private static rcpSessions: Map<string, rcp.Session> = new Map();
+
+  /** PluginManager.init 调用：注入 app 上下文（mochen.prefs 持久化用） */
+  public static setAppContext(ctx: common.Context): void {
+    JSRuntimeHub.appContext = ctx;
+  }
 
   public static getBridge(): MohenPluginBridge {
     return JSRuntimeHub.bridge;
@@ -229,24 +271,152 @@ export class JSRuntimeHub {
     }
   }
 
-  /** mochenBridge.httpGet 入口（桥回调，仅 JSRuntimeHub 体系内使用） */
-  public static onBridgeHttpGet(callId: string, url: string, headersJson: string): void {
-    JSRuntimeHub.execHttp(callId, url, headersJson)
+  /** mochenBridge.httpGet/httpPost 入口（桥回调，仅 JSRuntimeHub 体系内使用） */
+  public static onBridgeHttp(callId: string, method: string, url: string, body: string,
+    headersJson: string, optsJson: string): void {
+    JSRuntimeHub.execHttp(callId, method, url, body, headersJson, optsJson)
       .catch((e: BusinessError) => {
         hilog.error(0x0000, RT_TAG, `http 执行异常: ${e.message}`);
       });
   }
 
-  private static async execHttp(callId: string, url: string, headersJson: string): Promise<void> {
-    const t0: number = Date.now();
+  /** mochenBridge.prefsGet 入口：读插件偏好，经 onHttpResult 通道回值 */
+  public static onBridgePrefsGet(callId: string, pluginKey: string, key: string, defJson: string): void {
+    const ctx: common.Context | null = JSRuntimeHub.appContext;
+    if (ctx === null) {
+      JSRuntimeHub.respondBridgeError(callId, '应用上下文未初始化');
+      return;
+    }
+    let def: PrefsValue = '';
+    try {
+      const parsed: Object = JSON.parse(defJson) as Object;
+      if (typeof parsed === 'string' || typeof parsed === 'number' || typeof parsed === 'boolean') {
+        def = parsed;
+      }
+    } catch (e) {
+      def = '';
+    }
+    try {
+      const value: PrefsValue = PluginPrefsStore.get(ctx, pluginKey, key, def);
+      JSRuntimeHub.respondBridgeOk(callId, value);
+    } catch (e) {
+      const err = e as BusinessError;
+      JSRuntimeHub.respondBridgeError(callId, `偏好读取失败: ${err.message}`);
+    }
+  }
+
+  /** mochenBridge.prefsSet 入口：写插件偏好（透盘） */
+  public static onBridgePrefsSet(callId: string, pluginKey: string, key: string, valueJson: string): void {
+    const ctx: common.Context | null = JSRuntimeHub.appContext;
+    if (ctx === null) {
+      JSRuntimeHub.respondBridgeError(callId, '应用上下文未初始化');
+      return;
+    }
+    try {
+      const parsed: Object = JSON.parse(valueJson) as Object;
+      if (typeof parsed !== 'string' && typeof parsed !== 'number' && typeof parsed !== 'boolean') {
+        JSRuntimeHub.respondBridgeError(callId, '偏好值类型不支持（仅 string/number/boolean）');
+        return;
+      }
+      const value: PrefsValue = parsed;
+      PluginPrefsStore.set(ctx, pluginKey, key, value);
+      JSRuntimeHub.respondBridgeOk(callId, value);
+    } catch (e) {
+      const err = e as BusinessError;
+      JSRuntimeHub.respondBridgeError(callId, `偏好写入失败: ${err.message}`);
+    }
+  }
+
+  /** 统一 HTTP 执行：解析 opts → 有 resolve 走 rcp 静态 DNS 通道，否则走 netstack */
+  private static async execHttp(callId: string, method: string, url: string, body: string,
+    headersJson: string, optsJson: string): Promise<void> {
     let headers: Record<string, string> = {};
     try {
       headers = JSON.parse(headersJson) as Record<string, string>;
     } catch (e) {
-      const errEnv: HttpErrEnvelope = { ok: false, error: '请求头解析失败' };
-      await JSRuntimeHub.respondHttp(callId, JSON.stringify(errEnv));
+      await JSRuntimeHub.respondHttp(callId, JSON.stringify({ ok: false, error: '请求头解析失败' } as BridgeErrEnvelope));
       return;
     }
+    let rule: HttpResolveRule | undefined = undefined;
+    try {
+      const opts: HttpCallOpts = JSON.parse(optsJson) as HttpCallOpts;
+      const r: HttpResolveRule | undefined = opts.resolve;
+      if (r !== undefined && typeof r.host === 'string' && r.host !== '' &&
+        typeof r.ip === 'string' && r.ip !== '' &&
+        typeof r.port === 'number' && r.port > 0 && r.port <= 65535) {
+        rule = r;
+      }
+    } catch (e) {
+      rule = undefined;
+    }
+    if (rule !== undefined) {
+      await JSRuntimeHub.execHttpViaRcp(callId, method, url, body, headers, rule);
+    } else {
+      await JSRuntimeHub.execHttpViaNetstack(callId, method, url, body, headers);
+    }
+  }
+
+  /** rcp 通道：StaticDnsRule 把域名固定解析到指定 IP（SNI/Host 仍为域名，证书校验正常） */
+  private static async execHttpViaRcp(callId: string, method: string, url: string, body: string,
+    headers: Record<string, string>, rule: HttpResolveRule): Promise<void> {
+    const t0: number = Date.now();
+    const session: rcp.Session = JSRuntimeHub.rcpSessionFor(rule);
+    try {
+      const rh: rcp.RequestHeaders = {};
+      const keys: string[] = Object.keys(headers);
+      for (const key of keys) {
+        rh[key] = headers[key];
+      }
+      const httpMethod: rcp.HttpMethod = method === 'POST' ? 'POST' : 'GET';
+      const content: rcp.RequestContent | undefined = method === 'POST' ? body : undefined;
+      const request: rcp.Request = new rcp.Request(url, httpMethod, rh, content);
+      const resp: rcp.Response = await session.fetch(request);
+      const respBody: string = resp.toString() ?? '';
+      DebugLogHub.log('D', 'http',
+        `${method}[rcp ${rule.ip}] ${resp.statusCode} ${url} ${Date.now() - t0}ms ${respBody.length}B`);
+      const data: HttpOkData = { status: resp.statusCode, body: respBody };
+      const okEnv: BridgeOkEnvelope = { ok: true, data: data };
+      await JSRuntimeHub.respondHttp(callId, JSON.stringify(okEnv));
+    } catch (e) {
+      const err = e as BusinessError;
+      DebugLogHub.log('E', 'http',
+        `${method}[rcp] 失败 ${url} ${Date.now() - t0}ms: ${err.code} ${err.message}`);
+      const errEnv: BridgeErrEnvelope = {
+        ok: false,
+        error: `网络请求失败: ${err.code} ${err.message}`
+      };
+      await JSRuntimeHub.respondHttp(callId, JSON.stringify(errEnv));
+    }
+  }
+
+  /** resolve 规则 -> rcp 会话（缓存复用；会话内连接池随规则生命周期存续） */
+  private static rcpSessionFor(rule: HttpResolveRule): rcp.Session {
+    const key: string = `${rule.host}|${rule.port}|${rule.ip}`;
+    const cached: rcp.Session | undefined = JSRuntimeHub.rcpSessions.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const dnsRule: rcp.StaticDnsRule = {
+      host: rule.host,
+      port: rule.port,
+      ipAddresses: [rule.ip]
+    };
+    const dnsCfg: rcp.DnsConfiguration = { dnsRules: [dnsRule] };
+    const transfer: rcp.TransferConfiguration = {
+      timeout: { connectMs: HTTP_TIMEOUT_MS, transferMs: HTTP_TIMEOUT_MS }
+    };
+    const reqCfg: rcp.Configuration = { dns: dnsCfg, transfer: transfer };
+    const sessionCfg: rcp.SessionConfiguration = { requestConfiguration: reqCfg };
+    const session: rcp.Session = rcp.createSession(sessionCfg);
+    JSRuntimeHub.rcpSessions.set(key, session);
+    DebugLogHub.log('I', 'http', `rcp 会话建立 ${key}`);
+    return session;
+  }
+
+  /** netstack 通道（默认）：cookie jar 采集回放 + CF 挑战 Web 导航回退（仅 GET） */
+  private static async execHttpViaNetstack(callId: string, method: string, url: string, body: string,
+    headers: Record<string, string>): Promise<void> {
+    const t0: number = Date.now();
     const host: string = JSRuntimeHub.hostOf(url);
     const merged: Record<string, string> = {};
     const jar: Record<string, string> | undefined = JSRuntimeHub.cookieJars.get(host);
@@ -260,44 +430,45 @@ export class JSRuntimeHub {
     const req: http.HttpRequest = http.createHttp();
     try {
       const options: http.HttpRequestOptions = {
-        method: http.RequestMethod.GET,
+        method: method === 'POST' ? http.RequestMethod.POST : http.RequestMethod.GET,
         expectDataType: http.HttpDataType.STRING,
         connectTimeout: HTTP_TIMEOUT_MS,
         readTimeout: HTTP_TIMEOUT_MS,
         header: merged
       };
+      if (method === 'POST') {
+        options.extraData = body;
+      }
       const resp: http.HttpResponse = await req.request(url, options);
       JSRuntimeHub.harvestCookies(host, resp.header);
       if (typeof resp.result === 'string') {
         let status: number = resp.responseCode;
-        let body: string = resp.result;
-        DebugLogHub.log('D', 'http', `GET ${status} ${url} ${Date.now() - t0}ms ${body.length}B`);
-        if (JSRuntimeHub.isChallengeBody(status, body)) {
+        let respBody: string = resp.result;
+        DebugLogHub.log('D', 'http', `${method} ${status} ${url} ${Date.now() - t0}ms ${respBody.length}B`);
+        if (method === 'GET' && JSRuntimeHub.isChallengeBody(status, respBody)) {
           hilog.info(0x0000, RT_TAG, `cf challenge, fallback web nav: ${url}`);
           DebugLogHub.log('W', 'http', `CF 挑战，转 Web 导航: ${url}`);
           const navResult: WebNavResult = await WebNavChannel.fetchViaWeb(url, headers);
           if (navResult.ok) {
             JSRuntimeHub.mergeCookieHeader(host, navResult.cookies);
             status = 200;
-            body = navResult.body;
-            DebugLogHub.log('I', 'http', `Web 导航通过 ${url} ${body.length}B`);
+            respBody = navResult.body;
+            DebugLogHub.log('I', 'http', `Web 导航通过 ${url} ${respBody.length}B`);
           } else {
             DebugLogHub.log('W', 'http', `Web 导航失败 ${url}`);
           }
         }
-        const okEnv: HttpOkEnvelope = {
-          ok: true,
-          data: { status: status, body: body }
-        };
+        const data: HttpOkData = { status: status, body: respBody };
+        const okEnv: BridgeOkEnvelope = { ok: true, data: data };
         await JSRuntimeHub.respondHttp(callId, JSON.stringify(okEnv));
       } else {
-        const errEnv: HttpErrEnvelope = { ok: false, error: '响应体非文本' };
+        const errEnv: BridgeErrEnvelope = { ok: false, error: '响应体非文本' };
         await JSRuntimeHub.respondHttp(callId, JSON.stringify(errEnv));
       }
     } catch (e) {
       const err = e as BusinessError;
-      DebugLogHub.log('E', 'http', `GET 失败 ${url} ${Date.now() - t0}ms: ${err.code} ${err.message}`);
-      const errEnv: HttpErrEnvelope = {
+      DebugLogHub.log('E', 'http', `${method} 失败 ${url} ${Date.now() - t0}ms: ${err.code} ${err.message}`);
+      const errEnv: BridgeErrEnvelope = {
         ok: false,
         error: `网络请求失败: ${err.code} ${err.message}`
       };
@@ -307,9 +478,33 @@ export class JSRuntimeHub {
     }
   }
 
-  private static async respondHttp(callId: string, payloadJson: string): Promise<void> {
+  /** 桥回传（成功）：data 为任意 JSON 值（http 结果对象 / prefs 原始值） */
+  private static respondBridgeOk(callId: string, value: Object | null): void {
+    const env: BridgeOkEnvelope = { ok: true, data: value };
+    const payloadJson: string = JSON.stringify(env);
     const script: string =
       `__mohenHost.onHttpResult(${JSON.stringify(callId)}, ${JSON.stringify(payloadJson)});`;
+    JSRuntimeHub.submit(script)
+      .catch(() => {
+        hilog.error(0x0000, RT_TAG, `桥结果回传失败: ${callId}`);
+      });
+  }
+
+  /** 桥回传（失败） */
+  private static respondBridgeError(callId: string, message: string): void {
+    const env: BridgeErrEnvelope = { ok: false, error: message };
+    const payloadJson: string = JSON.stringify(env);
+    const script: string =
+      `__mochenHost.onHttpResult(${JSON.stringify(callId)}, ${JSON.stringify(payloadJson)});`;
+    JSRuntimeHub.submit(script)
+      .catch(() => {
+        hilog.error(0x0000, RT_TAG, `桥结果回传失败: ${callId}`);
+      });
+  }
+
+  private static async respondHttp(callId: string, payloadJson: string): Promise<void> {
+    const script: string =
+      `__mochenHost.onHttpResult(${JSON.stringify(callId)}, ${JSON.stringify(payloadJson)});`;
     try {
       await JSRuntimeHub.submit(script);
     } catch (e) {

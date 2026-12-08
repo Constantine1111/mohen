@@ -12,6 +12,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { ImportedPluginRecord, ImportedPluginStore } from './ImportedPluginStore';
 import { JSPluginSourceAdapter } from './JSPluginSourceAdapter';
 import { JSRuntimeHub } from './JSRuntimeHub';
+import { PluginPrefsStore, PrefsValue } from './PluginPrefsStore';
 import { PluginRepoStore } from './PluginRepoStore';
 import { RepoPluginEntry } from './PluginRepoService';
 
@@ -30,6 +31,14 @@ const IMPORT_TMP_KEY: string = '__import_tmp';
 const DEFAULT_IMAGE_HEADERS: Record<string, string> = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 };
+
+/** 源设置字段（插件 prefsSchema() 声明，「源管理 → 设置」渲染编辑） */
+export interface PrefField {
+  key: string;
+  title: string;
+  /** string | password */
+  type: string;
+}
 
 /** 内置插件清单条目（对应 Mihon 扩展的 name/lang/pkg 元数据） */
 export interface PluginManifestEntry {
@@ -68,6 +77,7 @@ export class PluginManager {
     }
     PluginManager.initialized = true;
     PluginManager.appContext = ctx;
+    JSRuntimeHub.setAppContext(ctx);
     for (const entry of PluginManager.entries) {
       const adapter: JSPluginSourceAdapter = new JSPluginSourceAdapter(entry);
       PluginManager.adapters.push(adapter);
@@ -87,6 +97,63 @@ export class PluginManager {
   /** 是否为用户导入的插件源（可删除） */
   public static isImported(id: number): boolean {
     return id >= IMPORTED_ID_BASE;
+  }
+
+  private static findAdapter(id: number): JSPluginSourceAdapter | undefined {
+    return PluginManager.adapters.find(
+      (a: JSPluginSourceAdapter): boolean => a.getId() === id);
+  }
+
+  /**
+   * 取源设置字段表（v0.8）：invoke('prefsSchema') 解析校验。
+   * 插件未声明 prefsSchema 或解析失败 → 空表（该源无需配置）。
+   */
+  public static async getPrefsSchema(id: number): Promise<PrefField[]> {
+    const adapter: JSPluginSourceAdapter | undefined = PluginManager.findAdapter(id);
+    if (adapter === undefined) {
+      return [];
+    }
+    try {
+      const raw: string = await JSRuntimeHub.invoke(adapter.getPluginKey(), 'prefsSchema', []);
+      const arr: object[] = JSON.parse(raw) as object[];
+      if (!Array.isArray(arr)) {
+        return [];
+      }
+      const out: PrefField[] = [];
+      for (const item of arr) {
+        const rec: Record<string, Object> = item as Record<string, Object>;
+        const key: Object | undefined = rec['key'];
+        const title: Object | undefined = rec['title'];
+        const type: Object | undefined = rec['type'];
+        if (typeof key === 'string' && key !== '' && typeof title === 'string') {
+          const fieldType: string = typeof type === 'string' && type !== '' ? type : 'string';
+          out.push({ key: key, title: title, type: fieldType });
+        }
+      }
+      return out;
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /** 读源设置当前值（编辑对话框初值） */
+  public static getPrefsValues(id: number): Record<string, PrefsValue> {
+    const ctx: common.Context | null = PluginManager.appContext;
+    const adapter: JSPluginSourceAdapter | undefined = PluginManager.findAdapter(id);
+    if (ctx === null || adapter === undefined) {
+      return {};
+    }
+    return PluginPrefsStore.getAll(ctx, adapter.getPluginKey());
+  }
+
+  /** 保存源设置（整表覆写；沙箱 mochen.prefs 下次读取即见） */
+  public static savePrefsValues(id: number, values: Record<string, PrefsValue>): void {
+    const ctx: common.Context | null = PluginManager.appContext;
+    const adapter: JSPluginSourceAdapter | undefined = PluginManager.findAdapter(id);
+    if (ctx === null || adapter === undefined) {
+      return;
+    }
+    PluginPrefsStore.setAll(ctx, adapter.getPluginKey(), values);
   }
 
   /** 当前导入记录（UI 读取安装状态用） */

@@ -9,36 +9,95 @@
 (function () {
   var plugins = {};
   var pendingHttp = {};
-  var httpSeq = 0;
+  var seq = 0;
 
   function env(payload) {
     return JSON.stringify(payload);
   }
 
-  /** 插件可见的宿主 API（mochen.http.get 走原生网络，含 cookie jar） */
-  window.mochen = {
-    http: {
-      get: function (url, headers) {
-        return new Promise(function (resolve, reject) {
-          httpSeq += 1;
-          var id = 'http_' + httpSeq;
-          pendingHttp[id] = { resolve: resolve, reject: reject };
-          try {
-            mohenBridge.httpGet(id, url, JSON.stringify(headers || {}));
-          } catch (e) {
-            delete pendingHttp[id];
-            reject(new Error('bridge httpGet failed: ' + String(e)));
+  function nextId(prefix) {
+    seq += 1;
+    return prefix + '_' + seq;
+  }
+
+  /**
+   * 按插件构造宿主 API（v0.8）：
+   *  - http.get(url, headers?, opts?) / http.post(url, body, headers?, opts?)
+   *    opts = { resolve: { host, ip, port } } 时走原生 rcp 静态 DNS 直连
+   *    （域名 SNI + 固定 IP，哔咔类分流站点专用），默认走 netstack（含 cookie jar）。
+   *  - prefs.get(key, def?) / prefs.set(key, value)：插件偏好，原生侧按 pid
+   *    隔离持久化（{filesDir}/plugin/prefs/{pid}.json），UI「源设置」共用同份数据。
+   *  - log(msg)
+   * pid 在闭包内捕获，异步续体（await 之后）也不受并发 invoke 串扰。
+   */
+  function makeMochen(pid) {
+    function bridgeHttp(method, url, body, headers, opts) {
+      return new Promise(function (resolve, reject) {
+        var id = nextId('http');
+        pendingHttp[id] = { resolve: resolve, reject: reject };
+        try {
+          if (method === 'POST') {
+            mohenBridge.httpPost(id, url, body == null ? '' : String(body),
+              JSON.stringify(headers || {}), JSON.stringify(opts || {}));
+          } else {
+            mohenBridge.httpGet(id, url,
+              JSON.stringify(headers || {}), JSON.stringify(opts || {}));
           }
-        });
-      }
-    },
-    log: function (msg) {
-      try {
-        mohenBridge.log(String(msg));
-      } catch (e) {
-      }
+        } catch (e) {
+          delete pendingHttp[id];
+          reject(new Error('bridge http failed: ' + String(e)));
+        }
+      });
     }
-  };
+
+    return {
+      http: {
+        get: function (url, headers, opts) {
+          return bridgeHttp('GET', url, null, headers, opts);
+        },
+        post: function (url, body, headers, opts) {
+          return bridgeHttp('POST', url, body, headers, opts);
+        }
+      },
+      prefs: {
+        get: function (key, def) {
+          return new Promise(function (resolve, reject) {
+            var id = nextId('prefs');
+            pendingHttp[id] = { resolve: resolve, reject: reject };
+            try {
+              mohenBridge.prefsGet(id, pid, String(key),
+                JSON.stringify(def === undefined ? null : def));
+            } catch (e) {
+              delete pendingHttp[id];
+              reject(new Error('bridge prefsGet failed: ' + String(e)));
+            }
+          });
+        },
+        set: function (key, value) {
+          return new Promise(function (resolve, reject) {
+            var id = nextId('prefs');
+            pendingHttp[id] = { resolve: resolve, reject: reject };
+            try {
+              mohenBridge.prefsSet(id, pid, String(key),
+                JSON.stringify(value === undefined ? null : value));
+            } catch (e) {
+              delete pendingHttp[id];
+              reject(new Error('bridge prefsSet failed: ' + String(e)));
+            }
+          });
+        }
+      },
+      log: function (msg) {
+        try {
+          mohenBridge.log('[' + pid + '] ' + String(msg));
+        } catch (e) {
+        }
+      }
+    };
+  }
+
+  /** 兼容兜底：未走 loadPlugin 注入的旧式全局引用 */
+  window.mochen = makeMochen('__global__');
 
   /** 原生注入的宿主入口（runJavaScript 调用） */
   window.__mohenHost = {
@@ -52,20 +111,20 @@
       try {
         payload = JSON.parse(payloadJson);
       } catch (e) {
-        entry.reject(new Error('bad http payload'));
+        entry.reject(new Error('bad bridge payload'));
         return;
       }
       if (payload && payload.ok) {
         entry.resolve(payload.data);
       } else {
-        entry.reject(new Error((payload && payload.error) || 'http failed'));
+        entry.reject(new Error((payload && payload.error) || 'bridge call failed'));
       }
     },
     loadPlugin: function (pid, code) {
       try {
-        var factory = new Function('mochen', String(code) +
+        var factory = new Function('mohen', String(code) +
           '\n;return (typeof source !== "undefined" && source !== null) ? source : null;');
-        var inst = factory(window.mochen);
+        var inst = factory(makeMochen(pid));
         if (!inst) {
           mohenBridge.log('plugin load failed (no source object): ' + pid);
           return;

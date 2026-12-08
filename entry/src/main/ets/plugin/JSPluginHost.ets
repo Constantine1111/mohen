@@ -41,7 +41,7 @@ export struct JSPluginHost {
         .javaScriptProxy({
           object: JSRuntimeHub.getBridge(),
           name: 'mohenBridge',
-          methodList: ['httpGet', 'onResult', 'log'],
+          methodList: ['httpGet', 'httpPost', 'prefsGet', 'prefsSet', 'onResult', 'log'],
           controller: this.controller
         })
         .onControllerAttached(() => {

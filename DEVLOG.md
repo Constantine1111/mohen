@@ -372,6 +372,28 @@ entry/src/main/ets/
   - Phase 2（平板双栏 Navigation Split / PC sidebar 导航重构）待用户平板实测后再议
 - **真机部署**：0.7.3(1000703) 原地升级数据保留，Smoke PASS；sm 档行为与 0.7.2 完全一致（3 列网格/全宽阅读/全宽内容页不变）
 
+### ✅ 已完成（2026-12-08，v0.8 哔咔(PicACG)登录源——rcp 静态 DNS + httpPost/prefs 桥 + 源设置 UI）
+- **协议侦察**（keiyoushi Picacomic .kt 4 文件 + PC 实测全链路定性）：
+  - API host `picaapi.picacomic.com` 必须 **init 分流**：`GET http://68.183.234.72/init`（UA okhttp/3.8.1）→ `addresses[0]`（当前 104.19.53.76，会变），**不可 DNS 解析**（污染 199.16.156.71 / SoftLayer 死链）——设备端唯一路径 = rcp 静态 DNS（域名 SNI + init IP 直连），等价官方 OkHttp ChannelDns
+  - 签名：`raw=(path+time+nonce+method+apiKey).toLowerCase()`（path 无前导斜杠含 query），HMAC-SHA256 固定密钥 hexdigest；坏签名返回 200/success 不报错，**验证签名唯一方法 = 真实端点打 400/1004**
+  - 固定头 11 项（api-key/app-channel=2/app-version=2.2.1.3.3.4/app-uuid=defaultUuid/app-platform=android/app-build-version=44/UA okhttp/3.8.1/accept vnd.picacomic.com.v1+json/image-quality=original/Content-Type）；登录 `auth/sign-in` → data.token；401/1005 未授权
+  - 104.19.53.76 证书 CN=picacomic.com（Let's Encrypt，非 CF edge），HTTP 80 不可用（CF 308 强跳），公共 DNS 全污染
+- **原生侧三件套**：
+  - `plugin/PluginPrefsStore.ets`：插件偏好持久化（`{filesDir}/plugin/prefs/{pluginKey}.json`，内存缓存+写透盘，get/set/getAll/setAll，PrefsValue=string|number|boolean，键名清洗防穿越）；UI 与沙箱共用同一缓存，保存即生效
+  - `JSRuntimeHub.ets`：`httpGet` 加 optsJson、新增 `httpPost`/`prefsGet`/`prefsSet` 桥、`execHttp` 分流（`resolve`→`execHttpViaRcp` rcp 静态 DNS + 会话缓存 Map；否则 netstack + cookie jar + CF 挑战回退仅 GET）、`setAppContext`
+  - `runtime.html` 重写：`makeMochen(pid)` 按插件隔离（pid 闭包捕获，异步续体不串扰），`mochen.http.get/post(url,body,headers,opts)` + `mochen.prefs.get/set`，共用 onHttpResult 回传通道
+- **源设置 UI**（PluginManager 三门面 + SourceManagePage 弹层）：
+  - `PluginManager`：`getPrefsSchema`（invoke 'prefsSchema' 严格解析，无声明返回空表）/`getPrefsValues`/`savePrefsValues`；导出 `PrefField {key,title,type}`
+  - `SourceManagePage`：JS 插件条目加「设置」入口 → schema 空提示「暂无可配置项」→ 字段编辑弹层（Stack 遮罩 + password 型 InputType.Password）→ setAll 覆写保存
+- **bika.js**（哔咔漫画，meta id=200008，~470 行 ES5）：
+  - 内嵌纯 JS SHA-256/HMAC-SHA256（RFC4231 TC1/TC2/空串/真实签名与 python 对拍全 PASS，曾修 padding 多压 4 字节 bug）；init 单飞+prefs channelIp 兜底；登录单飞去重、token 存 prefs；401 清 token 强制重登一次；最新=comics/random hasNextPage=true（跟 .kt）；图片 `{fileServer}/static/{path}`；prefsSchema=[username/password]
+  - 沙箱契约新增 `prefsSchema` 方法（UI 渲染源设置）
+- **node 全链路模拟验证**（bika_sim.js，自定义 lookup 复刻 rcp 行为 + new Function 装载）：
+  - ✅ meta/reqHeaders/prefsSchema 输出正确；✅ 无账号 → 「未配置哔咔账号：请到源管理→哔咔漫画→设置填写用户名和密码」清晰报错；✅ 假账密 → init 分流 104.19.53.76 → rcp 直连 → **签名被服务器接受**（HTTP 400 invalid email or password，与 PC 对拍一致）——JS 层全链路成立
+- **发布**：index.json 加 bika 条目（id:"bika"，nsfw:true）→ mohen-plugins 推 Gitee（`afd73f8`）→ plugins-dist 同步；版本 0.8.0(1000800)；arkts_check 干净（仅 @arkts.lang.d.ets 6 条固定 SDK 误报）+ build SUCCESS + 真机 Smoke PASS
+- **待验证**：真机经插件仓库安装 bika → 设置填 PicACG 账号 → 全链路浏览（**需用户提供 PicACG 账号**；无账号阶段已验到登录报错层）
+- **踩坑（本轮）**：hvigor Windows 并行 node 偶发 0xC0000409 崩溃（无实质编译错误，重跑即过）；verify_ui 前必须先 `hdc tconn` 重连（hdc 目标会掉线）；锁屏状态下开发者模式设备无法自动解锁启动 App
+
 
 
 ### 🚧 进行中（待真机回归清单）
