@@ -10,9 +10,10 @@ import { ImageFetcher } from '../common/ImageFetcher';
 import { MangaCard } from '../components/MangaCard';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { RecentSourceStore } from '../common/RecentSourceStore';
+import { showToast } from '../common/Toast';
 import { insertNetworkManga } from '../data/MangaRepository';
 import { Manga, mangaStatusToLabel } from '../model/MangaModels';
-import { MangasPage, SManga } from '../model/SourceModels';
+import { FilterDef, FilterOption, MangasPage, SManga } from '../model/SourceModels';
 import { CatalogueSource } from '../source/CatalogueSource';
 import { SourceManager } from '../source/SourceManager';
 
@@ -29,6 +30,13 @@ struct SourceBrowsePage {
   @State sourceName: string = '';
   /** 源要求带头下载时的封面本地路径（远程 URL -> file://） */
   @State coverFiles: Map<string, string> = new Map();
+  /** 源筛选器声明（v0.9.3；空 = 该源无筛选栏） */
+  @State filterDefs: FilterDef[] = [];
+  /** 筛选器当前值（key -> string|boolean；整体替换驱动刷新） */
+  @State filterValues: Record<string, Object> = {};
+  @State filterSheetVisible: boolean = false;
+  /** 已应用筛选（对齐 Mihon：应用筛选 = 进入 Search listing；切热门/最新即退出） */
+  @State filterApplied: boolean = false;
   /** 响应式网格列模板（sm 3 / md 6 / lg 8） */
   @State gridColumns: string = '1fr 1fr 1fr';
   private pathStack: NavPathStack = new NavPathStack();
@@ -59,10 +67,60 @@ struct SourceBrowsePage {
       RecentSourceStore.push(ctx, this.sourceId);
     } catch (e) {
     }
+    this.loadFilterDefs();
     this.resetAndLoad();
   }
 
-  /** 实际按当前 mode / 搜索词拉取一页 */
+  /** 拉源筛选器声明并初始化值表（无声明/失败 = 无筛选栏，零影响） */
+  private loadFilterDefs(): void {
+    const src: CatalogueSource | null = this.source;
+    if (src === null) {
+      return;
+    }
+    src.getFilterList()
+      .then((defs: FilterDef[]) => {
+        this.filterDefs = defs;
+        this.filterValues = defaultFilterValues(defs);
+      })
+      .catch(() => {
+        this.filterDefs = [];
+      });
+  }
+
+  /** 是否有筛选项偏离默认（筛选按钮高亮点） */
+  private hasActiveFilter(): boolean {
+    for (const fd of this.filterDefs) {
+      const v: Object | undefined = this.filterValues[fd.key];
+      if (fd.type === 'checkbox') {
+        if ((v === true) !== fd.defChecked) {
+          return true;
+        }
+      } else if (fd.type === 'select' || fd.type === 'text') {
+        if ((v ?? '') !== fd.def) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** 写入一个筛选值（整体替换 Record 触发刷新） */
+  private setFilterValue(key: string, value: Object): void {
+    const next: Record<string, Object> = {};
+    const keys: string[] = Object.keys(this.filterValues);
+    for (const k of keys) {
+      next[k] = this.filterValues[k];
+    }
+    next[key] = value;
+    this.filterValues = next;
+  }
+
+  /** 重置全部筛选为默认值（面板保持打开，对齐 Mihon onReset） */
+  private resetFilters(): void {
+    this.filterValues = defaultFilterValues(this.filterDefs);
+  }
+
+  /** 实际拉取一页（对齐 Mihon：筛选/搜索走 Search listing；热门/最新不带筛选） */
   private fetchPage(pageNum: number): Promise<MangasPage> {
     const src: CatalogueSource | null = this.source;
     if (src === null) {
@@ -70,8 +128,8 @@ struct SourceBrowsePage {
       return Promise.resolve(empty);
     }
     const query: string = this.searchQuery.trim();
-    if (query !== '') {
-      return src.fetchSearchManga(pageNum, query);
+    if (this.filterApplied || query !== '') {
+      return src.fetchSearchManga(pageNum, query, this.filterValues);
     }
     return this.mode === 1
       ? src.fetchLatestUpdates(pageNum)
@@ -95,7 +153,7 @@ struct SourceBrowsePage {
       .catch(() => {
         this.mangaList = [];
         this.hasNextPage = false;
-        this.getUIContext().getPromptAction().showToast({ message: '加载失败，请检查网络' });
+        showToast(this.getUIContext(), '加载失败，请检查网络');
       })
       .finally(() => {
         this.loading = false;
@@ -118,7 +176,7 @@ struct SourceBrowsePage {
       })
       .catch(() => {
         this.hasNextPage = false;
-        this.getUIContext().getPromptAction().showToast({ message: '加载失败，请检查网络' });
+        showToast(this.getUIContext(), '加载失败，请检查网络');
       })
       .finally(() => {
         this.loading = false;
@@ -135,7 +193,7 @@ struct SourceBrowsePage {
         this.pathStack.pushPathByName('mangaDetail', manga.id);
       })
       .catch(() => {
-        this.getUIContext().getPromptAction().showToast({ message: '打开漫画失败' });
+        showToast(this.getUIContext(), '打开漫画失败');
       });
   }
 
@@ -249,6 +307,7 @@ struct SourceBrowsePage {
         .onClick(() => {
           if (this.mode !== 0) {
             this.mode = 0;
+            this.filterApplied = false;
             this.resetAndLoad();
           }
         })
@@ -262,12 +321,156 @@ struct SourceBrowsePage {
         .onClick(() => {
           if (this.mode !== 1) {
             this.mode = 1;
+            this.filterApplied = false;
             this.resetAndLoad();
           }
         })
+      if (this.filterDefs.length > 0) {
+        Blank()
+        Text(this.hasActiveFilter() ? '筛选 ●' : '筛选')
+          .fontSize(13)
+          .fontColor(this.hasActiveFilter() ? $r('app.color.accent') : $r('app.color.text_secondary'))
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .borderRadius(14)
+          .backgroundColor($r('app.color.card_bg'))
+          .onClick(() => {
+            this.filterSheetVisible = true;
+          })
+      }
     }
     .width('100%')
     .padding({ left: 16, right: 16, bottom: 10 })
+    .bindSheet(this.filterSheetVisible, this.filterSheetBuilder(),
+      { detents: [SheetSize.MEDIUM, SheetSize.LARGE], dragBar: true, showClose: true })
+  }
+
+  /** 筛选面板（对齐 Mihon SourceFilterDialog）：顶部常驻 重置|筛选，条目按类型渲染 */
+  @Builder
+  filterSheetBuilder() {
+    Column() {
+      Row() {
+        Text('重置')
+          .fontSize(14)
+          .fontColor($r('app.color.accent'))
+          .padding({ left: 8, right: 8, top: 8, bottom: 8 })
+          .onClick(() => {
+            this.resetFilters();
+          })
+        Blank()
+        Button('筛选')
+          .fontSize(14)
+          .height(36)
+          .backgroundColor($r('app.color.accent'))
+          .onClick(() => {
+            this.filterApplied = true;
+            this.filterSheetVisible = false;
+            this.resetAndLoad();
+          })
+      }
+      .width('100%')
+      .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+
+      Divider()
+        .color($r('app.color.divider'))
+        .margin({ left: 12, right: 12 })
+
+      Scroll() {
+        Column({ space: 16 }) {
+          ForEach(this.filterDefs, (fd: FilterDef) => {
+            this.filterItemBuilder(fd)
+          }, (fd: FilterDef) => `fdef-${fd.type}-${fd.key}-${fd.title}`)
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: 20, right: 20, top: 12, bottom: 24 })
+      }
+      .layoutWeight(1)
+      .align(Alignment.Top)
+      .scrollBar(BarState.Auto)
+      .edgeEffect(EdgeEffect.Fade)
+      .width('100%')
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.page_bg'))
+  }
+
+  /** 单个筛选条目：select → 单选 chips；checkbox → 勾选行；text → 输入框；
+   *  header → 分组标题；separator → 分隔线（对齐 Mihon FilterItem 渲染分支） */
+  @Builder
+  filterItemBuilder(fd: FilterDef) {
+    if (fd.type === 'header') {
+      Text(fd.title)
+        .fontSize(15)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+        .width('100%')
+    } else if (fd.type === 'separator') {
+      Divider()
+        .color($r('app.color.divider'))
+        .width('100%')
+    } else if (fd.type === 'checkbox') {
+      Row({ space: 10 }) {
+        Checkbox()
+          .select(this.filterValues[fd.key] === true)
+          .selectedColor($r('app.color.accent'))
+          .width(22)
+          .height(22)
+          .onChange((checked: boolean) => {
+            this.setFilterValue(fd.key, checked);
+          })
+        Text(fd.title)
+          .fontSize(14)
+          .fontColor($r('app.color.text_primary'))
+      }
+      .width('100%')
+    } else if (fd.type === 'text') {
+      Column({ space: 8 }) {
+        Text(fd.title)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+        TextInput({ placeholder: fd.hint === '' ? fd.title : fd.hint,
+          text: filterTextValue(this.filterValues, fd.key) })
+          .onChange((v: string) => {
+            this.setFilterValue(fd.key, v);
+          })
+          .height(40)
+          .fontSize(14)
+          .backgroundColor($r('app.color.card_bg'))
+          .borderRadius(10)
+          .padding({ left: 12, right: 12 })
+          .width('100%')
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+    } else {
+      Column({ space: 8 }) {
+        Text(fd.title)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(fd.options, (opt: FilterOption) => {
+            Text(opt.label)
+              .fontSize(13)
+              .fontColor(this.filterValues[fd.key] === opt.value
+                ? Color.White : $r('app.color.text_primary'))
+              .backgroundColor(this.filterValues[fd.key] === opt.value
+                ? $r('app.color.accent') : $r('app.color.card_bg'))
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .margin({ right: 8, bottom: 8 })
+              .borderRadius(14)
+              .onClick(() => {
+                this.setFilterValue(fd.key, opt.value);
+              })
+          }, (opt: FilterOption) => `${fd.key}-${opt.value}`)
+        }
+        .width('100%')
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+    }
   }
 
   @Builder
@@ -291,4 +494,23 @@ export function SourceBrowseBuilder(name: string) {
   if (name === 'sourceBrowse') {
     SourceBrowsePage()
   }
+}
+
+/** 筛选默认值表（select/text → def；checkbox → defChecked；header/separator 跳过） */
+function defaultFilterValues(defs: FilterDef[]): Record<string, Object> {
+  const out: Record<string, Object> = {};
+  for (const fd of defs) {
+    if (fd.type === 'checkbox') {
+      out[fd.key] = fd.defChecked;
+    } else if (fd.type === 'select' || fd.type === 'text') {
+      out[fd.key] = fd.def;
+    }
+  }
+  return out;
+}
+
+/** text 型筛选当前值（非 string 归一为空串，供 TextInput 安全回显） */
+function filterTextValue(values: Record<string, Object>, key: string): string {
+  const v: Object | undefined = values[key];
+  return typeof v === 'string' ? v : '';
 }

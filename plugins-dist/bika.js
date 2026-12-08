@@ -28,6 +28,21 @@
  *    等 *.picacomic.com 主机（含封面 imgproxy 301 跨主机重定向）统一走分流 IP
  *    （rcp DynamicDnsRule 回调，endswith 匹配，等价 .kt ChannelDns 的
  *    endsWith("picacomic.com")）；此前图片 URL 直连域名，DNS 被污染 → 封面/页图全挂
+ * v4（v0.9.2 筛选标签系统，对齐 .kt SortFilter/CategoryFilter）：
+ *  - 新增 fetchFilterList()：分类（GET categories 动态拉取，会话缓存）+
+ *    排序（dd 新到旧 / da 旧到新 / ld 最多喜欢 / vd 最多观看）
+ *  - 列表方法带 filters 参数：popular/search 拼 c=分类&s=排序，
+ *    advanced-search body 加 categories 数组；老宿主/无 filters 调用零影响
+ * v5（v0.9.3 筛选对齐 .kt Filters.kt 全量修正，v4 三处偏差修复）：
+ *  - fetchFilterList() 改为全静态硬编码（v4 动态 GET categories 需登录 token，
+ *    未登录/登录失败 → 筛选栏直接不出现；.kt Filters.kt 本就是静态 40 分类）
+ *  - 补齐 .kt 另两个筛选器：榜单 RankFilter（无/24小时/7天/30天 →
+ *    comics/leaderboard?tt=X&ct=VC）+ 收藏列表 FavouriteFilter（checkbox →
+ *    GET users/favourite?page=N&s=sort）
+ *  - 筛选只作用于 fetchSearchManga（对齐 Mihon：popular 固定 s=dd、latest 固定
+ *    random；应用筛选 = 宿主切 Search listing）
+ *  - advanced-search body 只带 {keyword, sort}（v4 擅加 categories 数组，
+ *    .kt PicaSearchPayload 只有 keyword+sort）
  * 账号配置：源管理 → 哔咔漫画 → 设置（见 prefsSchema）。
  */
 
@@ -396,6 +411,17 @@ function parseComicsPage(data, page, words) {
   return { mangas: out, hasNextPage: cur < total };
 }
 
+/** 数组型响应（comics/random、comics/leaderboard）：data.comics 为裸数组 */
+function parseComicArray(arr, words, hasNextPage) {
+  var out = [];
+  for (var i = 0; i < arr.length; i++) {
+    if (arr[i]._id && !hitBlocklist(arr[i], words || [])) {
+      out.push(comicToManga(arr[i]));
+    }
+  }
+  return { mangas: out, hasNextPage: hasNextPage };
+}
+
 /** 顺序翻页采集（eps/pages 共用：第 1 页结果带上后续页） */
 function collectPaged(firstData, fetchPage) {
   var info = firstData;
@@ -418,7 +444,7 @@ function collectPaged(firstData, fetchPage) {
 
 var source = {
   meta: function () {
-    return { id: 200008, name: '哔咔漫画', lang: 'zh', version: 3 };
+    return { id: 200008, name: '哔咔漫画', lang: 'zh', version: 5 };
   },
 
   reqHeaders: function () {
@@ -479,6 +505,52 @@ var source = {
     ];
   },
 
+  /** v5 源筛选器声明：全静态硬编码（对齐 .kt Filters.kt 四筛选器，无需登录）。
+   *  排序 SortFilter / 类型 CategoryFilter / 榜单 RankFilter / 收藏列表 FavouriteFilter */
+  fetchFilterList: function () {
+    var categories = [
+      '大家都在看', '牛牛不哭', '那年今天', '官方都在看',
+      '嗶咔漢化', '全彩', '長篇', '同人', '短篇', '圓神領域',
+      '碧藍幻想', 'CG雜圖', '純愛', '百合花園', '後宮閃光', '單行本', '姐姐系',
+      '妹妹系', 'SM', '人妻', 'NTR', '強暴',
+      '艦隊收藏', 'Love Live', 'SAO 刀劍神域', 'Fate',
+      '東方', '禁書目錄', 'Cosplay',
+      '英語 ENG', '生肉', '性轉換', '足の恋', '非人類',
+      '耽美花園', '偽娘哲學', '扶他樂園', '重口地帶', '歐美', 'WEBTOON'
+    ];
+    var catOptions = [{ label: '全部', value: '' }];
+    for (var i = 0; i < categories.length; i++) {
+      catOptions.push({ label: categories[i], value: categories[i] });
+    }
+    return Promise.resolve([
+      {
+        type: 'select', key: 'sort', title: '排序', def: 'dd',
+        options: [
+          { label: '新到旧', value: 'dd' },
+          { label: '旧到新', value: 'da' },
+          { label: '最多爱心', value: 'ld' },
+          { label: '最多绅士指名', value: 'vd' }
+        ]
+      },
+      {
+        type: 'select', key: 'category', title: '类型', def: '', options: catOptions
+      },
+      {
+        type: 'select', key: 'rank', title: '榜单', def: '',
+        options: [
+          { label: '无', value: '' },
+          { label: '过去24小时最热门', value: 'H24' },
+          { label: '过去7天最热门', value: 'D7' },
+          { label: '过去30天最热门', value: 'D30' }
+        ]
+      },
+      {
+        type: 'checkbox', key: 'favourite', title: '收藏列表', def: false
+      }
+    ]);
+  },
+
+  /** 人气（对齐 .kt getPopularMangaList：固定 s=dd，不受筛选影响） */
   fetchPopularManga: function (page) {
     return readBlocklist().then(function (words) {
       return apiCall('GET', 'comics?page=' + page + '&s=dd')
@@ -488,32 +560,49 @@ var source = {
     });
   },
 
+  /** 最新（对齐 .kt getLatestMangaList：随机单页，不受筛选影响） */
   fetchLatestUpdates: function (page) {
     return readBlocklist().then(function (words) {
       return apiCall('GET', 'comics/random').then(function (data) {
-        var arr = (data && data.comics) || [];
-        var out = [];
-        for (var i = 0; i < arr.length; i++) {
-          if (arr[i]._id && !hitBlocklist(arr[i], words)) {
-            out.push(comicToManga(arr[i]));
-          }
-        }
-        return { mangas: out, hasNextPage: true };
+        return parseComicArray((data && data.comics) || [], words, true);
       });
     });
   },
 
-  fetchSearchManga: function (page, query) {
+  /** 搜索 + 筛选（对齐 .kt getSearchMangaList 全量分支）：
+   *  收藏列表(checkbox) → GET users/favourite?page&s（翻页）；
+   *  榜单(select) → GET comics/leaderboard?tt=X&ct=VC（单页）；
+   *  空 q → GET comics?page&s[&c=分类]（翻页）；
+   *  有 q → POST comics/advanced-search?page {"keyword","sort"}（翻页） */
+  fetchSearchManga: function (page, query, filters) {
     var q = (query || '').trim();
+    var f = filters || {};
+    var sort = f.sort || 'dd';
     return readBlocklist().then(function (words) {
+      if (f.favourite === true) {
+        return apiCall('GET', 'users/favourite?page=' + page + '&s=' + encodeURIComponent(sort))
+          .then(function (data) {
+            return parseComicsPage(data, page, words);
+          });
+      }
+      if (f.rank) {
+        return apiCall('GET', 'comics/leaderboard?tt=' + encodeURIComponent(f.rank) + '&ct=VC')
+          .then(function (data) {
+            return parseComicArray((data && data.comics) || [], words, false);
+          });
+      }
       if (!q) {
-        return apiCall('GET', 'comics?page=' + page + '&s=dd')
+        var path = 'comics?page=' + page + '&s=' + encodeURIComponent(sort);
+        if (f.category) {
+          path += '&c=' + encodeURIComponent(f.category);
+        }
+        return apiCall('GET', path)
           .then(function (data) {
             return parseComicsPage(data, page, words);
           });
       }
       return apiCall('POST', 'comics/advanced-search?page=' + page,
-        { keyword: q, sort: 'dd' }).then(function (data) {
+        { keyword: q, sort: sort }).then(function (data) {
         return parseComicsPage(data, page, words);
       });
     });

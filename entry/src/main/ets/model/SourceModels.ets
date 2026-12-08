@@ -84,3 +84,36 @@ export function createSChapter(url: string, name: string, chapterNumber: number)
   };
   return chapter;
 }
+
+/** 源筛选器候选（label 显示 / value 传回插件） */
+export interface FilterOption {
+  label: string;
+  value: string;
+}
+
+/**
+ * 源筛选器声明（插件 fetchFilterList 返回，对齐 Mihon `Filter.kt` 的渲染分支精简版）。
+ * type 取值：
+ *  - select：单选候选组（对应 Filter.Select），options + def
+ *  - text：文本输入（Filter.Text），def + hint
+ *  - checkbox：开关（Filter.CheckBox），defChecked
+ *  - header：分组标题（Filter.Header），仅 title
+ *  - separator：分隔线（Filter.Separator）
+ * 用户状态以 filters 表 { key: string | boolean } 回传插件的
+ * fetchSearchManga（对齐 Mihon：筛选只作用于 Search listing）。
+ */
+export interface FilterDef {
+  /** select | text | checkbox | header | separator */
+  type: string;
+  /** header/separator 可为空串 */
+  key: string;
+  title: string;
+  /** select 专用候选 */
+  options: FilterOption[];
+  /** select/text 默认值 */
+  def: string;
+  /** checkbox 默认勾选 */
+  defChecked: boolean;
+  /** text 占位提示 */
+  hint: string;
+}

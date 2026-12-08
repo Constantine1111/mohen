@@ -8,7 +8,8 @@
  */
 
 import { CatalogueSource } from '../source/CatalogueSource';
-import { MangasPage, ReaderPage, SChapter, SManga, createSChapter, createSManga } from '../model/SourceModels';
+import { FilterDef, FilterOption, MangasPage, ReaderPage, SChapter, SManga,
+  createSChapter, createSManga } from '../model/SourceModels';
 import { ImageResolveRule } from '../common/HttpResolve';
 import { JSRuntimeHub } from './JSRuntimeHub';
 import { PluginManifestEntry } from './PluginManager';
@@ -152,18 +153,51 @@ export class JSPluginSourceAdapter extends CatalogueSource {
     return rule;
   }
 
-  public async fetchPopularManga(page: number): Promise<MangasPage> {
-    return this.fetchMangas('fetchPopularManga', page);
+  /** 插件 fetchFilterList 解析结果缓存（成功后缓存；失败不缓存下次重试） */
+  private filterListCache: FilterDef[] | null = null;
+
+  public async fetchPopularManga(page: number, filters?: Record<string, Object>): Promise<MangasPage> {
+    return this.fetchMangas('fetchPopularManga', page, filters ?? {});
   }
 
-  public async fetchLatestUpdates(page: number): Promise<MangasPage> {
-    return this.fetchMangas('fetchLatestUpdates', page);
+  public async fetchLatestUpdates(page: number, filters?: Record<string, Object>): Promise<MangasPage> {
+    return this.fetchMangas('fetchLatestUpdates', page, filters ?? {});
   }
 
-  public async fetchSearchManga(page: number, query: string): Promise<MangasPage> {
-    const raw: string = await this.callRaw('fetchSearchManga', [page, query]);
+  public async fetchSearchManga(page: number, query: string,
+    filters?: Record<string, Object>): Promise<MangasPage> {
+    const f: Record<string, Object> = filters ?? {};
+    const raw: string = await this.callRaw('fetchSearchManga', [page, query, f]);
     const doc: JsMangasPage = JSON.parse(raw) as JsMangasPage;
     return toMangasPage(doc);
+  }
+
+  /**
+   * 源筛选器声明（v0.9.3 对齐 Mihon Filter.kt 渲染分支）：
+   * 懒调插件 fetchFilterList 解析为 FilterDef[]，type ∈ select/text/checkbox/header/separator；
+   * 老插件无此方法 / 解析失败 → 空表（UI 无筛选栏）；成功结果缓存至插件重挂。
+   */
+  public async getFilterList(): Promise<FilterDef[]> {
+    if (this.filterListCache !== null) {
+      return this.filterListCache;
+    }
+    let out: FilterDef[] = [];
+    try {
+      const raw: string = await this.callRaw('fetchFilterList', []);
+      const arr: object[] = JSON.parse(raw) as object[];
+      if (Array.isArray(arr)) {
+        for (const item of arr) {
+          const parsed: FilterDef | null = parseFilterDef(item);
+          if (parsed !== null) {
+            out.push(parsed);
+          }
+        }
+      }
+      this.filterListCache = out;
+    } catch (e) {
+      out = [];
+    }
+    return out;
   }
 
   public async fetchMangaDetails(manga: SManga): Promise<SManga> {
@@ -252,8 +286,9 @@ export class JSPluginSourceAdapter extends CatalogueSource {
     }
   }
 
-  private async fetchMangas(method: string, page: number): Promise<MangasPage> {
-    const raw: string = await this.callRaw(method, [page]);
+  private async fetchMangas(method: string, page: number,
+    filters: Record<string, Object>): Promise<MangasPage> {
+    const raw: string = await this.callRaw(method, [page, filters]);
     const doc: JsMangasPage = JSON.parse(raw) as JsMangasPage;
     return toMangasPage(doc);
   }
@@ -276,4 +311,64 @@ function toMangasPage(doc: JsMangasPage): MangasPage {
     }
   }
   return out;
+}
+
+/**
+ * 解析插件 fetchFilterList 的单个筛选器声明（v0.9.3，对齐 Mihon Filter.kt 分支）：
+ * select / text / checkbox / header / separator；def 兼容 string（select/text）与
+ * boolean（checkbox）；不认识的 type 或缺必填字段的条目丢弃（null）。
+ */
+function parseFilterDef(item: object): FilterDef | null {
+  const rec: Record<string, Object> = item as Record<string, Object>;
+  const type: Object | undefined = rec['type'];
+  const t: string = typeof type === 'string' && type !== '' ? type : 'select';
+  const title: Object | undefined = rec['title'];
+  if (typeof title !== 'string') {
+    return null;
+  }
+  if (t === 'header' || t === 'separator') {
+    return { type: t, key: '', title: title, options: [], def: '', defChecked: false, hint: '' };
+  }
+  const key: Object | undefined = rec['key'];
+  if (typeof key !== 'string' || key === '') {
+    return null;
+  }
+  const def: Object | undefined = rec['def'];
+  const hint: Object | undefined = rec['hint'];
+  if (t === 'checkbox') {
+    return {
+      type: t, key: key, title: title, options: [], def: '',
+      defChecked: def === true, hint: ''
+    };
+  }
+  if (t === 'text') {
+    return {
+      type: t, key: key, title: title, options: [],
+      def: typeof def === 'string' ? def : '',
+      defChecked: false, hint: typeof hint === 'string' ? hint : ''
+    };
+  }
+  if (t !== 'select') {
+    return null;
+  }
+  const options: FilterOption[] = [];
+  const optArr: object[] = rec['options'] as object[];
+  if (Array.isArray(optArr)) {
+    for (const opt of optArr) {
+      const optRec: Record<string, Object> = opt as Record<string, Object>;
+      const label: Object | undefined = optRec['label'];
+      const value: Object | undefined = optRec['value'];
+      if (typeof label === 'string' && typeof value === 'string') {
+        options.push({ label: label, value: value });
+      }
+    }
+  }
+  if (options.length === 0) {
+    return null;
+  }
+  return {
+    type: t, key: key, title: title, options: options,
+    def: typeof def === 'string' ? def : options[0].value,
+    defChecked: false, hint: ''
+  };
 }

@@ -461,6 +461,43 @@ entry/src/main/ets/
 - **真机验证 PASS**（2026-12-08）：哔咔浏览页封面出图、章节页图出图（用户确认「封面和内容都能成功加载」）；imageResolve→动态DNS命中→img redirect→200 全链路日志实证
 
 
+### ✅ 已完成（2026-12-08，v0.9.2 可靠性批次 + 源筛选标签系统 Phase 1）
+- **背景**：发版巡检此前只能逐源手点「一键调试」，站点挂没挂全凭用户反馈；踩坑 #9 的 toast 相关 7 条 WARN 一直挂着未清。同批次落地既定的「Phase 2 筛选标签系统」（见上一快照「下一步」）。
+- **「全部源自检」（发版巡检工具）**：`DebugConsolePage` 新增 `runHealthCheck`/`checkOne`——逐源**串行**跑 列表(推荐/搜索)→详情→章节→页面→首图 全链，逐失败点抛错定位；关键词非空时列表步骤换成搜索（**可一并验证 mh160 CF 回退等搜索链路**）；每源一行 `✓ 名字 (耗时)` / `✗ 名字：原因` 摘要报告（可截图），右上角 `可用 N/M` 统计；清空日志同步清报告
+- **Toast 统一出口**：新 `common/Toast.ets` `showToast(ui, message)`——showToast 在 UI 未就绪时可能抛 100001，收敛到 try/catch 静默（调用方保持「错误分支 toast + 状态回退」模式不变）；**34 处调用点全部切换**（9 页面文件），构建日志 toast 相关 WARN **清零**（此前 7 条）
+- **源筛选标签系统（插件契约扩展 + UI + bika 对齐，向后兼容）**：
+  - **契约**：`SourceModels` 新增 `FilterOption`/`FilterDef`（key/title/type/options/def，单选候选组，对齐 Mihon `getFilterList` 精简版）；`CatalogueSource` 三个列表方法加**可选** `filters?: Record<string,string>` 参数 + `getFilterList(): Promise<FilterDef[]>` 默认空表——原生参照源签名（参数少写）与老插件（JS `apply` 多参忽略）**零改动兼容**，runtime.html 零改动
+  - **适配层**：`JSPluginSourceAdapter.getFilterList()` 懒调插件 `fetchFilterList` 解析校验（key/title/options 必填，def 缺省空），成功缓存（插件重挂前），失败/无方法 → 空表不缓存下次重试；fetch 透传 filters
+  - **UI**：`SourceBrowsePage` 打开源时拉筛选声明 → tab 栏右端「筛选」按钮（有偏离默认项时 `筛选 ●` 高亮）→ `bindSheet` 半屏面板（每组 title + Flex wrap chips 单选 + 重置/应用；`detents [MEDIUM, LARGE]`）；`filterValues` 为 `@State Record`，**整体替换**驱动刷新；应用后 `resetAndLoad`；搜索/热门/最新三条链路都带 filters
+  - **bika.js v4**（对齐 .kt SortFilter/CategoryFilter）：`fetchFilterList()` = 分类（`GET categories` 动态拉取、会话缓存 `state.categories`、`{label: title||name, value: name}`，首项「全部」空值）+ 排序（dd 新到旧/da 旧到新/ld 最多喜欢/vd 最多观看，def=dd）；`fetchPopularManga`/`fetchSearchManga` 拼 `&c=分类&s=排序`，advanced-search body 加 `categories` 数组；index.json bika version 3→4（ADR-11：id/file 不变）；plugins-dist/ mohen-plugins/ 双镜像同步，node --check PASS
+- **存量 WARN 摸底（重要事实修正）**：全量编译暴露 **314 条** `Function may throw exceptions` WARN——v0.3 的「7 条」是当时快照，此后 v0.4~v0.9 迭代在 MangaRepository（~150 条，relationalStore 裸调用）/BackupService（~90 条，fileIo）/各 Store/部分页面积累；均为 SDK `@throws` API 未 try/catch 的 lint 噪音（构建 SUCCESS，运行时有 Promise 链兜底），**不阻塞发版**；专项清理（数据层收口 try/catch）另立 backlog，暂不做
+- **CF 搜索现状确认（无需新机制）**：mh160 搜索已接 WebNavChannel 回退（v0.5，待真机验证）；自检输关键词即可覆盖搜索链路验证
+- **发布**：版本 0.9.2(1000902)；arkts_check 干净 + build SUCCESS；**待真机验证**：哔咔源浏览页「筛选」面板（分类 chips 出现/点选刷新）、源自检报告、其余源零回归
+
+### ✅ 已完成（2026-12-08，v0.9.3 筛选系统对齐 Mihon 重构——v0.9.2 用户反馈修复）
+- **用户反馈**：「筛选还是有很大的问题，看看 Mihon 的相关源」→ 对照本地参照源（`Temp\deveco\mihon` Mihon 全量克隆 + `Temp\deveco\kt\bika` keiyoushi Picacomic 扩展）逐条比对，定位 v0.9.2 实现与 .kt 的 **4 处偏差**：
+  1. **分类动态拉取需登录**（最重）：v4 `fetchFilterList` 用 `GET categories` 动态拉分类 → 依赖 init+token；未登录/token 失效 → 筛选栏直接不出现。而 .kt `Filters.kt` 本就是**静态硬编码 40 分类**，零网络依赖
+  2. **缺两个筛选器**：.kt 有四筛选器（SortFilter/CategoryFilter/RankFilter/FavouriteFilter），v4 只做了前两个；契约只有 select 表达不了 checkbox（收藏列表）
+  3. **筛选语义错位**：Mihon 里筛选只作用于 Search listing（`Listing.Popular/Latest` 恒空 FilterList，`BrowseSourceViewModel.search()` 应用筛选=切 Search）；v4 把筛选拼进了 popular/latest
+  4. **advanced-search body 擅加 categories**：.kt `PicaSearchPayload` 只有 `{keyword, sort}`
+- **Mihon 参照要点**（本轮沉淀）：
+  - `Filter.kt` 类型分支：Header/Separator/Select/Text/CheckBox/TriState/Group/Sort（`Selection(index, ascending)`）；`SourceFilterDialog.kt` sticky header（重置左/筛选右）+ `FilterItem` 按类型渲染；`SortItem` 支持升降序切换（bika 用 UriPartFilter select 不用 Sort，暂不实现）
+  - **`getFilterList` 的静态性是设计不是偷懒**：筛选 UI 必须在无网络/未登录时就绪；动态数据（如哔咔分类列表改动极少）用硬编码 + 版本升级分发
+- **契约扩展（`SourceModels.ets` FilterDef）**：`type ∈ select|text|checkbox|header|separator`（对齐 FilterItem 渲染分支精简版）；`def`（select/text 默认值）/`defChecked`（checkbox）/`hint`（text 占位）；filters 值类型 string|boolean（`Record<string, Object>` 过 JSON 桥无损）
+- **适配层**（`JSPluginSourceAdapter`）：`getFilterList` 解析按 type 分支（header/separator 免 key；checkbox 取 boolean def；select 必须 options 非空；不认识的 type 丢弃）；解析逻辑抽 `parseFilterDef` 文件级函数
+- **UI**（`SourceBrowsePage`，对齐 Mihon 语义）：
+  - `filterApplied` 状态：应用筛选=true → fetchPage 走 `fetchSearchManga(page, query, filters)`（Search listing）；切热门/最新 tab 置 false（listing 退出筛选）
+  - 面板重构：顶部常驻「重置｜筛选」（对齐 SourceFilterDialog sticky header），条目按类型渲染——select→chips / checkbox→Checkbox 行 / text→TextInput(hint 占位) / header→分组标题 / separator→Divider；重置只归默认不关面板（对齐 onReset）
+- **bika.js v5**（meta version 5，index.json 5，Gitee `84701f9` 已推）：
+  - `fetchFilterList` 全静态：排序（dd/da/ld/vd，.kt 标签「最多爱心/最多绅士指名」）/ 类型（全部+40 硬编码，Filters.kt 逐字）/ 榜单（无/H24/D7/D30）/ 收藏列表（checkbox）——**零 HTTP**
+  - `fetchSearchManga` 对齐 `getSearchMangaList` 四分支：favourite→`users/favourite?page&s`（翻页）/ rank→`comics/leaderboard?tt=X&ct=VC`（数组响应单页）/ 空 q→`comics?page&s[&c=]` / 有 q→`advanced-search {keyword,sort}`
+  - popular 固定 `s=dd`、latest 固定 `random`（去 filters 参数，对齐 .kt getPopularMangaList/getLatestMangaList）
+  - 新 helper `parseComicArray`（random/leaderboard 数组型响应共用）
+- **node 全链路验证**（`probe\bika\filter_v5_test.js`，真实 runtime.html + 真实 bika.js v5 + 忠实 mock 桥，踩坑 #36/#37 模式）：**6/6 PASS**——静态 4 筛选器零 HTTP / 筛选搜索 `s=da&c=全彩` / 收藏 `s=ld` 可翻页 / 榜单 `tt=D7&ct=VC` 单页 / 关键词 body 无 categories / popular 固定 s=dd
+- **发布**：版本 0.9.3(1000903)；arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 模拟器部署 Smoke PASS
+- **待真机验证**：哔咔源浏览页筛选面板（4 筛选器即开即有，未登录也出现）/ 分类 chips 点选刷新 / 收藏列表勾选切换 / 榜单切换 / 切热门/最新 tab 退出筛选 / 「筛选 ●」高亮
+
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）

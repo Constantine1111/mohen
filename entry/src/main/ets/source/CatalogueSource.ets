@@ -4,7 +4,7 @@
  * 内置图源直接继承本类；未来的 JS 插件图源在适配层实现同样的方法集。
  */
 
-import { MangasPage, ReaderPage, SChapter, SManga } from '../model/SourceModels';
+import { FilterDef, MangasPage, ReaderPage, SChapter, SManga } from '../model/SourceModels';
 import { ImageResolveRule } from '../common/HttpResolve';
 
 export abstract class CatalogueSource {
@@ -16,11 +16,18 @@ export abstract class CatalogueSource {
   /** BCP-47 语言标签 */
   abstract getLang(): string;
 
-  abstract fetchPopularManga(page: number): Promise<MangasPage>;
+  /**
+   * 列表方法（v0.9.2 起带可选 filters：源筛选器的用户选择表，
+   * 值为 string（select/text）或 boolean（checkbox））。
+   * 对齐 Mihon：筛选只作用于 fetchSearchManga（Search listing）；
+   * filters 缺省 = 无筛选，子类/老插件不接该参数即忽略，完全向后兼容。
+   */
+  abstract fetchPopularManga(page: number, filters?: Record<string, Object>): Promise<MangasPage>;
 
-  abstract fetchLatestUpdates(page: number): Promise<MangasPage>;
+  abstract fetchLatestUpdates(page: number, filters?: Record<string, Object>): Promise<MangasPage>;
 
-  abstract fetchSearchManga(page: number, query: string): Promise<MangasPage>;
+  abstract fetchSearchManga(page: number, query: string,
+    filters?: Record<string, Object>): Promise<MangasPage>;
 
   /** 拉取漫画详情（封面/简介/作者/状态等） */
   abstract fetchMangaDetails(manga: SManga): Promise<SManga>;
@@ -59,5 +66,13 @@ export abstract class CatalogueSource {
    */
   public async getImageResolve(host: string): Promise<ImageResolveRule | null> {
     return null;
+  }
+
+  /**
+   * 源筛选器声明（v0.9.2，对应 Mihon getFilterList）：返回空数组 = 该源无筛选栏。
+   * JS 插件源懒调插件 fetchFilterList；老插件无此方法降级空表。
+   */
+  public async getFilterList(): Promise<FilterDef[]> {
+    return [];
   }
 }
