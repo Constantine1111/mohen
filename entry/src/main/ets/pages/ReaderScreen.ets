@@ -153,15 +153,13 @@ export struct ReaderScreen {
 
   /**
    * 逐页后台管线：按序 4 并发处理 ——
-   * 懒解析图片地址（fetchPageList 未带回时）→ 有防盗链头的经 ImageFetcher
-   * 下载到本地 file:// 再显示；无头源直接用远程地址。
+   * 懒解析图片地址（fetchPageList 未带回时）→ 经 ImageFetcher.fetchForSource
+   * （源声明了图片头或动态 DNS 路由时下载/路由到本地 file://，否则直连）再显示。
    * disposed（退出阅读器）或 seq 变化（切章）时中止后续页。
    */
   private startPagePipeline(src: CatalogueSource, sch: SChapter, pages: ReaderPage[], seq: number): void {
     this.activeSrc = src;
     this.activeSch = sch;
-    const headers: Record<string, string> = src.getImageHeaders();
-    const hasHeaders: boolean = Object.keys(headers).length > 0;
     let next: number = 0;
     for (let w = 0; w < PAGE_CONCURRENCY; w++) {
       const step: () => void = (): void => {
@@ -173,7 +171,7 @@ export struct ReaderScreen {
         if (i >= pages.length) {
           return;
         }
-        this.processPage(src, sch, pages[i], headers, hasHeaders)
+        this.processPage(src, sch, pages[i])
           .finally(() => {
             step();
           });
@@ -190,17 +188,14 @@ export struct ReaderScreen {
     if (src === null || sch === null) {
       return;
     }
-    const headers: Record<string, string> = src.getImageHeaders();
-    const hasHeaders: boolean = Object.keys(headers).length > 0;
     p.state = PageState.LOADING;
-    this.processPage(src, sch, p, headers, hasHeaders)
+    this.processPage(src, sch, p)
       .catch(() => {
         p.state = PageState.ERROR;
       });
   }
 
-  private async processPage(src: CatalogueSource, sch: SChapter, p: ReaderPage,
-    headers: Record<string, string>, hasHeaders: boolean): Promise<void> {
+  private async processPage(src: CatalogueSource, sch: SChapter, p: ReaderPage): Promise<void> {
     /** 单页最多尝试 3 次（瞬时 403 挑战/网络抖动），间隔递增退避 */
     const MAX_ATTEMPTS: number = 3;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -216,11 +211,7 @@ export struct ReaderScreen {
         if (remote === '') {
           throw new Error(`page ${p.index} imageUrl empty`);
         }
-        if (hasHeaders) {
-          p.imageUrl = await ImageFetcher.fetchToFile(remote, headers);
-        } else {
-          p.imageUrl = remote;
-        }
+        p.imageUrl = await ImageFetcher.fetchForSource(remote, src);
         p.state = PageState.READY;
         hilog.info(0x0000, 'MohenRetry', `processPage idx=${p.index} READY remote=${remote.slice(0, 60)}`);
         return;

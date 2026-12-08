@@ -23,6 +23,11 @@
  *    直连，等价 ChannelDns；官方 App 登录时选的路线即此 channel）
  *  - 分流 init 地址可自定义（默认 http://68.183.234.72/init）
  *  - 屏蔽词列表：按分类/标签过滤列表（词间逗号分隔，匹配 tags 优先、无 tags 用 categories）
+ * v3（v0.9.1 图片修复）：
+ *  - 新增 imageResolve(host)：原生图片通道动态 DNS 路由——storage-b/img.picacomic.com
+ *    等 *.picacomic.com 主机（含封面 imgproxy 301 跨主机重定向）统一走分流 IP
+ *    （rcp DynamicDnsRule 回调，endswith 匹配，等价 .kt ChannelDns 的
+ *    endsWith("picacomic.com")）；此前图片 URL 直连域名，DNS 被污染 → 封面/页图全挂
  * 账号配置：源管理 → 哔咔漫画 → 设置（见 prefsSchema）。
  */
 
@@ -413,11 +418,31 @@ function collectPaged(firstData, fetchPage) {
 
 var source = {
   meta: function () {
-    return { id: 200008, name: '哔咔漫画', lang: 'zh', version: 2 };
+    return { id: 200008, name: '哔咔漫画', lang: 'zh', version: 3 };
   },
 
   reqHeaders: function () {
     return { 'User-Agent': 'okhttp/3.8.1' };
+  },
+
+  /** v3 图片动态 DNS 路由：*.picacomic.com（含重定向跨主机）统一走分流 IP。
+   *  分流 2 时返回 {hostSuffix, ip}，原生图片通道经 rcp DynamicDnsRule 下载；
+   *  分流 1 / 非哔咔主机返回 null（常规直连）。 */
+  imageResolve: function (host) {
+    if (!host || host.indexOf('picacomic.com') < 0) {
+      return Promise.resolve(null);
+    }
+    return prefsGetString('channel', '2').then(function (ch) {
+      if (ch !== '2') {
+        return null;
+      }
+      return ensureIp().then(function (ip) {
+        mochen.log('图片路由: *.' + 'picacomic.com -> ' + ip + ' (host=' + host + ')');
+        return { hostSuffix: 'picacomic.com', ip: ip };
+      });
+    }).catch(function () {
+      return null;
+    });
   },
 
   /** 源设置字段（源管理页渲染编辑 UI；mochen.prefs 同一存储）。

@@ -9,6 +9,7 @@
 
 import { CatalogueSource } from '../source/CatalogueSource';
 import { MangasPage, ReaderPage, SChapter, SManga, createSChapter, createSManga } from '../model/SourceModels';
+import { ImageResolveRule } from '../common/HttpResolve';
 import { JSRuntimeHub } from './JSRuntimeHub';
 import { PluginManifestEntry } from './PluginManager';
 
@@ -65,6 +66,9 @@ export class JSPluginSourceAdapter extends CatalogueSource {
   };
   private readyReject: (err: Error) => void = (): void => {
   };
+  /** imageResolve 结果缓存（host -> 规则；null = 该源图片不路由） */
+  private resolveCache: Map<string, ImageResolveRule | null> = new Map();
+  private resolveInflight: Map<string, Promise<ImageResolveRule | null>> = new Map();
 
   constructor(entry: PluginManifestEntry) {
     super();
@@ -111,6 +115,41 @@ export class JSPluginSourceAdapter extends CatalogueSource {
 
   public getImageHeaders(): Record<string, string> {
     return this.entry.imageHeaders;
+  }
+
+  /** 图片动态 DNS 路由（v0.9.1）：懒调插件 imageResolve(host)，按 host 缓存；老插件无此方法降级 null */
+  public async getImageResolve(host: string): Promise<ImageResolveRule | null> {
+    const cached: ImageResolveRule | null | undefined = this.resolveCache.get(host);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let pending: Promise<ImageResolveRule | null> | undefined = this.resolveInflight.get(host);
+    if (pending === undefined) {
+      pending = this.fetchImageResolve(host);
+      this.resolveInflight.set(host, pending);
+    }
+    return pending;
+  }
+
+  private async fetchImageResolve(host: string): Promise<ImageResolveRule | null> {
+    let rule: ImageResolveRule | null = null;
+    try {
+      const raw: string = await this.callRaw('imageResolve', [host]);
+      const trimmed: string = raw.trim();
+      if (trimmed.startsWith('{')) {
+        const doc: Record<string, Object> = JSON.parse(trimmed) as Record<string, Object>;
+        const suffix: Object | undefined = doc['hostSuffix'];
+        const ip: Object | undefined = doc['ip'];
+        if (typeof suffix === 'string' && suffix !== '' && typeof ip === 'string' && ip !== '') {
+          rule = { hostSuffix: suffix, ip: ip };
+        }
+      }
+    } catch (e) {
+      rule = null;
+    }
+    this.resolveCache.set(host, rule);
+    this.resolveInflight.delete(host);
+    return rule;
   }
 
   public async fetchPopularManga(page: number): Promise<MangasPage> {

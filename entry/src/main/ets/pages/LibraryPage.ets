@@ -157,11 +157,7 @@ export struct LibraryPage {
       if (src === null) {
         continue;
       }
-      const headers: Record<string, string> = src.getImageHeaders();
-      if (Object.keys(headers).length === 0) {
-        continue;
-      }
-      ImageFetcher.fetchToFile(url, headers)
+      ImageFetcher.fetchForSource(url, src)
         .then((fileUri: string) => {
           this.coverFiles.set(url, fileUri);
         })

@@ -5,6 +5,7 @@
  */
 
 import { MangasPage, ReaderPage, SChapter, SManga } from '../model/SourceModels';
+import { ImageResolveRule } from '../common/HttpResolve';
 
 export abstract class CatalogueSource {
   /** 图源唯一 ID（上游用 name+lang 的 MD5 前缀；内置源用 10 万起的固定段） */
@@ -48,5 +49,15 @@ export abstract class CatalogueSource {
   getImageHeaders(): Record<string, string> {
     const empty: Record<string, string> = {};
     return empty;
+  }
+
+  /**
+   * 图片请求动态 DNS 路由规则（v0.9.1）：非 null 时封面/正文图经 rcp
+   * DynamicDnsRule 下载（host 以 hostSuffix 结尾即连 ip，重定向跨主机同样生效），
+   * 等价 Mihon Picacomic 的 ChannelDns（公共 DNS 污染源靠分流 IP 闭环）。
+   * 返回 null 表示图片走常规通道（直连或带头下载）。
+   */
+  public async getImageResolve(host: string): Promise<ImageResolveRule | null> {
+    return null;
   }
 }

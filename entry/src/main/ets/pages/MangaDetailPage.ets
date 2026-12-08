@@ -115,17 +115,13 @@ export struct MangaDetailPage {
     }
   }
 
-  /** 源声明了图片请求头时，封面需带头下载到本地再显示 */
+  /** 源声明图片头或路由时，封面经 ImageFetcher 下载/路由到本地再显示 */
   private resolveCover(src: CatalogueSource): void {
     const url: string = this.manga.coverUrl;
     if (url === '') {
       return;
     }
-    const headers: Record<string, string> = src.getImageHeaders();
-    if (Object.keys(headers).length === 0) {
-      return;
-    }
-    ImageFetcher.fetchToFile(url, headers)
+    ImageFetcher.fetchForSource(url, src)
       .then((fileUri: string) => {
         if (this.manga.coverUrl === url) {
           this.coverFile = fileUri;
