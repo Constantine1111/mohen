@@ -454,9 +454,11 @@ entry/src/main/ets/
   - `ImageFetcher.fetchForSource(url, src)` 统一入口：源声明头→带头下载（原行为）；声明路由→rcp 动态 DNS 下载；均无→直连返回原 URL；替换原 `fetchToFile`（6 处调用点全切换：封面 4 页 + 阅读器管线 processPage 瘦身去 headers/hasHeaders 透传）
   - `ImageResolveRule` 落 `common/HttpResolve.ets`（与沙箱 `HttpResolveRule`{host,ip,port} 区分：图片规则是后缀匹配）
   - bika.js v3 + index.json version 3 + Gitee 已推（f30e14b）
-- **发布**：版本 0.9.1(1000901)；arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS
-- **设备部署**：构建后 hdc 掉线（10.6.103.121:46255 连接失败），待设备恢复后重跑 `devecocli run --skip-build`
-- **待真机验证**：部署 0.9.1 → 插件仓库更新哔咔到 v3 → 浏览页封面出图 → 章节页图出图 → 其余 5 源回归无回归
+- **真机调参两轮**（v0.9.1 发布过程中的实证结论，rcp 坑点已记 #41/#42）：
+  1. **会话级 DynamicDnsRule 回调不生效**：首版把动态回调挂在 `session.requestConfiguration`，真机图片全 16s 连接超时（1007900028），而同会话级的 StaticDnsRule（API 通道）正常——**动态回调必须挂请求级**（`request.configuration`，对齐官方 DnsConfiguration 文档示例）
+  2. **autoRedirect 内部重定向丢请求级配置**：请求级修复后页图（storage-b 直链 301 同主机）出图，封面（imgproxy 301 **跨主机** img.picacomic.com）仍 30~38s 超时——rcp 自动跟跳的内部请求不带请求级 DNS 配置，回落污染 DNS。**关 autoRedirect 手动跟跳**（≤5 跳，每跳重建请求挂同一 dnsCb，Location 相对路径 resolveRelative 兜底），封面/页图全部出图
+- **发布**：版本 0.9.1(1000901)；arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 真机部署 Smoke PASS
+- **真机验证 PASS**（2026-12-08）：哔咔浏览页封面出图、章节页图出图（用户确认「封面和内容都能成功加载」）；imageResolve→动态DNS命中→img redirect→200 全链路日志实证
 
 
 ### 🚧 进行中（待真机回归清单）

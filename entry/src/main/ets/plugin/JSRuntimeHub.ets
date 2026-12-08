@@ -36,6 +36,9 @@ const HTTP_TIMEOUT_MS: number = 15000;
 /** 图片 rcp 通道传输超时（大图放宽） */
 const IMG_TRANSFER_TIMEOUT_MS: number = 30000;
 
+/** 图片通道手动重定向上限（autoRedirect 已关） */
+const IMG_MAX_REDIRECTS: number = 5;
+
 /** 一次跨端调用的等待句柄 */
 interface RuntimeCall {
   resolve: (value: string) => void;
@@ -127,8 +130,10 @@ export class JSRuntimeHub {
   private static appContext: common.Context | null = null;
   /** resolve 规则 -> rcp 会话缓存（StaticDnsRule 会话可复用连接） */
   private static rcpSessions: Map<string, rcp.Session> = new Map();
-  /** 图片路由规则 -> rcp 会话缓存（DynamicDnsRule 回调会话，suffix|ip 复用） */
+  /** 图片路由规则 -> rcp 会话缓存（suffix|ip 复用，DNS 配置挂请求级） */
   private static imageRcpSessions: Map<string, rcp.Session> = new Map();
+  /** 动态 DNS 回调已打日志的主机（防刷屏） */
+  private static dnsCbLogged: Set<string> = new Set();
 
   /** PluginManager.init 调用：注入 app 上下文（mochen.prefs 持久化用） */
   public static setAppContext(ctx: common.Context): void {
@@ -434,18 +439,52 @@ export class JSRuntimeHub {
       for (const key of keys) {
         rh[key] = headers[key];
       }
-      const request: rcp.Request = new rcp.Request(url, 'GET', rh, undefined);
-      const resp: rcp.Response = await session.fetch(request);
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        throw new Error(`HTTP ${resp.statusCode}`);
+      // DNS 规则挂在请求级（对齐官方文档示例）：会话级动态回调在部分版本不生效，
+      // 回落系统 DNS（哔咔图片主机被污染 → 连接超时）。静态规则会话级有效（API 通道）。
+      // autoRedirect 必须关闭：内部重定向请求不带请求级配置，重定向跳转（封面
+      // imgproxy 301 跨主机 storage-b → img.picacomic.com）会回落污染 DNS——手动跟跳。
+      const dnsCb: rcp.DynamicDnsRule = (host: string, port: number): rcp.IpAddress[] => {
+        const hit: boolean = host.endsWith(rule.hostSuffix);
+        if (hit && !JSRuntimeHub.dnsCbLogged.has(host)) {
+          JSRuntimeHub.dnsCbLogged.add(host);
+          DebugLogHub.log('I', 'http', `动态DNS命中 ${host} -> ${rule.ip}`);
+        }
+        return hit ? [rule.ip] : [];
+      };
+      let current: string = url;
+      for (let hop: number = 0; hop <= IMG_MAX_REDIRECTS; hop++) {
+        const request: rcp.Request = new rcp.Request(current, 'GET', rh, undefined);
+        request.configuration = {
+          dns: { dnsRules: dnsCb },
+          transfer: {
+            autoRedirect: false,
+            timeout: { connectMs: HTTP_TIMEOUT_MS, transferMs: IMG_TRANSFER_TIMEOUT_MS }
+          }
+        };
+        const resp: rcp.Response = await session.fetch(request);
+        const sc: number = resp.statusCode;
+        if (sc === 301 || sc === 302 || sc === 303 || sc === 307 || sc === 308) {
+          const loc: string | undefined = resp.headers.location;
+          const location: string = loc !== undefined ? loc : '';
+          if (location === '') {
+            throw new Error(`redirect ${sc} without location`);
+          }
+          current = location.indexOf('://') >= 0 ? location : JSRuntimeHub.resolveRelative(url, location);
+          DebugLogHub.log('D', 'http', `img redirect ${sc} -> ${current.slice(0, 100)}`);
+          continue;
+        }
+        if (sc < 200 || sc >= 300) {
+          throw new Error(`HTTP ${sc}`);
+        }
+        const body: ArrayBuffer | undefined = resp.body;
+        if (body === undefined) {
+          throw new Error('empty body');
+        }
+        DebugLogHub.log('D', 'http',
+          `GET[img-rcp ${rule.ip}] ${sc} ${url} ${Date.now() - t0}ms ${body.byteLength}B`);
+        return body;
       }
-      const body: ArrayBuffer | undefined = resp.body;
-      if (body === undefined) {
-        throw new Error('empty body');
-      }
-      DebugLogHub.log('D', 'http',
-        `GET[img-rcp ${rule.ip}] ${resp.statusCode} ${url} ${Date.now() - t0}ms ${body.byteLength}B`);
-      return body;
+      throw new Error('too many redirects');
     } catch (e) {
       const err = e as BusinessError;
       DebugLogHub.log('E', 'http',
@@ -454,26 +493,27 @@ export class JSRuntimeHub {
     }
   }
 
-  /** 图片路由规则 -> rcp 会话（DynamicDnsRule 回调会话，suffix|ip 键缓存复用） */
+  /** 相对 Location 解析为绝对 URL（origin + path，纯字符串拼接） */
+  private static resolveRelative(baseUrl: string, location: string): string {
+    const schemeIdx: number = baseUrl.indexOf('://');
+    if (schemeIdx < 0) {
+      return location;
+    }
+    let origin: string = baseUrl.substring(0, schemeIdx + 3);
+    const rest: string = baseUrl.substring(schemeIdx + 3);
+    const slashIdx: number = rest.indexOf('/');
+    origin += slashIdx >= 0 ? rest.substring(0, slashIdx) : rest;
+    return `${origin}${location.startsWith('/') ? location : `/${location}`}`;
+  }
+
+  /** 图片路由规则 -> rcp 会话（suffix|ip 键缓存复用；DNS 配置挂在请求级） */
   private static imageRcpSessionFor(rule: ImageResolveRule): rcp.Session {
     const key: string = `${rule.hostSuffix}|${rule.ip}`;
     const cached: rcp.Session | undefined = JSRuntimeHub.imageRcpSessions.get(key);
     if (cached !== undefined) {
       return cached;
     }
-    const dnsCb: rcp.DynamicDnsRule = (host: string, port: number): rcp.IpAddress[] => {
-      if (host.endsWith(rule.hostSuffix)) {
-        return [rule.ip];
-      }
-      return [];
-    };
-    const dnsCfg: rcp.DnsConfiguration = { dnsRules: dnsCb };
-    const transfer: rcp.TransferConfiguration = {
-      timeout: { connectMs: HTTP_TIMEOUT_MS, transferMs: IMG_TRANSFER_TIMEOUT_MS }
-    };
-    const reqCfg: rcp.Configuration = { dns: dnsCfg, transfer: transfer };
-    const sessionCfg: rcp.SessionConfiguration = { requestConfiguration: reqCfg };
-    const session: rcp.Session = rcp.createSession(sessionCfg);
+    const session: rcp.Session = rcp.createSession();
     JSRuntimeHub.imageRcpSessions.set(key, session);
     DebugLogHub.log('I', 'http', `图片 rcp 会话建立 ${key}`);
     return session;
