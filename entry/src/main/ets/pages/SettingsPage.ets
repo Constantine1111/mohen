@@ -49,6 +49,16 @@ export struct SettingsPage {
     AppStorage.setOrCreate('readerMode', mode);
   }
 
+  private readerModeLabel(mode: string): string {
+    if (mode === 'paged') {
+      return '横向翻页';
+    }
+    if (mode === 'vertical') {
+      return '垂直翻页';
+    }
+    return '纵向滚动';
+  }
+
   build() {
     Stack() {
       Column() {
@@ -86,7 +96,7 @@ export struct SettingsPage {
 
         this.settingRowBuilder({
           title: '阅读器设置',
-          subtitle: `默认模式：${this.readerMode === 'webtoon' ? '纵向滚动' : '横向翻页'}`
+          subtitle: `默认模式：${this.readerModeLabel(this.readerMode)}`
         }, (): void => {
           this.readerSettingsVisible = true;
         })
@@ -185,6 +195,15 @@ export struct SettingsPage {
             .fontColor(this.readerMode === 'paged' ? Color.White : $r('app.color.text_primary'))
             .onClick(() => {
               this.setReaderMode('paged');
+            })
+          Button('垂直翻页')
+            .height(38)
+            .fontSize(14)
+            .layoutWeight(1)
+            .backgroundColor(this.readerMode === 'vertical' ? $r('app.color.accent') : '#14000000')
+            .fontColor(this.readerMode === 'vertical' ? Color.White : $r('app.color.text_primary'))
+            .onClick(() => {
+              this.setReaderMode('vertical');
             })
         }
         .width('100%')

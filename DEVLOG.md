@@ -525,6 +525,21 @@ entry/src/main/ets/
 - **发布**：版本 0.9.4(1000904)；arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 模拟器部署 Smoke PASS
 - **待真机验证**：各源筛选面板出现/点选/应用刷新（重点 mh1234 题材 101 项、jiuling 8 组动态分类、mh160 空分类回落热榜）、应用后切 Search listing、「筛选 ●」高亮、老收藏源浏览零回归
 
+### ✅ 已完成（2026-12-08，v0.9.5 交互优化——浏览页就地管理 + 阅读器菜单对齐 Mihon）
+- **背景**：用户反馈两条交互问题——① 浏览页插件子页点插件跳「源管理」页，功能割裂跳来跳去；② 阅读器点出菜单后无法点回全屏（不符合直觉），且菜单缺阅读模式/屏幕方向等设置。
+- **浏览页插件子页就地管理（BrowsePage）**：
+  - 点插件行（名称区 `.bindMenu`）弹管理菜单：**浏览 / 源设置 / 调试控制台 / 删除**（删除仅导入插件，确认弹窗）——功能合并不再跳源管理页；Toggle 开关保留直切
+  - 底部按钮改 **插件仓库 + 导入插件 (.js)**（pickAndImport 从 SourceManagePage 复制过来；「源管理」按钮移除，页面仍可从设置页进）
+  - **源设置弹层抽取共享组件** `plugin/SourcePrefsSheet.ets`（@Link @Watch targetId 驱动加载，源名称由 SourceManager 按 id 现查不依赖 @Prop 传值时序；取消/保存后自置 -1 复位可重开同一源）——SourceManagePage 与 BrowsePage 共用，弹层代码从两份收敛为一份
+- **阅读器菜单对齐 Mihon（ReaderScreen，参照 ReaderAppBars.kt/ReaderBottomBar.kt/ReadingMode.kt/ReaderOrientation.kt）**：
+  - **点回全屏**：菜单覆盖层中部空白加 onClick 收起（此前 menuBuilder 全屏覆盖且无关闭路径，点击永远进不了底层阅读区——这就是「无法回到全屏」的根因）
+  - **阅读模式**（ReadingMode 常用子集）：纵向滚动（webtoon）/ 横向翻页（paged）/ **新增垂直翻页 vertical**（Swiper vertical）；原「切换为翻页」按钮移除
+  - **屏幕方向**（ReaderOrientation 子集）：跟随系统 / 竖屏 / 横屏——`@StorageLink('readerOrientation')` 持久化，`window.getLastWindow().setPreferredOrientation()` 阅读期间锁方向，退出恢复 UNSPECIFIED
+  - 底栏结构：页码滑杆 + 上一章/下一章 + Divider + 阅读模式行 + 屏幕方向行（Mihon ReaderBottomBar 为图标+弹窗，我们用 chips 直切更省一步）
+- **配套**：EntryAbility persistProp('readerOrientation','auto')；SettingsPage 阅读器默认设置补「垂直翻页」第三选项
+- **发布**：版本 0.9.5(1000905)；arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 模拟器部署 Smoke PASS
+- **待真机验证**：插件行点击弹菜单四项、源设置弹层（BrowsePage 内打开/保存/取消后再开）、Toggle 不误触菜单；阅读器点中间出菜单→点空白回全屏、三种阅读模式切换、方向锁定（竖屏/横屏进入生效、退出恢复）、菜单内滑杆/章节导航零回归
+
 
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）

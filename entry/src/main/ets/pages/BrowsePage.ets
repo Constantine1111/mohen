@@ -2,16 +2,22 @@
  * 墨痕 Mohen - 浏览页（v0.9 重构：三子页 图源 | 插件 | 迁移）
  * 对应 Mihon 的 BrowseScreen（SourcesScreen / ExtensionsScreen / MigrateScreen）。
  *  - 图源：启用源分类列表（最近使用 / 中文 / 其他），点源进入源浏览页（热门/最新/搜索）
- *  - 插件：已装插件快捷开关 + 完整管理 / 插件仓库入口
+ *  - 插件：就地管理（点击行弹菜单：浏览/源设置/调试/删除，开关直切）+ 仓库/本地导入入口
  *  - 迁移：占位（Phase 3 实装：书架漫画跨源换绑，保留收藏与进度）
  */
 
+import { picker } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { common } from '@kit.AbilityKit';
 import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { RecentSourceStore } from '../common/RecentSourceStore';
 import { getDisabledSourceIds, setSourceEnabled } from '../data/MangaRepository';
 import { CatalogueSource } from '../source/CatalogueSource';
 import { SourceManager } from '../source/SourceManager';
+import { ImportedPluginStore } from '../plugin/ImportedPluginStore';
+import { JSPluginSourceAdapter } from '../plugin/JSPluginSourceAdapter';
+import { PluginManager } from '../plugin/PluginManager';
+import { SourcePrefsSheet } from '../plugin/SourcePrefsSheet';
 import { showToast } from '../common/Toast';
 
 /** 图源分组（图源子页渲染用） */
@@ -28,6 +34,9 @@ export struct BrowsePage {
   @State groups: SourceGroup[] = [];
   @State pluginList: CatalogueSource[] = [];
   @State disabledIds: Set<number> = new Set();
+  @State importing: boolean = false;
+  /** 源设置弹层目标（插件子页「源设置」菜单项驱动 SourcePrefsSheet） */
+  @State prefsTargetId: number = -1;
   private sourceListener: () => void = (): void => {
     this.load();
   };
@@ -101,6 +110,98 @@ export struct BrowsePage {
     this.navPathStack.pushPathByName('sourceBrowse', id);
   }
 
+  /** 插件行点击菜单（v0.9.5 功能合并：浏览/源设置/调试/删除 就地管理，不再跳源管理页） */
+  private pluginMenuItems(s: CatalogueSource): MenuElement[] {
+    const items: MenuElement[] = [];
+    items.push({
+      value: '浏览',
+      action: (): void => {
+        this.openSource(s.getId());
+      }
+    });
+    if (s instanceof JSPluginSourceAdapter) {
+      items.push({
+        value: '源设置',
+        action: (): void => {
+          this.prefsTargetId = s.getId();
+        }
+      });
+      items.push({
+        value: '调试控制台',
+        action: (): void => {
+          this.navPathStack.pushPathByName('debugConsole', s.getId());
+        }
+      });
+    }
+    if (PluginManager.isImported(s.getId())) {
+      items.push({
+        value: '删除',
+        action: (): void => {
+          this.confirmRemove(s.getId(), s.getName());
+        }
+      });
+    }
+    return items;
+  }
+
+  /** 删除导入插件（确认后） */
+  private confirmRemove(id: number, name: string): void {
+    AlertDialog.show({
+      title: '删除插件',
+      message: `确定删除「${name}」吗？相关收藏与进度记录保留。`,
+      primaryButton: {
+        value: '取消',
+        action: (): void => {
+        }
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: $r('app.color.danger'),
+        action: (): void => {
+          const ok: boolean = PluginManager.removePlugin(id);
+          if (ok) {
+            SourceManager.invalidate();
+            LocalEventBus.emit(EVENT_SOURCE_CHANGED);
+            showToast(this.getUIContext(), '已删除');
+          } else {
+            showToast(this.getUIContext(), '删除失败');
+          }
+          this.load();
+        }
+      }
+    });
+  }
+
+  /** 选 .js 文件 → 校验导入 → 刷新列表 */
+  private async pickAndImport(): Promise<void> {
+    if (this.importing) {
+      return;
+    }
+    const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
+    const opts: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
+    opts.maxSelectNumber = 1;
+    opts.fileSuffixFilters = ['.js'];
+    try {
+      const uris: string[] = await docPicker.select(opts);
+      if (uris.length === 0) {
+        return;
+      }
+      this.importing = true;
+      const code: string = ImportedPluginStore.readTextFromUri(uris[0]);
+      const fileName: string = uris[0].substring(uris[0].lastIndexOf('/') + 1);
+      await PluginManager.importPlugin(fileName, code);
+      SourceManager.invalidate();
+      LocalEventBus.emit(EVENT_SOURCE_CHANGED);
+      showToast(this.getUIContext(), '导入成功');
+      this.load();
+    } catch (e) {
+      const err = e as BusinessError;
+      showToast(this.getUIContext(), `导入失败: ${err.message ?? '未知错误'}`);
+    } finally {
+      this.importing = false;
+    }
+  }
+
   private async toggleSource(id: number, enabled: boolean): Promise<void> {
     const next: Set<number> = new Set(this.disabledIds);
     if (enabled) {
@@ -119,49 +220,56 @@ export struct BrowsePage {
   }
 
   build() {
-    Column() {
-      Row() {
-        Text('浏览')
-          .fontSize(26)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.text_primary'))
+    Stack() {
+      Column() {
+        Row() {
+          Text('浏览')
+            .fontSize(26)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+
+        Row({ space: 0 }) {
+          this.tabLabelBuilder('图源', 0)
+          this.tabLabelBuilder('插件', 1)
+          this.tabLabelBuilder('迁移', 2)
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, bottom: 4 })
+
+        Divider()
+          .color($r('app.color.divider'))
+
+        Tabs({ index: this.currentTab, barPosition: BarPosition.Start }) {
+          TabContent() {
+            this.sourcesPanelBuilder()
+          }
+          .tabBar('图源')
+
+          TabContent() {
+            this.pluginsPanelBuilder()
+          }
+          .tabBar('插件')
+
+          TabContent() {
+            this.migratePanelBuilder()
+          }
+          .tabBar('迁移')
+        }
+        .barHeight(0)
+        .scrollable(false)
+        .layoutWeight(1)
+        .onChange((index: number) => {
+          this.currentTab = index;
+        })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+      .height('100%')
 
-      Row({ space: 0 }) {
-        this.tabLabelBuilder('图源', 0)
-        this.tabLabelBuilder('插件', 1)
-        this.tabLabelBuilder('迁移', 2)
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, bottom: 4 })
-
-      Divider()
-        .color($r('app.color.divider'))
-
-      Tabs({ index: this.currentTab, barPosition: BarPosition.Start }) {
-        TabContent() {
-          this.sourcesPanelBuilder()
-        }
-        .tabBar('图源')
-
-        TabContent() {
-          this.pluginsPanelBuilder()
-        }
-        .tabBar('插件')
-
-        TabContent() {
-          this.migratePanelBuilder()
-        }
-        .tabBar('迁移')
-      }
-      .barHeight(0)
-      .scrollable(false)
-      .layoutWeight(1)
-      .onChange((index: number) => {
-        this.currentTab = index;
-      })
+      // 源设置弹层（共享组件；关闭态不渲染）
+      SourcePrefsSheet({ targetId: this.prefsTargetId })
     }
     .width('100%')
     .height('100%')
@@ -241,7 +349,7 @@ export struct BrowsePage {
     .edgeEffect(EdgeEffect.Fade)
   }
 
-  /** 插件子页：已装插件快捷开关 + 管理 / 仓库入口 */
+  /** 插件子页：已装插件就地管理（点击行弹菜单：浏览/源设置/调试/删除；开关直切） */
   @Builder
   pluginsPanelBuilder() {
     Column() {
@@ -256,12 +364,13 @@ export struct BrowsePage {
                   .fontColor($r('app.color.text_primary'))
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(`ID ${s.getId()}`)
+                Text(`ID ${s.getId()} · 点击管理`)
                   .fontSize(12)
                   .fontColor($r('app.color.text_secondary'))
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
+              .bindMenu(this.pluginMenuItems(s))
 
               Toggle({ type: ToggleType.Switch, isOn: !this.disabledIds.has(s.getId()) })
                 .selectedColor($r('app.color.accent'))
@@ -276,9 +385,6 @@ export struct BrowsePage {
             .padding({ left: 16, right: 16, top: 12, bottom: 12 })
             .backgroundColor($r('app.color.card_bg'))
             .margin({ bottom: 1 })
-            .onClick(() => {
-              this.navPathStack.pushPathByName('sourceManage', '');
-            })
           }, (s: CatalogueSource) => `plg-${s.getId()}`)
         }
         .width('100%')
@@ -299,14 +405,15 @@ export struct BrowsePage {
           .onClick(() => {
             this.navPathStack.pushPathByName('pluginRepo', '');
           })
-        Button('源管理')
+        Button(this.importing ? '导入中…' : '导入插件 (.js)')
           .fontSize(14)
           .height(42)
           .layoutWeight(1)
           .backgroundColor($r('app.color.card_bg'))
           .fontColor($r('app.color.accent'))
+          .enabled(!this.importing)
           .onClick(() => {
-            this.navPathStack.pushPathByName('sourceManage', '');
+            this.pickAndImport();
           })
       }
       .width('100%')

@@ -2,9 +2,12 @@
  * 墨痕 Mohen - 阅读器（NavDestination，经 router_map 注册）
  * 对应 Mihon 的 ReaderActivity + reader 模块。
  *
- * 支持两种阅读模式（@StorageLink('readerMode') 持久化，PersistentStorage 存储）：
+ * 支持三种阅读模式（@StorageLink('readerMode') 持久化，PersistentStorage 存储）：
  * - webtoon：纵向连续滚动（List）
  * - paged：横向翻页（Swiper）
+ * - vertical：垂直翻页（Swiper vertical）
+ * 屏幕方向（@StorageLink('readerOrientation')）：auto/portrait/landscape，
+ * 阅读期间锁定窗口方向，退出恢复系统方向。
  *
  * 页面加载为 Mihon 式懒加载：fetchPageList 回来即渲染占位，
  * 后台管线逐页「懒解析图片地址 -> 带头下载 -> 刷新」；
@@ -16,7 +19,7 @@
 
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { display } from '@kit.ArkUI';
+import { display, window } from '@kit.ArkUI';
 import { ImageFetcher } from '../common/ImageFetcher';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { LocalEventBus, EVENT_HISTORY_CHANGED } from '../common/EventBus';
@@ -48,7 +51,10 @@ export struct ReaderScreen {
   @State loading: boolean = true;
   @State hasPrev: boolean = false;
   @State hasNext: boolean = false;
+  /** webtoon 纵向滚动 / paged 横向翻页 / vertical 垂直翻页 */
   @StorageLink('readerMode') readerMode: string = 'webtoon';
+  /** auto 跟随系统 / portrait 竖屏 / landscape 横屏（阅读期间锁屏方向，退出恢复） */
+  @StorageLink('readerOrientation') readerOrientation: string = 'auto';
   /** 阅读内容宽度（sm 全宽 / md 70% / lg 56%，大屏限宽居中） */
   @State contentWidth: string = '100%';
   private chapterId: number = 0;
@@ -70,12 +76,39 @@ export struct ReaderScreen {
 
   aboutToAppear(): void {
     BreakpointManager.get(this.getUIContext()).register(this.bpListener);
+    this.applyOrientation();
   }
 
   aboutToDisappear(): void {
     BreakpointManager.get(this.getUIContext()).unregister(this.bpListener);
     this.disposed = true;
     this.flushReadDuration();
+    /** 退出阅读器恢复系统方向（进入时可能锁定竖屏/横屏） */
+    this.setWindowOrientation(window.Orientation.UNSPECIFIED);
+  }
+
+  /** 屏幕方向偏好 → window.Orientation */
+  private orientationValue(): window.Orientation {
+    if (this.readerOrientation === 'portrait') {
+      return window.Orientation.PORTRAIT;
+    }
+    if (this.readerOrientation === 'landscape') {
+      return window.Orientation.LANDSCAPE;
+    }
+    return window.Orientation.UNSPECIFIED;
+  }
+
+  private applyOrientation(): void {
+    this.setWindowOrientation(this.orientationValue());
+  }
+
+  private async setWindowOrientation(o: window.Orientation): Promise<void> {
+    try {
+      const win: window.Window = await window.getLastWindow(getContext(this));
+      await win.setPreferredOrientation(o);
+    } catch (e) {
+      hilog.warn(0x0000, 'MohenReader', `setPreferredOrientation(${o}) failed`);
+    }
   }
 
   private async loadChapter(chapterId: number): Promise<void> {
@@ -262,17 +295,17 @@ export struct ReaderScreen {
       return;
     }
     this.currentPageIndex = i;
-    if (this.readerMode === 'paged') {
-      this.swiperController.changeIndex(i, false);
-    } else {
+    if (this.readerMode === 'webtoon') {
       this.scroller.scrollToIndex(i, false);
+    } else {
+      this.swiperController.changeIndex(i, false);
     }
   }
 
   /**
    * 内容区点击（Mihon tap zones）：
    * - paged：左 1/3 上一页，右 1/3 下一页，中间切菜单
-   * - webtoon：点击切菜单
+   * - vertical / webtoon：点击切菜单
    */
   private onReaderTap(event: ClickEvent): void {
     if (this.readerMode === 'paged') {
@@ -306,10 +339,6 @@ export struct ReaderScreen {
     }
   }
 
-  private toggleMode(): void {
-    this.readerMode = this.readerMode === 'webtoon' ? 'paged' : 'webtoon';
-  }
-
   build() {
     NavDestination() {
       Stack() {
@@ -322,6 +351,8 @@ export struct ReaderScreen {
             Stack({ alignContent: Alignment.Center }) {
               if (this.readerMode === 'paged') {
                 this.pagedBuilder()
+              } else if (this.readerMode === 'vertical') {
+                this.verticalBuilder()
               } else {
                 this.webtoonBuilder()
               }
@@ -440,6 +471,28 @@ export struct ReaderScreen {
     })
   }
 
+  /** 垂直翻页（Swiper vertical）：上下滑动翻页，点击切菜单 */
+  @Builder
+  verticalBuilder() {
+    Swiper(this.swiperController) {
+      ForEach(this.pageList, (p: ReaderPage) => {
+        ReaderPageItem({ page: p, mangaTitle: this.manga.title, chapterName: this.chapter.name,
+          onRetry: (): void => {
+            this.retryPage(p);
+          } })
+      }, (p: ReaderPage) => `rp-${this.chapter.id}-${p.index}`)
+    }
+    .loop(false)
+    .indicator(false)
+    .index(this.currentPageIndex)
+    .vertical(true)
+    .width(this.contentWidth)
+    .height('100%')
+    .onChange((index: number) => {
+      this.onPageChanged(index);
+    })
+  }
+
   @Builder
   menuBuilder() {
     Column() {
@@ -470,7 +523,11 @@ export struct ReaderScreen {
       .padding({ left: 16, right: 16, top: 14, bottom: 14 })
       .backgroundColor('#CC000000')
 
+      /** 点击菜单栏之外的空白区收起菜单，回到全屏阅读（Mihon 行为） */
       Blank()
+        .onClick(() => {
+          this.menuVisible = false;
+        })
 
       Column({ space: 12 }) {
         Row({ space: 10 }) {
@@ -509,15 +566,6 @@ export struct ReaderScreen {
             .onClick(() => {
               this.goPrevChapter();
             })
-          Button(this.readerMode === 'webtoon' ? '切换为翻页' : '切换为纵向')
-            .height(36)
-            .fontSize(13)
-            .backgroundColor('#26FFFFFF')
-            .fontColor(Color.White)
-            .layoutWeight(1)
-            .onClick(() => {
-              this.toggleMode();
-            })
           Button('下一章')
             .enabled(this.hasNext)
             .height(36)
@@ -528,6 +576,102 @@ export struct ReaderScreen {
             .onClick(() => {
               this.goNextChapter();
             })
+        }
+        .width('100%')
+        Divider()
+          .color('#26FFFFFF')
+          .width('100%')
+
+        /** 阅读模式（对齐 Mihon ReadingMode 常用子集） */
+        Column({ space: 8 }) {
+          Text('阅读模式')
+            .fontSize(12)
+            .fontColor('#99FFFFFF')
+            .width('100%')
+          Row({ space: 8 }) {
+            Text('纵向滚动')
+              .fontSize(13)
+              .textAlign(TextAlign.Center)
+              .height(34)
+              .layoutWeight(1)
+              .fontColor(this.readerMode === 'webtoon' ? Color.Black : '#CCFFFFFF')
+              .backgroundColor(this.readerMode === 'webtoon' ? '#E6FFFFFF' : '#26FFFFFF')
+              .borderRadius(17)
+              .onClick(() => {
+                this.readerMode = 'webtoon';
+              })
+            Text('横向翻页')
+              .fontSize(13)
+              .textAlign(TextAlign.Center)
+              .height(34)
+              .layoutWeight(1)
+              .fontColor(this.readerMode === 'paged' ? Color.Black : '#CCFFFFFF')
+              .backgroundColor(this.readerMode === 'paged' ? '#E6FFFFFF' : '#26FFFFFF')
+              .borderRadius(17)
+              .onClick(() => {
+                this.readerMode = 'paged';
+              })
+            Text('垂直翻页')
+              .fontSize(13)
+              .textAlign(TextAlign.Center)
+              .height(34)
+              .layoutWeight(1)
+              .fontColor(this.readerMode === 'vertical' ? Color.Black : '#CCFFFFFF')
+              .backgroundColor(this.readerMode === 'vertical' ? '#E6FFFFFF' : '#26FFFFFF')
+              .borderRadius(17)
+              .onClick(() => {
+                this.readerMode = 'vertical';
+              })
+          }
+          .width('100%')
+        }
+        .width('100%')
+
+        /** 屏幕方向（阅读期间锁定，退出恢复系统方向） */
+        Column({ space: 8 }) {
+          Text('屏幕方向')
+            .fontSize(12)
+            .fontColor('#99FFFFFF')
+            .width('100%')
+          Row({ space: 8 }) {
+            Text('跟随系统')
+              .fontSize(13)
+              .textAlign(TextAlign.Center)
+              .height(34)
+              .layoutWeight(1)
+              .fontColor(this.readerOrientation === 'auto' ? Color.Black : '#CCFFFFFF')
+              .backgroundColor(this.readerOrientation === 'auto' ? '#E6FFFFFF' : '#26FFFFFF')
+              .borderRadius(17)
+              .onClick(() => {
+                this.readerOrientation = 'auto';
+                this.applyOrientation();
+              })
+            Text('竖屏')
+              .fontSize(13)
+              .textAlign(TextAlign.Center)
+              .height(34)
+              .layoutWeight(1)
+              .fontColor(this.readerOrientation === 'portrait' ? Color.Black : '#CCFFFFFF')
+              .backgroundColor(this.readerOrientation === 'portrait' ? '#E6FFFFFF' : '#26FFFFFF')
+              .borderRadius(17)
+              .onClick(() => {
+                this.readerOrientation = 'portrait';
+                this.applyOrientation();
+              })
+            Text('横屏')
+              .fontSize(13)
+              .textAlign(TextAlign.Center)
+              .height(34)
+              .layoutWeight(1)
+              .fontColor(this.readerOrientation === 'landscape' ? Color.Black : '#CCFFFFFF')
+              .backgroundColor(this.readerOrientation === 'landscape' ? '#E6FFFFFF' : '#26FFFFFF')
+              .borderRadius(17)
+              .onClick(() => {
+                this.readerOrientation = 'landscape';
+                this.applyOrientation();
+              })
+          }
+          .width('100%')
         }
         .width('100%')
       }

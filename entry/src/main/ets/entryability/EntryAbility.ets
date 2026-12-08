@@ -32,6 +32,7 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, 'Mohen', 'Database init failed: %{public}s', err.message);
     });
     PersistentStorage.persistProp('readerMode', 'webtoon');
+    PersistentStorage.persistProp('readerOrientation', 'auto');
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
 
