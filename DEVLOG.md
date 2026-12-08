@@ -440,6 +440,24 @@ entry/src/main/ets/
 - **发布**：版本 0.9.0(1000900)；arkts_check 干净（仅 6 条 @arkts.lang.d.ets SDK 固定误报）+ build SUCCESS + 真机部署 Smoke PASS
 - **待真机验证**：浏览三子页切换、图源分组列表、点源进源浏览页（热门/最新/搜索/翻页）、最近使用分组在第二次进入后出现、插件开关即时生效
 
+### ✅ 已完成（2026-12-08，v0.9.1 哔咔图片全挂修复——源级动态 DNS 路由，对齐 ChannelDns）
+- **症状**：哔咔主页列表/详情/章节数据全通，但封面、正文页图全部加载失败（其余 5 源正常）
+- **根因**（node 四探针实证）：`.kt` 的 `ChannelDns(apiUrl.substringAfter("."))` 劫持**所有** `endsWith("picacomic.com")` 的主机——API 和图片主机一起走分流 IP；而墨痕只有沙箱 `opts.resolve`（rcp StaticDnsRule，仅 picaapi）做了等价，**原生图片通道（ImageFetcher → @ohos.net.http）走系统 DNS**。实测 storage-b.picacomic.com 阿里 DoH 解析被污染到 Facebook IP（31.13.80.54）直连超时 → 图片全挂
+- **关键探测结论**（Temp\deveco\probe\bika\img_route_test[1-4].js）：
+  - 分流 IP 现为 Cloudflare 节点（104.19.53.76），picaapi 与 storage-b / img.picacomic.com 都在其后
+  - 页图直链 `/static/tobs/...` 301 去前缀后 200；封面 imgproxy `/static/tobeimg/...` 301 **跨主机**跳 `img.picacomic.com`（仍在 picacomic.com 域内）
+  - 打分流 IP + SNI=storage-b / SNI=img.picacomic.com 均 200 出图 → 域内后缀匹配一条规则即可全闭环
+- **修复**（原生 + 插件契约双端）：
+  - **新契约方法 `imageResolve(host)`**（插件可选，v3）：返回 `{hostSuffix, ip}`；老插件无此方法优雅降级 null
+  - `CatalogueSource.getImageResolve(host)` 基类默认 null；`JSPluginSourceAdapter` 懒调插件方法并按 host 缓存（单飞去重）
+  - `JSRuntimeHub.fetchImageViaRcp`：图片专用 rcp 通道，**DynamicDnsRule 回调**（`(host, port) => host.endsWith(hostSuffix) ? [ip] : []`）——比沙箱的 StaticDnsRule 强在**重定向跨主机时回调也会被问到**，storage-b → img.picacomic.com 的 301 链在同一分流 IP 上闭环，完全等价 ChannelDns
+  - `ImageFetcher.fetchForSource(url, src)` 统一入口：源声明头→带头下载（原行为）；声明路由→rcp 动态 DNS 下载；均无→直连返回原 URL；替换原 `fetchToFile`（6 处调用点全切换：封面 4 页 + 阅读器管线 processPage 瘦身去 headers/hasHeaders 透传）
+  - `ImageResolveRule` 落 `common/HttpResolve.ets`（与沙箱 `HttpResolveRule`{host,ip,port} 区分：图片规则是后缀匹配）
+  - bika.js v3 + index.json version 3 + Gitee 已推（f30e14b）
+- **发布**：版本 0.9.1(1000901)；arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS
+- **设备部署**：构建后 hdc 掉线（10.6.103.121:46255 连接失败），待设备恢复后重跑 `devecocli run --skip-build`
+- **待真机验证**：部署 0.9.1 → 插件仓库更新哔咔到 v3 → 浏览页封面出图 → 章节页图出图 → 其余 5 源回归无回归
+
 
 ### 🚧 进行中（待真机回归清单）
 真机回归时按序验证（v0.5 离线冲刺全部为代码级完成，未经真机验证）：
