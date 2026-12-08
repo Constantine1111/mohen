@@ -428,6 +428,18 @@ entry/src/main/ets/
 - **发布**：版本 0.8.3(1000803)；arkts_check 干净 + build SUCCESS + 真机部署 Smoke PASS
 - **待真机验证**：探索页各源出列表（≤15s http 超时内必出结果或报错，不再 120s 转圈）；哔咔全链路（登录/浏览/搜索/详情/阅读）
 
+### ✅ 已完成（2026-12-08，v0.9.0 浏览页重构 Phase 1——Mihon 式 图源/插件/迁移 三子页）
+- **BrowsePage 重构为三子页 Tabs**（图源 | 插件 | 迁移，对应 Mihon BrowseScreen 三 tab）：
+  - **图源子页**：启用源分类列表（最近使用 → 中文 → 其他语言，`getLang().startsWith('zh')` 分组，空组收起）；点源 `pushPathByName('sourceBrowse', id)` 进源浏览页；监听 `EVENT_SOURCE_CHANGED` 自动刷新
+  - **插件子页**：已装插件列表 + 禁用/启用开关（Toggle，setSourceEnabled + 事件通知）+ 底部「插件仓库」「源管理」双入口
+  - **迁移子页**：占位「即将推出」（Phase 3 实装：书架漫画跨源换绑保收藏进度）
+- **新路由 sourceBrowse**（pages/SourceBrowsePage.ets，router_map 第 6 条）：源详情浏览页——热门/最新双 tab（fetchPopularManga/fetchLatestUpdates）+ 搜索（fetchSearchManga）+ 网格翻页（onReachEnd 增量加载）+ 封面带头下载（getImageHeaders 非空走 ImageFetcher.fetchToFile）+ 响应式 3/6/8 列（BreakpointManager）
+- **RecentSourceStore**（common/RecentSourceStore.ets）：`{filesDir}/ui/recent_sources.json` 持久化最近使用源（去重置顶、上限 6、内存缓存写透盘）；SourceBrowsePage onReady 时 push，BrowsePage load 时读出分组
+- **参数时序**：NavDestination 的 `pathInfo.param` 在 aboutToAppear 时仍为 0，**必须在 onReady 里取参并触发首屏加载**（对齐 MangaDetailPage 模式；本次 SourceBrowsePage 首版把加载放 aboutToAppear 犯了这个错，已改 onNavReady）
+- **范围裁剪（用户确认）**：源浏览页筛选标签系统（SortFilter/CategoryFilter 对齐 .kt）留 Phase 2；迁移子页只占位留 Phase 3
+- **发布**：版本 0.9.0(1000900)；arkts_check 干净（仅 6 条 @arkts.lang.d.ets SDK 固定误报）+ build SUCCESS + 真机部署 Smoke PASS
+- **待真机验证**：浏览三子页切换、图源分组列表、点源进源浏览页（热门/最新/搜索/翻页）、最近使用分组在第二次进入后出现、插件开关即时生效
+
 
 ### 🚧 进行中（待真机回归清单）
 真机回归时按序验证（v0.5 离线冲刺全部为代码级完成，未经真机验证）：
