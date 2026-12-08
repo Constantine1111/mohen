@@ -478,38 +478,28 @@ export class JSRuntimeHub {
     }
   }
 
-  /** 桥回传（成功）：data 为任意 JSON 值（http 结果对象 / prefs 原始值） */
-  private static respondBridgeOk(callId: string, value: Object | null): void {
-    const env: BridgeOkEnvelope = { ok: true, data: value };
-    const payloadJson: string = JSON.stringify(env);
-    const script: string =
-      `__mohenHost.onHttpResult(${JSON.stringify(callId)}, ${JSON.stringify(payloadJson)});`;
-    JSRuntimeHub.submit(script)
-      .catch(() => {
-        hilog.error(0x0000, RT_TAG, `桥结果回传失败: ${callId}`);
-      });
-  }
-
-  /** 桥回传（失败） */
-  private static respondBridgeError(callId: string, message: string): void {
-    const env: BridgeErrEnvelope = { ok: false, error: message };
-    const payloadJson: string = JSON.stringify(env);
-    const script: string =
-      `__mochenHost.onHttpResult(${JSON.stringify(callId)}, ${JSON.stringify(payloadJson)});`;
-    JSRuntimeHub.submit(script)
-      .catch(() => {
-        hilog.error(0x0000, RT_TAG, `桥结果回传失败: ${callId}`);
-      });
-  }
-
+  /** 桥回传唯一出口（踩坑 #37：曾因三处各写注入脚本出现 mohen/mochen 笔误，
+   *  现 __mohenHost 字符串全文件仅此一处） */
   private static async respondHttp(callId: string, payloadJson: string): Promise<void> {
     const script: string =
-      `__mochenHost.onHttpResult(${JSON.stringify(callId)}, ${JSON.stringify(payloadJson)});`;
+      `__mohenHost.onHttpResult(${JSON.stringify(callId)}, ${JSON.stringify(payloadJson)});`;
     try {
       await JSRuntimeHub.submit(script);
     } catch (e) {
       hilog.error(0x0000, RT_TAG, `http 结果回传失败: ${callId}`);
     }
+  }
+
+  /** 桥回传（成功）：data 为任意 JSON 值（http 结果对象 / prefs 原始值） */
+  private static respondBridgeOk(callId: string, value: Object | null): void {
+    const env: BridgeOkEnvelope = { ok: true, data: value };
+    JSRuntimeHub.respondHttp(callId, JSON.stringify(env));
+  }
+
+  /** 桥回传（失败） */
+  private static respondBridgeError(callId: string, message: string): void {
+    const env: BridgeErrEnvelope = { ok: false, error: message };
+    JSRuntimeHub.respondHttp(callId, JSON.stringify(env));
   }
 
   private static hostOf(url: string): string {

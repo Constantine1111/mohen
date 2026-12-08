@@ -421,6 +421,14 @@ entry/src/main/ets/
 - **待真机验证**：源管理 → 哔咔 → 设置：6 字段完整可见、字段区可滚、保存按钮可达
 
 
+### ✅ 已完成（2026-12-08，v0.8.3 探索页转圈修复——`__mochenHost` 回传通道笔误，踩坑 #37 第二例）
+- **症状**：用户真机报「点探索一直转圈」；hilog 实证 `[invoke] 超时 p100201.fetchPopularManga (120000ms)`（漫画1234）
+- **根因**：v0.8 重写 JSRuntimeHub 时回传注入脚本三处内联复制，`respondBridgeError`/`respondHttp` 误写 `__mochenHost.onHttpResult`（runtime.html 只定义 `__mohenHost`）→ 注入 ReferenceError → 沙箱 pending promise 永不 settle → invoke 120s 超时；**v0.8 起沙箱 http 全通道无法回传**，prefs 走 respondBridgeOk 名字写对故一直正常（迷惑源）
+- **修复 + 结构加固**：两处笔误改正；三路回传统一收敛到 `respondHttp` 单一出口（`__mohenHost` 字符串全文件仅一处），respondBridgeOk/Error 只组信封——根治复制型笔误
+- **发布**：版本 0.8.3(1000803)；arkts_check 干净 + build SUCCESS + 真机部署 Smoke PASS
+- **待真机验证**：探索页各源出列表（≤15s http 超时内必出结果或报错，不再 120s 转圈）；哔咔全链路（登录/浏览/搜索/详情/阅读）
+
+
 ### 🚧 进行中（待真机回归清单）
 真机回归时按序验证（v0.5 离线冲刺全部为代码级完成，未经真机验证）：
 - [ ] **续读跳转**：重开已读过的章节应跳到上次位置并 toast「续读第 N 页」（用户操作中，待最终确认 toast）
@@ -547,6 +555,9 @@ entry/src/main/ets/
    34. **API 自报的分页元数据可能是垃圾，端点行为要实测到「尽头」**（2026-12-07，kanman 移植）：`getsortlist` 响应里 `total_page` 恒为 1，但 `page=2/3` 仍有 17/7 条内容——自报总页数不可信；且下架作品留下空洞导致 `count` 逐页漂移（33→17→7）。原扩展用「站内 HTML 分页找真实末页 + 4 页一捆掩洞」，但站内分页也已 JS 渲化（`div.J_pages` 消失）。落地简化版：捆内判空代替全列表末页探测（整捆 4 页全空 = 末页），接受「深翻页偶尔提前见底」的折损——**当参照实现的复杂度是为已消失的站点特性服务时，按现状重新实测再决定抄多少**。
     35. **`UIContext.getMediaQuery()` 的返回类型未导出，显式标注会编译错**（2026-12-07，v0.7.3 多设备适配）：`MediaQuery` 接口在 @ohos.mediaquery 的 .d.ts 里存在但**未从命名空间导出**，`const mq: mediaquery.MediaQuery = ui.getMediaQuery()` 报 "Namespace has no exported member 'MediaQuery'"。正确写法：链式调用只标注叶子类型 `const l: mediaquery.MediaQueryListener = ui.getMediaQuery().matchMediaSync(...)`。另两条同场教训：① 类静态属性赋值后 TS 不收窄（`BreakpointManager.instance` 判空分支里直接用仍报 possibly null），先存局部变量再解引用；② **Column 默认 alignItems 是 HorizontalAlign.Center、Stack 默认 alignContent 是 Center**——内容页限宽居中（constraintSize maxWidth + 容器默认对齐）根本不需要断点监听，手机上无感、大屏自动居中。
     36. **`mohen` vs `mochen` 一字之差：工厂参数名写错，插件静默落到全局兜底实例**（2026-12-08，v0.8 哔咔 prefs 排障）：runtime.html 里插件 API 对象叫 `mochen`，但 `loadPlugin` 的工厂参数写成了 `new Function('mohen', code)`——插件代码里的 `mochen` 解析不到工厂参数，**静默 fall through 到 `window.mochen`（pid='__global__' 的全局兜底实例）**。9 个老插件全都没暴雷：它们只用 http（pid 只影响 prefs 键，不影响请求），所以「一切正常」掩盖了按插件隔离从未生效；哔咔是首个 prefs 用户，读 `__global_` 键得到空表 → 「未配置哔咔账号」（UI 侧 p100207.json 实证账密已保存，设备 prefs 目录无 __global_.json 成为突破口）。三点教训：① **兜底路径是排障盲区**——「全局 fallback 让错误静默成功」比直接报错危险得多，兜底实例应该 log 警告；② **相似命名对（应用名 Mohen / API 名 mochen）是高频笔误源**，涉及处写完 byte 级复核（`s.match(/mohen(?!Bridge)/g)` 逐处确认）；③ node 模拟器 mock 的是注入后的对象（`new Function('mochen', code)`），**绕过了 runtime.html 的真实装载代码**，装载层 bug 必须「跑真实 runtime.html + 真实插件代码 + 忠实 mock 桥」才能抓到（runtime_bridge_test.js 模式，本次 15 分钟定位）。
+
+
+     37. **`__mochenHost` 一字之差（第二例）：http 回传通道全断，探索页转圈 120s**（2026-12-08，v0.8.3 排障）：用户报「点探索一直转圈」，hilog 抓到 `[invoke] 超时 p100201.fetchPopularManga (120000ms)`。根因：v0.8 重写 JSRuntimeHub 时把回传方法抽成 `respondBridgeOk/respondBridgeError/respondHttp` 三份，各自内联注入脚本，其中 **respondBridgeError 和 respondHttp 写成了 `__mochenHost.onHttpResult(...)`**（runtime.html 只定义 `__mohenHost`）→ 注入脚本 ReferenceError → 沙箱 pending promise 永不 settle → invoke 120s 超时。覆盖面：**所有 http 结果（rcp/netstack、成功/失败）都走 respondHttp**——即 v0.8 起沙箱 http 请求 100% 无法回传；prefs 走 respondBridgeOk（名字写对）所以一直正常，这让「prefs 好的、http 挂的」症状极具迷惑性。教训：① **同一注入脚本三处复制是笔误温床**——修复后统一为 respondHttp 单一出口（`__mohenHost` 字符串全文件仅此一处），respondBridgeOk/Error 只组信封；② node 探针（runtime_bridge_test.js）再次没抓到：它**手写复刻**原生回传（直接调 `window.__mohenHost.onHttpResult`），写的自然是「意图中的正确名字」——**手写复刻永远测不出被复刻源码里的笔误**，只有真机日志（hilog 超时行）能暴露；③ mohen/mochen 命名对已两连坑（#36 工厂参数、#37 回传通道），结构性防御优先于「小心复核」：让易错字符串只出现一次。
 
 
 ## 8. 环境与构建
