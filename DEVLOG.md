@@ -461,6 +461,16 @@ entry/src/main/ets/
 - **真机验证 PASS**（2026-12-08）：哔咔浏览页封面出图、章节页图出图（用户确认「封面和内容都能成功加载」）；imageResolve→动态DNS命中→img redirect→200 全链路日志实证
 
 
+### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
+- **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
+- **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）
+- **版本**：0.9.1(1000901) 已构建成功（`devecocli build` 产物最新，无需重build），真机已部署验证
+- **正在做的事（被 IDE 重启打断）**：模拟器（`127.0.0.1:5555`）联网恢复，测试策略改为**模拟器先行**——`devecocli run --skip-build --device "127.0.0.1:5555"` 部署 v0.9.1 到模拟器时被中断，**重启后从这里继续**
+- **下一步**：
+  1. 模拟器部署 + 回归：浏览三子页 / 哔咔封面+页图（注意模拟器网络若无 DNS 污染，直连也能通，验证重点是无回归而非修复本身）/ 其余 5 源
+  2. **Phase 2 筛选标签系统**（既定下轮目标）：沙箱契约 +`fetchFilterList()`、列表方法（popular/latest/search）+`filters` 参数；bika.js 对齐 .kt SortFilter/CategoryFilter；SourceBrowsePage 顶部筛选 UI；老插件零影响（无方法降级无筛选）
+- **环境要点**：真机 HUAWEI Pura X Max `10.6.103.121:46255`（hdc 会掉线，操作前先 `hdc tconn`；锁屏连不上）；模拟器 `127.0.0.1:5555`；哔咔测试账密已脱敏（channel=2，凭据线下保存）；探针脚本在 `C:\Users\11949\AppData\Local\Temp\deveco\probe\bika\`
+
 ### 🚧 进行中（待真机回归清单）
 真机回归时按序验证（v0.5 离线冲刺全部为代码级完成，未经真机验证）：
 - [ ] **续读跳转**：重开已读过的章节应跳到上次位置并 toast「续读第 N 页」（用户操作中，待最终确认 toast）
