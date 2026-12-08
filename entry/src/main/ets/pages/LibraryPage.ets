@@ -37,7 +37,7 @@ struct CategoryInputDialog {
         Button('取消')
           .height(38)
           .fontSize(14)
-          .backgroundColor('#14000000')
+          .backgroundColor($r('app.color.chip_bg'))
           .fontColor($r('app.color.text_primary'))
           .layoutWeight(1)
           .onClick(() => {
@@ -46,6 +46,8 @@ struct CategoryInputDialog {
         Button('创建')
           .height(38)
           .fontSize(14)
+          .backgroundColor($r('app.color.accent'))
+          .fontColor(Color.White)
           .layoutWeight(1)
           .onClick(() => {
             const name: string = this.inputName.trim();
@@ -59,8 +61,10 @@ struct CategoryInputDialog {
     }
     .width('88%')
     .padding(20)
-    .backgroundColor(Color.White)
-    .borderRadius(16)
+    .backgroundColor($r('app.color.surface_translucent'))
+    .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+    .borderRadius(20)
+    .border({ width: 0.5, color: $r('app.color.surface_border') })
   }
 }
 
@@ -227,7 +231,7 @@ export struct LibraryPage {
           .fontSize(13)
           .padding({ left: 14, right: 14, top: 6, bottom: 6 })
           .borderRadius(14)
-          .backgroundColor(this.currentCategoryId === 0 ? $r('app.color.accent') : '#14000000')
+          .backgroundColor(this.currentCategoryId === 0 ? $r('app.color.accent') : $r('app.color.chip_bg'))
           .fontColor(this.currentCategoryId === 0 ? Color.White : $r('app.color.text_secondary'))
           .onClick(() => {
             this.selectCategory(0);
@@ -237,7 +241,7 @@ export struct LibraryPage {
             .fontSize(13)
             .padding({ left: 14, right: 14, top: 6, bottom: 6 })
             .borderRadius(14)
-            .backgroundColor(this.currentCategoryId === c.id ? $r('app.color.accent') : '#14000000')
+            .backgroundColor(this.currentCategoryId === c.id ? $r('app.color.accent') : $r('app.color.chip_bg'))
             .fontColor(this.currentCategoryId === c.id ? Color.White : $r('app.color.text_secondary'))
             .onClick(() => {
               this.selectCategory(c.id);
@@ -247,7 +251,7 @@ export struct LibraryPage {
           .fontSize(16)
           .padding({ left: 14, right: 14, top: 2, bottom: 2 })
           .borderRadius(14)
-          .backgroundColor('#14000000')
+          .backgroundColor($r('app.color.chip_bg'))
           .fontColor($r('app.color.text_secondary'))
           .onClick(() => {
             this.dialogController.open();

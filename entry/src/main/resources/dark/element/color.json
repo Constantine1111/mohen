@@ -9,6 +9,38 @@
       "value": "#111114"
     },
     {
+      "name": "bg_glow_top",
+      "value": "#1E2340"
+    },
+    {
+      "name": "bg_top",
+      "value": "#131318"
+    },
+    {
+      "name": "bg_bottom",
+      "value": "#0C0C10"
+    },
+    {
+      "name": "surface_translucent",
+      "value": "#59202026"
+    },
+    {
+      "name": "surface_border",
+      "value": "#1FFFFFFF"
+    },
+    {
+      "name": "chip_bg",
+      "value": "#14FFFFFF"
+    },
+    {
+      "name": "scrim",
+      "value": "#99000000"
+    },
+    {
+      "name": "shadow_soft",
+      "value": "#66000000"
+    },
+    {
       "name": "card_bg",
       "value": "#1D1D21"
     },

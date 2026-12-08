@@ -9,6 +9,7 @@
  */
 
 import { BusinessError } from '@kit.BasicServicesKit';
+import { pageGlowColors } from '../components/Glass';
 import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { PluginManager } from '../plugin/PluginManager';
 import { PluginRepoService, RepoIndex, RepoPluginEntry } from '../plugin/PluginRepoService';
@@ -224,7 +225,16 @@ struct PluginRepoPage {
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.card_bg'))
+    .margin({ bottom: 8 })
+    .backgroundColor($r('app.color.surface_translucent'))
+    .borderRadius(16)
+    .border({ width: 0.5, color: $r('app.color.surface_border') })
+    .shadow({
+      radius: 10,
+      color: $r('app.color.shadow_soft'),
+      offsetX: 0,
+      offsetY: 4
+    })
   }
 
   build() {
@@ -241,8 +251,9 @@ struct PluginRepoPage {
               Button(this.refreshing ? '刷新中…' : '刷新')
                 .fontSize(13)
                 .height(32)
-                .backgroundColor($r('app.color.card_bg'))
+                .backgroundColor($r('app.color.surface_translucent'))
                 .fontColor($r('app.color.accent'))
+                .border({ width: 0.5, color: $r('app.color.surface_border') })
                 .enabled(!this.refreshing)
                 .onClick(() => {
                   this.refreshAll();
@@ -269,7 +280,10 @@ struct PluginRepoPage {
               }
               .width('100%')
               .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-              .backgroundColor($r('app.color.card_bg'))
+              .margin({ bottom: 8 })
+              .backgroundColor($r('app.color.surface_translucent'))
+              .borderRadius(14)
+              .border({ width: 0.5, color: $r('app.color.surface_border') })
             }, (repo: string) => repo)
 
             Row({ space: 8 }) {
@@ -277,7 +291,8 @@ struct PluginRepoPage {
                 .fontSize(13)
                 .height(40)
                 .layoutWeight(1)
-                .backgroundColor($r('app.color.card_bg'))
+                .backgroundColor($r('app.color.chip_bg'))
+                .borderRadius(12)
                 .onChange((v: string) => {
                   this.urlInput = v;
                 })
@@ -342,6 +357,7 @@ struct PluginRepoPage {
     }
     .title('插件仓库')
     .backgroundColor($r('app.color.page_bg'))
+    .linearGradient({ angle: 180, colors: pageGlowColors() })
     .onReady((ctx: NavDestinationContext) => {
       this.pathStack = ctx.pathStack;
     })

@@ -7,6 +7,7 @@ import { bundleManager } from '@kit.AbilityKit';
 import { BackupService } from '../common/BackupService';
 import { SourceManager } from '../source/SourceManager';
 import { showToast } from '../common/Toast';
+import { GlassModal } from '../components/Glass';
 
 interface SettingEntry {
   title: string;
@@ -153,8 +154,16 @@ export struct SettingsPage {
         .fontColor($r('app.color.text_secondary'))
     }
     .width('100%')
-    .backgroundColor($r('app.color.card_bg'))
-    .borderRadius(12)
+    .backgroundColor($r('app.color.surface_translucent'))
+    .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+    .borderRadius(16)
+    .border({ width: 0.5, color: $r('app.color.surface_border') })
+    .shadow({
+      radius: 10,
+      color: $r('app.color.shadow_soft'),
+      offsetX: 0,
+      offsetY: 4
+    })
     .padding(14)
     .onClick(() => {
       onTap();
@@ -164,7 +173,11 @@ export struct SettingsPage {
   /** 阅读器默认设置弹层 */
   @Builder
   readerSettingsBuilder() {
-    Column() {
+    GlassModal({
+      onClose: (): void => {
+        this.readerSettingsVisible = false;
+      }
+    }) {
       Column({ space: 14 }) {
         Text('阅读器设置')
           .fontSize(17)
@@ -182,7 +195,7 @@ export struct SettingsPage {
             .height(38)
             .fontSize(14)
             .layoutWeight(1)
-            .backgroundColor(this.readerMode === 'webtoon' ? $r('app.color.accent') : '#14000000')
+            .backgroundColor(this.readerMode === 'webtoon' ? $r('app.color.accent') : $r('app.color.chip_bg'))
             .fontColor(this.readerMode === 'webtoon' ? Color.White : $r('app.color.text_primary'))
             .onClick(() => {
               this.setReaderMode('webtoon');
@@ -191,7 +204,7 @@ export struct SettingsPage {
             .height(38)
             .fontSize(14)
             .layoutWeight(1)
-            .backgroundColor(this.readerMode === 'paged' ? $r('app.color.accent') : '#14000000')
+            .backgroundColor(this.readerMode === 'paged' ? $r('app.color.accent') : $r('app.color.chip_bg'))
             .fontColor(this.readerMode === 'paged' ? Color.White : $r('app.color.text_primary'))
             .onClick(() => {
               this.setReaderMode('paged');
@@ -200,7 +213,7 @@ export struct SettingsPage {
             .height(38)
             .fontSize(14)
             .layoutWeight(1)
-            .backgroundColor(this.readerMode === 'vertical' ? $r('app.color.accent') : '#14000000')
+            .backgroundColor(this.readerMode === 'vertical' ? $r('app.color.accent') : $r('app.color.chip_bg'))
             .fontColor(this.readerMode === 'vertical' ? Color.White : $r('app.color.text_primary'))
             .onClick(() => {
               this.setReaderMode('vertical');
@@ -212,32 +225,24 @@ export struct SettingsPage {
           .height(38)
           .fontSize(14)
           .width('100%')
-          .backgroundColor('#14000000')
+          .backgroundColor($r('app.color.chip_bg'))
           .fontColor($r('app.color.text_primary'))
           .onClick(() => {
             this.readerSettingsVisible = false;
           })
       }
-      .width('86%')
-      .padding(20)
-      .backgroundColor(Color.White)
-      .borderRadius(16)
-      .onClick(() => {
-      })
+      .width('100%')
     }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor('#66000000')
-    .onClick(() => {
-      this.readerSettingsVisible = false;
-    })
   }
 
   /** 备份/恢复弹层 */
   @Builder
   backupBuilder() {
-    Column() {
+    GlassModal({
+      onClose: (): void => {
+        this.backupVisible = false;
+      }
+    }) {
       Column({ space: 14 }) {
         Text('备份与恢复')
           .fontSize(17)
@@ -253,8 +258,8 @@ export struct SettingsPage {
           .fontSize(14)
           .width('100%')
           .enabled(!this.backupBusy)
-          .backgroundColor('#14000000')
-          .fontColor($r('app.color.text_primary'))
+          .backgroundColor($r('app.color.accent'))
+          .fontColor(Color.White)
           .onClick(() => {
             this.runExport();
           })
@@ -263,7 +268,7 @@ export struct SettingsPage {
           .fontSize(14)
           .width('100%')
           .enabled(!this.backupBusy)
-          .backgroundColor('#14000000')
+          .backgroundColor($r('app.color.chip_bg'))
           .fontColor($r('app.color.text_primary'))
           .onClick(() => {
             this.runImport();
@@ -272,26 +277,14 @@ export struct SettingsPage {
           .height(38)
           .fontSize(14)
           .width('100%')
-          .backgroundColor('#14000000')
+          .backgroundColor($r('app.color.chip_bg'))
           .fontColor($r('app.color.text_secondary'))
           .onClick(() => {
             this.backupVisible = false;
           })
       }
-      .width('86%')
-      .padding(20)
-      .backgroundColor(Color.White)
-      .borderRadius(16)
-      .onClick(() => {
-      })
+      .width('100%')
     }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor('#66000000')
-    .onClick(() => {
-      this.backupVisible = false;
-    })
   }
 
   private async runExport(): Promise<void> {
@@ -329,7 +322,11 @@ export struct SettingsPage {
   /** 关于弹层 */
   @Builder
   aboutBuilder() {
-    Column() {
+    GlassModal({
+      onClose: (): void => {
+        this.aboutVisible = false;
+      }
+    }) {
       Column({ space: 10 }) {
         Text('墨痕 Mohen')
           .fontSize(19)
@@ -355,28 +352,16 @@ export struct SettingsPage {
           .height(38)
           .fontSize(14)
           .width('100%')
-          .backgroundColor('#14000000')
+          .backgroundColor($r('app.color.chip_bg'))
           .fontColor($r('app.color.text_primary'))
           .margin({ top: 6 })
           .onClick(() => {
             this.aboutVisible = false;
           })
       }
-      .width('86%')
-      .padding(20)
-      .backgroundColor(Color.White)
-      .borderRadius(16)
+      .width('100%')
       .alignItems(HorizontalAlign.Center)
-      .onClick(() => {
-      })
     }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor('#66000000')
-    .onClick(() => {
-      this.aboutVisible = false;
-    })
   }
 
   @Builder

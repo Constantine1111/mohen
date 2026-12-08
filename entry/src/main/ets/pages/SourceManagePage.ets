@@ -5,6 +5,7 @@
 
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { pageGlowColors } from '../components/Glass';
 import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { getDisabledSourceIds, setSourceEnabled } from '../data/MangaRepository';
 import { ImportedPluginStore } from '../plugin/ImportedPluginStore';
@@ -176,19 +177,24 @@ struct SourceManagePage {
               }
               .width('100%')
               .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-              .backgroundColor($r('app.color.card_bg'))
+              .margin({ bottom: 8 })
+              .backgroundColor($r('app.color.surface_translucent'))
+              .borderRadius(16)
+              .border({ width: 0.5, color: $r('app.color.surface_border') })
+              .shadow({
+                radius: 10,
+                color: $r('app.color.shadow_soft'),
+                offsetX: 0,
+                offsetY: 4
+              })
             }
           }, (s: CatalogueSource) => `src-${s.getId()}`)
         }
         .width('100%')
         .constraintSize({ maxWidth: 720 })
         .layoutWeight(1)
-        .divider({
-          strokeWidth: 1,
-          color: $r('app.color.divider'),
-          startMargin: 16,
-          endMargin: 16
-        })
+        .padding({ bottom: 4 })
+        .scrollBar(BarState.Off)
 
         // 底部导入入口
         Row({ space: 10 }) {
@@ -196,8 +202,9 @@ struct SourceManagePage {
             .fontSize(14)
             .height(42)
             .layoutWeight(1)
-            .backgroundColor($r('app.color.card_bg'))
+            .backgroundColor($r('app.color.surface_translucent'))
             .fontColor($r('app.color.accent'))
+            .border({ width: 0.5, color: $r('app.color.surface_border') })
             .onClick(() => {
               this.pathStack.pushPathByName('pluginRepo', '');
             })
@@ -226,6 +233,7 @@ struct SourceManagePage {
     }
     .title('图源管理')
     .backgroundColor($r('app.color.page_bg'))
+    .linearGradient({ angle: 180, colors: pageGlowColors() })
     .onReady((ctx: NavDestinationContext) => {
       this.pathStack = ctx.pathStack;
     })

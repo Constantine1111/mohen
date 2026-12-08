@@ -552,6 +552,25 @@ entry/src/main/ets/
 - **发布**：arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 模拟器部署 Smoke PASS
 - **待真机验证**：MangaDex/CopyManga/哔咔详情页来源行 + 标签流渲染；未初始化漫画进详情→标签随网络刷新出现；源卸载场景兜底文案
 
+### ✅ 已完成（2026-12-08，源调整 + 鸿蒙玻璃拟态 UI 改版）
+**A. 源结构调整（可达性驱动）**
+- **下架三源**（用户网络实测长期不可达，暂时下架）：woimh（我爱漫画）/ copymanga（拷贝漫画）/ mangadex（MangaDex）——仅从 mohen-plugins `index.json` 删条目，`plugins/` 文件保留可随时恢复；**设备端已装的三源需经 浏览页→插件行菜单→删除 手动清理**
+- **新增两优质日漫源**（可达性实测入选）：
+  - **包子漫画 baozimh.org**（`baozimh.js`，meta id 100104，v2，GoDa 架构）：热门 /hots、最新 /newss、搜索 /s/{q}、37 分类动态筛选（日漫=/manga-genre/jp）；章节 API api-get-v3.mgsearcher.com（3875 章反转实测）；页图混淆串 `J7r…nQ` 三段重排+7字符组奇反转+自定义字母表+base64url 解码管线（75 图全解，node 验证）
+  - **漫画狗 dogemanga.com**（`dogemanga.js`，meta id 100105，v1）：/_search JSON 卡片（空占位卡过滤）、服务端游标翻页（逐页缓存+跳页顺序补齐）、偏移搜索 o=(page-1)*24、详情 #site-manga__tab-pane-all 799 章（=issue 731+tankobon 68 合并）
+- **桥测试全过**（真实 fixture，harness.js+linkedom）：test_baozimh 8/8、test_dogemanga 6/6（probe/filter_v2_tests）
+- **坑**：① baozimh 详情解析须按 GoDa 位置化（parent2.children[1]作者 [2]分类 [3]标签#前缀 [4]P简介），启发式行遍历会混入无关链接；② 解码器 bLen/cLen 与 Kotlin 原序易颠倒（aLen=part3 长=/3，bLen=part1 长，cLen=part2 长余量）——marker kD/W4s 校验是发现错位的关键；③ dogemanga 全页正则数章 1598 是 pane-all(799)+issue(731)+tankobon(68) 三 pane 重复计数，.kt 只取 pane-all
+- **mohen-plugins HEAD=`83eb647` 已推 Gitee**
+
+**B. 鸿蒙玻璃拟态 UI 改版（悬浮透明化 + 光感）**
+- **主题令牌扩展**（base/dark 双套）：光感三段渐变 `bg_glow_top`（顶部 accent 染色光晕）→`bg_top`→`bg_bottom`；半透明表面 `surface_translucent`（亮 #99FFFFFF / 暗 #59202026）+ 发丝边框 `surface_border` + `chip_bg` + `scrim` + `shadow_soft`
+- **共享组件 `components/Glass.ets`**：`pageGlowColors()`（各页根 `.linearGradient({ angle: 180, colors: pageGlowColors() })` 光感背景）+ `GlassModal`（磨砂弹窗：COMPONENT_THICK blur + 发丝边框 + 悬浮投影）
+- **Index 悬浮玻璃 Dock**：弃用 Tabs 内置 bar（barHeight=0），自定义胶囊 Dock（磨砂+发丝边框+投影，accent 高亮当前页，支持左右滑切页 onChange 同步）——鸿蒙标志性悬浮造型
+- **逐页应用**：列表行/设置行/历史行全部玻璃卡片化（半透明+边框+圆角 16+悬浮投影）；chips 全部令牌化（chip_bg）；弹窗 GlassModal 化（**同时修复深色模式下 Color.White 实底弹窗刺白 bug**）；详情页章节列表升格磨砂面板（surface_translucent + blur + 顶部 20 圆角）；搜索框玻璃胶囊化；MangaCard 圆角 8→12 + 封面悬浮投影；阅读器覆盖层维持白字深底设计不动（图像叠加场景合理）
+- **覆盖文件**：Index/Library/History/Settings/Browse/SourceBrowse/MangaDetail/SourceManage/PluginRepo/DebugConsole 十页 + MangaCard/SourcePrefsSheet + 双 color.json
+- **发布**：arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 模拟器（127.0.0.1:5557，本次串口非 5555）部署 Smoke PASS
+- **待真机验证**：Dock 四页切换与滑动联动、玻璃弹窗（阅读器设置/备份/关于/收藏分类）、光感渐变在深色模式表现、各列表玻璃卡滚动流畅度
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）

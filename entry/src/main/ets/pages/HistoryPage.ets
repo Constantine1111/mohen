@@ -73,7 +73,7 @@ export struct HistoryPage {
         if (this.historyList.length === 0) {
           this.emptyBuilder()
         } else {
-          List({ space: 0 }) {
+          List({ space: 10 }) {
             ForEach(this.historyList, (item: HistoryItem) => {
               ListItem() {
                 Row({ space: 12 }) {
@@ -82,7 +82,7 @@ export struct HistoryPage {
                       .width(44)
                       .height(60)
                       .objectFit(ImageFit.Cover)
-                      .borderRadius(6)
+                      .borderRadius(8)
                       .backgroundColor($r('app.color.divider'))
                   } else {
                     Column() {
@@ -94,8 +94,8 @@ export struct HistoryPage {
                     }
                     .width(44)
                     .height(60)
-                    .borderRadius(6)
-                    .backgroundColor($r('app.color.card_bg'))
+                    .borderRadius(8)
+                    .backgroundColor($r('app.color.chip_bg'))
                     .justifyContent(FlexAlign.Center)
                     .padding(4)
                   }
@@ -117,22 +117,28 @@ export struct HistoryPage {
                   .layoutWeight(1)
                 }
                 .width('100%')
-                .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+                .padding(12)
+                .backgroundColor($r('app.color.surface_translucent'))
+                .borderRadius(16)
+                .border({ width: 0.5, color: $r('app.color.surface_border') })
+                .shadow({
+                  radius: 10,
+                  color: $r('app.color.shadow_soft'),
+                  offsetX: 0,
+                  offsetY: 4
+                })
                 .onClick(() => {
                   this.navPathStack.pushPathByName('mangaDetail', item.mangaId);
                 })
               }
+              .padding({ left: 16, right: 16 })
             }, (item: HistoryItem) => `his-${item.historyId}`)
           }
           .width('100%')
           .constraintSize({ maxWidth: 720 })
           .layoutWeight(1)
-          .divider({
-            strokeWidth: 1,
-            color: $r('app.color.divider'),
-            startMargin: 72,
-            endMargin: 16
-          })
+          .padding({ top: 2, bottom: 12 })
+          .scrollBar(BarState.Off)
         }
       }
     }

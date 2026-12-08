@@ -8,6 +8,7 @@
 import { common } from '@kit.AbilityKit';
 import { ImageFetcher } from '../common/ImageFetcher';
 import { MangaCard } from '../components/MangaCard';
+import { pageGlowColors } from '../components/Glass';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { RecentSourceStore } from '../common/RecentSourceStore';
 import { showToast } from '../common/Toast';
@@ -77,8 +78,8 @@ struct FilterItemView {
           })
           .height(40)
           .fontSize(14)
-          .backgroundColor($r('app.color.card_bg'))
-          .borderRadius(10)
+          .backgroundColor($r('app.color.chip_bg'))
+          .borderRadius(12)
           .padding({ left: 12, right: 12 })
           .width('100%')
       }
@@ -92,18 +93,18 @@ struct FilterItemView {
           .fontColor($r('app.color.text_primary'))
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.fd.options, (opt: FilterOption) => {
-            Text(opt.label)
-              .fontSize(13)
-              .fontColor(this.values[this.fd.key] === opt.value
-                ? Color.White : $r('app.color.text_primary'))
-              .backgroundColor(this.values[this.fd.key] === opt.value
-                ? $r('app.color.accent') : $r('app.color.card_bg'))
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .margin({ right: 8, bottom: 8 })
-              .borderRadius(14)
-              .onClick(() => {
-                this.setValue(this.fd.key, opt.value);
-              })
+             Text(opt.label)
+               .fontSize(13)
+               .fontColor(this.values[this.fd.key] === opt.value
+                 ? Color.White : $r('app.color.text_primary'))
+               .backgroundColor(this.values[this.fd.key] === opt.value
+                 ? $r('app.color.accent') : $r('app.color.chip_bg'))
+               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+               .margin({ right: 8, bottom: 8 })
+               .borderRadius(14)
+               .onClick(() => {
+                 this.setValue(this.fd.key, opt.value);
+               })
           }, (opt: FilterOption) => `${this.fd.key}-${opt.value}-${this.values[this.fd.key] === opt.value}`)
         }
         .width('100%')
@@ -358,6 +359,7 @@ struct SourceBrowsePage {
     }
     .title(this.sourceName)
     .backgroundColor($r('app.color.page_bg'))
+    .linearGradient({ angle: 180, colors: pageGlowColors() })
     .onReady((ctx: NavDestinationContext) => {
       this.pathStack = ctx.pathStack;
       if (typeof ctx.pathInfo.param === 'number') {
@@ -375,14 +377,16 @@ struct SourceBrowsePage {
         })
         .layoutWeight(1)
         .height(40)
-        .backgroundColor($r('app.color.card_bg'))
+        .backgroundColor($r('app.color.surface_translucent'))
         .borderRadius(20)
+        .border({ width: 0.5, color: $r('app.color.surface_border') })
         .padding({ left: 16, right: 16 })
 
       Button('搜索')
-        .height(36)
+        .height(40)
         .fontSize(14)
         .backgroundColor($r('app.color.accent'))
+        .borderRadius(20)
         .onClick(() => {
           this.resetAndLoad();
         })
@@ -400,7 +404,7 @@ struct SourceBrowsePage {
         .fontColor(this.mode === 0 ? $r('app.color.accent') : $r('app.color.text_secondary'))
         .padding({ left: 14, right: 14, top: 6, bottom: 6 })
         .borderRadius(14)
-        .backgroundColor(this.mode === 0 ? $r('app.color.card_bg') : Color.Transparent)
+        .backgroundColor(this.mode === 0 ? $r('app.color.chip_bg') : Color.Transparent)
         .onClick(() => {
           if (this.mode !== 0) {
             this.mode = 0;
@@ -414,7 +418,7 @@ struct SourceBrowsePage {
         .fontColor(this.mode === 1 ? $r('app.color.accent') : $r('app.color.text_secondary'))
         .padding({ left: 14, right: 14, top: 6, bottom: 6 })
         .borderRadius(14)
-        .backgroundColor(this.mode === 1 ? $r('app.color.card_bg') : Color.Transparent)
+        .backgroundColor(this.mode === 1 ? $r('app.color.chip_bg') : Color.Transparent)
         .onClick(() => {
           if (this.mode !== 1) {
             this.mode = 1;
@@ -429,7 +433,7 @@ struct SourceBrowsePage {
           .fontColor(this.hasActiveFilter() ? $r('app.color.accent') : $r('app.color.text_secondary'))
           .padding({ left: 12, right: 12, top: 6, bottom: 6 })
           .borderRadius(14)
-          .backgroundColor($r('app.color.card_bg'))
+          .backgroundColor($r('app.color.chip_bg'))
           .onClick(() => {
             this.filterSheetVisible = true;
           })
@@ -490,6 +494,7 @@ struct SourceBrowsePage {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
+    .linearGradient({ angle: 180, colors: pageGlowColors() })
   }
 
   @Builder

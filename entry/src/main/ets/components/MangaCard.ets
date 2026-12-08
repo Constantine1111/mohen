@@ -18,8 +18,14 @@ export struct MangaCard {
             .width('100%')
             .aspectRatio(0.72)
             .objectFit(ImageFit.Cover)
-            .borderRadius(8)
+            .borderRadius(12)
             .backgroundColor($r('app.color.divider'))
+            .shadow({
+              radius: 12,
+              color: $r('app.color.shadow_soft'),
+              offsetX: 0,
+              offsetY: 4
+            })
         } else {
           Stack() {
             Text(this.cardTitle)
@@ -31,7 +37,7 @@ export struct MangaCard {
           }
           .width('100%')
           .aspectRatio(0.72)
-          .borderRadius(8)
+          .borderRadius(12)
           .backgroundColor($r('app.color.card_bg'))
           .alignContent(Alignment.Center)
         }
@@ -40,7 +46,7 @@ export struct MangaCard {
             .fontSize(10)
             .fontColor(Color.White)
             .backgroundColor($r('app.color.badge_bg'))
-            .borderRadius(4)
+            .borderRadius(6)
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
             .margin(6)
         }

@@ -122,7 +122,7 @@ export struct SourcePrefsSheet {
                           .padding({ left: 14, right: 14, top: 7, bottom: 7 })
                           .borderRadius(14)
                           .backgroundColor(this.values[i] === opt.value
-                            ? $r('app.color.accent') : $r('app.color.page_bg'))
+                            ? $r('app.color.accent') : $r('app.color.chip_bg'))
                           .fontColor(this.values[i] === opt.value
                             ? Color.White : $r('app.color.text_secondary'))
                           .margin({ right: 8, bottom: 8 })
@@ -137,7 +137,8 @@ export struct SourcePrefsSheet {
                       .fontSize(14)
                       .height(44)
                       .width('100%')
-                      .backgroundColor($r('app.color.page_bg'))
+                      .backgroundColor($r('app.color.chip_bg'))
+                      .borderRadius(12)
                       .type(f.type === 'password' ? InputType.Password : InputType.Normal)
                       .onChange((v: string) => {
                         this.values[i] = v;
@@ -159,7 +160,7 @@ export struct SourcePrefsSheet {
               .fontSize(14)
               .height(40)
               .layoutWeight(1)
-              .backgroundColor($r('app.color.page_bg'))
+              .backgroundColor($r('app.color.chip_bg'))
               .fontColor($r('app.color.text_secondary'))
               .onClick(() => {
                 this.close();
@@ -179,8 +180,10 @@ export struct SourcePrefsSheet {
         .width('86%')
         .constraintSize({ maxWidth: 480, maxHeight: '80%' })
         .padding({ left: 20, right: 20, top: 20, bottom: 20 })
-        .backgroundColor($r('app.color.card_bg'))
-        .borderRadius(16)
+        .backgroundColor($r('app.color.surface_translucent'))
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+        .borderRadius(20)
+        .border({ width: 0.5, color: $r('app.color.surface_border') })
       }
       .width('100%')
       .height('100%')

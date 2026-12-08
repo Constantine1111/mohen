@@ -4,6 +4,7 @@
  */
 
 import { MangaCard } from '../components/MangaCard';
+import { GlassModal, pageGlowColors } from '../components/Glass';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { formatDate } from '../common/DateUtils';
@@ -358,6 +359,7 @@ export struct MangaDetailPage {
     }
     .title(this.manga.title)
     .backgroundColor($r('app.color.page_bg'))
+    .linearGradient({ angle: 180, colors: pageGlowColors() })
     .onReady((ctx: NavDestinationContext) => {
       this.pathStack = ctx.pathStack;
       if (typeof ctx.pathInfo.param === 'number') {
@@ -370,7 +372,11 @@ export struct MangaDetailPage {
   /** 收藏分类选择弹层（点背景关闭） */
   @Builder
   categoryPickerBuilder() {
-    Column() {
+    GlassModal({
+      onClose: (): void => {
+        this.categoryPickerVisible = false;
+      }
+    }) {
       Column({ space: 14 }) {
         Text('加入书架')
           .fontSize(17)
@@ -419,7 +425,7 @@ export struct MangaDetailPage {
           Button('新建')
             .height(36)
             .fontSize(13)
-            .backgroundColor('#14000000')
+            .backgroundColor($r('app.color.chip_bg'))
             .fontColor($r('app.color.accent'))
             .onClick(() => {
               this.createCategoryInline();
@@ -431,7 +437,7 @@ export struct MangaDetailPage {
           Button('取消')
             .height(38)
             .fontSize(14)
-            .backgroundColor('#14000000')
+            .backgroundColor($r('app.color.chip_bg'))
             .fontColor($r('app.color.text_primary'))
             .layoutWeight(1)
             .onClick(() => {
@@ -440,6 +446,7 @@ export struct MangaDetailPage {
           Button('确认收藏')
             .height(38)
             .fontSize(14)
+            .backgroundColor($r('app.color.accent'))
             .layoutWeight(1)
             .onClick(() => {
               this.confirmFavorite();
@@ -447,20 +454,8 @@ export struct MangaDetailPage {
         }
         .width('100%')
       }
-      .width('86%')
-      .padding(20)
-      .backgroundColor(Color.White)
-      .borderRadius(16)
-      .onClick(() => {
-      })
+      .width('100%')
     }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor('#66000000')
-    .onClick(() => {
-      this.categoryPickerVisible = false;
-    })
   }
 
   @Builder
@@ -483,8 +478,8 @@ export struct MangaDetailPage {
         }
         .width(100)
         .height(140)
-        .borderRadius(10)
-        .backgroundColor($r('app.color.card_bg'))
+        .borderRadius(12)
+        .backgroundColor($r('app.color.chip_bg'))
         .justifyContent(FlexAlign.Center)
         .padding(10)
       }
@@ -540,7 +535,7 @@ export struct MangaDetailPage {
               .fontColor($r('app.color.text_secondary'))
               .padding({ left: 10, right: 10, top: 4, bottom: 4 })
               .borderRadius(10)
-              .backgroundColor($r('app.color.card_bg'))
+              .backgroundColor($r('app.color.chip_bg'))
               .maxLines(1)
               .margin({ right: 8, bottom: 8 })
           }, (t: string, idx: number) => `${idx}-${t}`)
@@ -633,8 +628,10 @@ export struct MangaDetailPage {
       }, (c: Chapter) => `ch-${c.id}`)
     }
     .layoutWeight(1)
-    .backgroundColor($r('app.color.card_bg'))
-    .borderRadius({ topLeft: 14, topRight: 14 })
+    .backgroundColor($r('app.color.surface_translucent'))
+    .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+    .borderRadius({ topLeft: 20, topRight: 20 })
+    .border({ width: 0.5, color: $r('app.color.surface_border') })
     .clip(true)
     .divider({
       strokeWidth: 1,

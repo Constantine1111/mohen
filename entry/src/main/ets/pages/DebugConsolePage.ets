@@ -8,6 +8,7 @@
  */
 
 import { BusinessError } from '@kit.BasicServicesKit';
+import { pageGlowColors } from '../components/Glass';
 import { LocalEventBus, EVENT_DEBUG_LOG } from '../common/EventBus';
 import { DebugLogEntry, DebugLogHub } from '../common/DebugLogHub';
 import { MangasPage, ReaderPage, SChapter, SManga } from '../model/SourceModels';
@@ -318,7 +319,7 @@ struct DebugConsolePage {
             Text(a.getName())
               .fontSize(13)
               .fontColor(this.selId === a.getId() ? Color.White : $r('app.color.text_primary'))
-              .backgroundColor(this.selId === a.getId() ? $r('app.color.accent') : $r('app.color.card_bg'))
+              .backgroundColor(this.selId === a.getId() ? $r('app.color.accent') : $r('app.color.chip_bg'))
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
               .borderRadius(14)
               .onClick(() => {
@@ -335,7 +336,8 @@ struct DebugConsolePage {
             .fontSize(14)
             .height(40)
             .layoutWeight(1)
-            .backgroundColor($r('app.color.card_bg'))
+            .backgroundColor($r('app.color.chip_bg'))
+            .borderRadius(12)
             .onChange((v: string) => {
               this.keyword = v;
             })
@@ -354,10 +356,10 @@ struct DebugConsolePage {
         // 单步按钮
         Row({ space: 8 }) {
           ForEach(['推荐', '最新', '搜索', '详情', '章节', '页面'], (label: string) => {
-            Text(label)
-              .fontSize(13)
-              .fontColor($r('app.color.text_primary'))
-              .backgroundColor($r('app.color.card_bg'))
+             Text(label)
+               .fontSize(13)
+               .fontColor($r('app.color.text_primary'))
+               .backgroundColor($r('app.color.chip_bg'))
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
               .borderRadius(14)
               .onClick(() => {
@@ -417,7 +419,9 @@ struct DebugConsolePage {
           }
           .width('100%')
           .constraintSize({ maxHeight: 160 })
-          .backgroundColor($r('app.color.card_bg'))
+          .backgroundColor($r('app.color.surface_translucent'))
+          .borderRadius(12)
+          .border({ width: 0.5, color: $r('app.color.surface_border') })
           .padding({ top: 4, bottom: 4 })
           .margin({ left: 16, right: 16, top: 8 })
         }
@@ -474,7 +478,9 @@ struct DebugConsolePage {
         .width('100%')
         .constraintSize({ maxWidth: 720 })
         .layoutWeight(1)
-        .backgroundColor($r('app.color.card_bg'))
+        .backgroundColor($r('app.color.surface_translucent'))
+        .borderRadius({ topLeft: 16, topRight: 16 })
+        .border({ width: 0.5, color: $r('app.color.surface_border') })
         .divider({ strokeWidth: 1, color: $r('app.color.divider') })
       }
       .width('100%')
@@ -482,6 +488,7 @@ struct DebugConsolePage {
     }
     .title('插件调试器')
     .backgroundColor($r('app.color.page_bg'))
+    .linearGradient({ angle: 180, colors: pageGlowColors() })
     .onReady((ctx: NavDestinationContext) => {
       this.pathStack = ctx.pathStack;
       if (typeof ctx.pathInfo.param === 'number') {

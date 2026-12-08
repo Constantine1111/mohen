@@ -331,8 +331,16 @@ export struct BrowsePage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-            .backgroundColor($r('app.color.card_bg'))
-            .margin({ bottom: 1 })
+            .margin({ bottom: 8 })
+            .backgroundColor($r('app.color.surface_translucent'))
+            .borderRadius(16)
+            .border({ width: 0.5, color: $r('app.color.surface_border') })
+            .shadow({
+              radius: 10,
+              color: $r('app.color.shadow_soft'),
+              offsetX: 0,
+              offsetY: 4
+            })
             .onClick(() => {
               this.openSource(s.getId());
             })
@@ -383,8 +391,16 @@ export struct BrowsePage {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-            .backgroundColor($r('app.color.card_bg'))
-            .margin({ bottom: 1 })
+            .margin({ bottom: 8 })
+            .backgroundColor($r('app.color.surface_translucent'))
+            .borderRadius(16)
+            .border({ width: 0.5, color: $r('app.color.surface_border') })
+            .shadow({
+              radius: 10,
+              color: $r('app.color.shadow_soft'),
+              offsetX: 0,
+              offsetY: 4
+            })
           }, (s: CatalogueSource) => `plg-${s.getId()}`)
         }
         .width('100%')
@@ -409,8 +425,9 @@ export struct BrowsePage {
           .fontSize(14)
           .height(42)
           .layoutWeight(1)
-          .backgroundColor($r('app.color.card_bg'))
+          .backgroundColor($r('app.color.surface_translucent'))
           .fontColor($r('app.color.accent'))
+          .border({ width: 0.5, color: $r('app.color.surface_border') })
           .enabled(!this.importing)
           .onClick(() => {
             this.pickAndImport();
