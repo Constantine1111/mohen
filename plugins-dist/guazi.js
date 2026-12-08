@@ -8,6 +8,13 @@
  *  - 章节: section.mobile-comic-all-chapters .mobile-chapter-grid a（文档序最新在前，reverse 升序）
  *  - 阅读页: chapter.php?id=X → section[data-reader-images] img src（img.guazicdn.com 绝对地址，全量带回）
  *  - 必须 Windows 桌面 UA（移动 UA 返回 APP 下载页无图）；站点无 CF，netstack 可直连
+ * v2（v0.9.3 筛选，对齐 .kt Filters.kt buildFilterList）：
+ *  - fetchFilterList() 静态声明：Header「筛选条件（应用后需重新搜索）」+
+ *    分类 cid24 项（全部0/耽美41/…/其它27）+ 地区 city（0/42/43/77/78/338）+
+ *    受众 audience（0/1/2）+ 进度 is_end（0/连载中2/已完结1）+
+ *    排序（今日热门daily/人气hits/更新update/评分score，默认人气）
+ *  - fetchSearchManga 接 filters：keyword 与筛选共存（.kt 行为），
+ *    全部项(0)不传参，/category.php?…&sort=&page=
  * 约定：脚本顶层定义 source 对象；方法集与 CatalogueSource 对齐。
  */
 
@@ -78,7 +85,79 @@ function cacheGet(url) {
 
 var source = {
   meta: function () {
-    return { id: 100103, name: '瓜子漫画', lang: 'zh', version: 1 };
+    return { id: 100103, name: '瓜子漫画', lang: 'zh', version: 2 };
+  },
+
+  /** v2 筛选器声明（对齐 .kt Filters.kt 五筛选器 + Header，全静态） */
+  fetchFilterList: function () {
+    return Promise.resolve([
+      { type: 'header', key: '', title: '筛选条件（应用后需重新搜索）' },
+      {
+        type: 'select', key: 'genre', title: '分类', def: '0',
+        options: [
+          { label: '全部', value: '0' },
+          { label: '耽美', value: '41' },
+          { label: '恋爱', value: '9' },
+          { label: '校园', value: '29' },
+          { label: '霸总', value: '5' },
+          { label: '都市', value: '42' },
+          { label: '穿越', value: '8' },
+          { label: '古风', value: '23' },
+          { label: '玄幻', value: '25' },
+          { label: '奇幻', value: '31' },
+          { label: '科幻', value: '22' },
+          { label: '灵异', value: '21' },
+          { label: '动作', value: '54' },
+          { label: '悬疑', value: '11' },
+          { label: '冒险', value: '30' },
+          { label: '搞笑', value: '15' },
+          { label: '热血', value: '13' },
+          { label: '恐怖', value: '14' },
+          { label: '系统', value: '148' },
+          { label: '逆袭', value: '97' },
+          { label: '脑洞', value: '55' },
+          { label: '复仇', value: '61' },
+          { label: '真人', value: '17' },
+          { label: '其它', value: '27' }
+        ]
+      },
+      {
+        type: 'select', key: 'region', title: '地区', def: '0',
+        options: [
+          { label: '全部', value: '0' },
+          { label: '大陆', value: '42' },
+          { label: '欧美', value: '43' },
+          { label: '港台', value: '77' },
+          { label: '日韩', value: '78' },
+          { label: '国漫', value: '338' }
+        ]
+      },
+      {
+        type: 'select', key: 'audience', title: '受众', def: '0',
+        options: [
+          { label: '全部', value: '0' },
+          { label: '男频', value: '1' },
+          { label: '女频', value: '2' }
+        ]
+      },
+      {
+        type: 'select', key: 'status', title: '进度', def: '0',
+        options: [
+          { label: '全部', value: '0' },
+          { label: '连载中', value: '2' },
+          { label: '已完结', value: '1' }
+        ]
+      },
+      {
+        type: 'select', key: 'sort', title: '排序', def: 'hits',
+        options: [
+          { label: '今日热门', value: 'daily' },
+          { label: '人气', value: 'hits' },
+          { label: '更新', value: 'update' },
+          { label: '评分', value: 'score' }
+        ]
+      }
+    ]);
   },
 
   reqHeaders: function () {
@@ -119,11 +198,24 @@ var source = {
     return once();
   },
 
-  /** category.php 统一列表：params 形如 {sort:'hits', keyword:'x', page:1} */
+  /** category.php 统一列表（v2：筛选参数非「全部」时拼接；params 形如
+   *  {sort, keyword, page, cid, city, audience, isEnd}） */
   fetchCategory: function (params) {
     var qs = 'sort=' + (params.sort || 'hits');
     if (params.keyword) {
       qs += '&keyword=' + encodeURIComponent(params.keyword);
+    }
+    if (params.cid && params.cid !== '0') {
+      qs += '&cid=' + encodeURIComponent(params.cid);
+    }
+    if (params.city && params.city !== '0') {
+      qs += '&city=' + encodeURIComponent(params.city);
+    }
+    if (params.audience && params.audience !== '0') {
+      qs += '&audience=' + encodeURIComponent(params.audience);
+    }
+    if (params.isEnd && params.isEnd !== '0') {
+      qs += '&is_end=' + encodeURIComponent(params.isEnd);
     }
     qs += '&page=' + (params.page || 1);
     return this.http(BASE + '/category.php?' + qs).then(function (r) {
@@ -171,8 +263,18 @@ var source = {
     return this.fetchCategory({ sort: 'update', page: page });
   },
 
-  fetchSearchManga: function (page, query) {
-    return this.fetchCategory({ sort: 'hits', keyword: query, page: page });
+  /** v2 搜索 + 筛选（对齐 .kt getSearchMangaList：关键词与筛选共存，全部项不传参） */
+  fetchSearchManga: function (page, query, filters) {
+    var f = filters || {};
+    return this.fetchCategory({
+      sort: f.sort || 'hits',
+      keyword: String(query || '').trim(),
+      page: page,
+      cid: f.genre || '0',
+      city: f.region || '0',
+      audience: f.audience || '0',
+      isEnd: f.status || '0'
+    });
   },
 
   detailHtml: function (url) {

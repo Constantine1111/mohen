@@ -9,6 +9,14 @@
  *    （fetchPageList 只带回结构秒回；fetchPageImage 逐页懒解析图片地址）
  *  - 防护: 挑战时返回 403 + JS 跳转体并下发 Set-Cookie，原生 cookie jar
  *    采集后重试即可通过（本文件 http() 的 403/429 退避重试）
+ * v2（v0.9.3 筛选，对齐 SinMH.kt supportsFilterFetching + Filters.kt）：
+ *  - fetchFilterList()：分类动态抓取（GET /list/ 解析 .filter-nav 子项：
+ *    div.filter-item > label + a（label=组名，a=选项，uriPart=href 去 /list/ 前后缀，
+ *    「全部」→ 空串；实测 4 组，会话缓存，失败降级为仅排序）+
+ *    Header「分类筛选（搜索文本时无效）」+ 排序方式（post//-post//update//-update//click//-click/）
+ *  - fetchSearchManga 接 filters：空关键词 → /list/{cat1}-{cat2}-…-{sort}/?page=N
+ *    （.kt joinTo 构造，空分类段为 /list/-/{sort}/；实测两种格式均 200）；
+ *    有关键词 → /search/?keywords=&page=（分类无效）
  * 约定：脚本顶层定义 source 对象；方法集与 CatalogueSource 对齐。
  */
 
@@ -81,6 +89,9 @@ function chapterImageOf(doc) {
 /** 详情页 HTML 缓存（fetchMangaDetails 与 fetchChapterList 共用一次抓取） */
 var detailCache = {};
 
+/** v2 动态分类缓存（/list/ .filter-nav，会话级：[{name, options:[{label,value}]}]） */
+var categoryCache = null;
+
 /** 章节页结构缓存（fetchPageList 结果，10 分钟） */
 var pageListCache = {};
 
@@ -97,7 +108,77 @@ function cacheGet(url) {
 
 var source = {
   meta: function () {
-    return { id: 100101, name: '九零漫画', lang: 'zh', version: 1 };
+    return { id: 100101, name: '九零漫画', lang: 'zh', version: 2 };
+  },
+
+  /** v2 筛选器声明（对齐 SinMH.kt getFilterList：动态分类组 + SortFilter；抓取失败降级为仅排序） */
+  fetchFilterList: function () {
+    var buildDefs = function (cats) {
+      var defs = [];
+      if (cats && cats.length) {
+        defs.push({ type: 'header', key: '', title: '分类筛选（搜索文本时无效）' });
+        for (var i = 0; i < cats.length; i++) {
+          defs.push({
+            type: 'select', key: 'cat' + i, title: cats[i].name,
+            def: cats[i].options.length ? cats[i].options[0].value : '',
+            options: cats[i].options
+          });
+        }
+      }
+      defs.push({
+        type: 'select', key: 'sort', title: '排序方式', def: 'post/',
+        options: [
+          { label: '按发布排序', value: 'post/' },
+          { label: '按发布排序(逆序)', value: '-post/' },
+          { label: '按更新排序', value: 'update/' },
+          { label: '按更新排序(逆序)', value: '-update/' },
+          { label: '按点击排序', value: 'click/' },
+          { label: '按点击排序(逆序)', value: '-click/' }
+        ]
+      });
+      return defs;
+    };
+    if (categoryCache) {
+      return Promise.resolve(buildDefs(categoryCache));
+    }
+    return this.http(BASE + '/list/').then(function (r) {
+      var doc = parseHtml(r.body);
+      var nav = firstOf(doc, '.filter-nav');
+      var cats = [];
+      if (nav) {
+        var groups = nav.children;
+        for (var i = 0; i < groups.length; i++) {
+          var g = groups[i];
+          var label = firstOf(g, 'label');
+          var name = label ? elText(label) : '';
+          if (!name) {
+            continue;
+          }
+          var tags = g.querySelectorAll('a');
+          var options = [];
+          var seen = {};
+          for (var t = 0; t < tags.length; t++) {
+            var text = elText(tags[t]);
+            var href = tags[t].getAttribute('href') || '';
+            var part = href.replace(/^\/list\//, '').replace(/\/+$/, '');
+            if (!text || seen[text + '=' + part]) {
+              continue;
+            }
+            seen[text + '=' + part] = true;
+            options.push({ label: text, value: part });
+          }
+          if (options.length) {
+            cats.push({ name: name, options: options });
+          }
+        }
+      }
+      categoryCache = cats;
+      mochen.log('分类抓取 ok: ' + cats.length + ' 组');
+      return buildDefs(cats);
+    }).catch(function (e) {
+      mochen.log('分类抓取失败，降级为仅排序: ' + String((e && e.message) || e));
+      return buildDefs(null);
+    });
   },
 
   reqHeaders: function () {
@@ -178,8 +259,26 @@ var source = {
     return this.fetchList('/list/update/?page=' + page);
   },
 
-  fetchSearchManga: function (page, query) {
-    return this.fetchList('/search/?keywords=' + encodeURIComponent(query) + '&page=' + page);
+  /** v2 搜索 + 筛选（对齐 SinMH.kt getSearchMangaList）：
+   *  有关键词 → /search/?keywords=&page=（分类无效）；
+   *  空关键词 → /list/{cat1}-{cat2}-…-{sort}/?page=N（.kt joinTo 构造，空分类为 /list/-/{sort}/） */
+  fetchSearchManga: function (page, query, filters) {
+    var q = String(query || '').trim();
+    if (q) {
+      return this.fetchList('/search/?keywords=' + encodeURIComponent(q) + '&page=' + page);
+    }
+    var f = filters || {};
+    var parts = [];
+    if (categoryCache) {
+      for (var i = 0; i < categoryCache.length; i++) {
+        var v = f['cat' + i];
+        if (v) {
+          parts.push(String(v));
+        }
+      }
+    }
+    var sort = f.sort || 'post/';
+    return this.fetchList('/list/' + parts.join('-') + '-/' + sort + '?page=' + page);
   },
 
   detailHtml: function (url) {

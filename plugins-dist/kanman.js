@@ -12,6 +12,11 @@
  *    （图片 URL 带 auth_key 签名，1 小时有效；fetchPageList 全量解析带回）
  *  - 桌面页才含付费章节（带锁），移动端 API 不返回——因此详情/章节走桌面 HTML
  *  - 无 CF，GET 可直连
+ * v2（v0.9.3 筛选，对齐 .kt Filters.kt getFilters）：
+ *  - fetchFilterList() 静态声明：排序（人气click/更新date/收藏shoucang）+
+ *    Header「搜索时忽略分类」+ 分类 27 项（comic_sort 参数；.kt CategoryFilter 全量）
+ *  - fetchSearchManga 接 filters：空关键词无分类 = 对应排序的全量捆页列表；
+ *    有关键词或分类 = 逐页拉全首空即止（.kt 同款语义，关键词时忽略分类）
  */
 
 var BASE = 'https://www.kanman.com';
@@ -91,7 +96,34 @@ var pageListCache = {};
 
 var source = {
   meta: function () {
-    return { id: 200007, name: '看漫画', lang: 'zh', version: 1 };
+    return { id: 200007, name: '看漫画', lang: 'zh', version: 2 };
+  },
+
+  /** v2 筛选器声明（对齐 .kt Filters.kt：SortFilter + Header + CategoryFilter，全静态） */
+  fetchFilterList: function () {
+    var categories = ['热血', '冒险', '搞笑', '战争', '神魔', '悬疑', '社会', '恋爱',
+      '吸血', '萝莉', '霸总', '玄幻', '古风', '历史', '漫改', '游戏', '穿越', '科幻',
+      '都市', '武侠', '修真', '生活', '动作', '精品', '连载', '完结'];
+    var slugs = ['rexue', 'maoxian', 'gaoxiao', 'zhanzhen', 'shenmo', 'xuanyi', 'shehui',
+      'lianai', 'xixue', 'luoli', 'bazong', 'xuanhuan', 'gufeng', 'lishi', 'mangai',
+      'youxi', 'chuanyue', 'kehuan', 'dushi', 'wuxia', 'xiuzhen', 'shenghuo', 'dongzuo',
+      'jingpin', 'lianzai', 'wanjie'];
+    var catOptions = [{ label: '全部', value: '' }];
+    for (var i = 0; i < slugs.length; i++) {
+      catOptions.push({ label: categories[i], value: slugs[i] });
+    }
+    return Promise.resolve([
+      {
+        type: 'select', key: 'sort', title: '排序', def: 'click',
+        options: [
+          { label: '人气', value: 'click' },
+          { label: '更新', value: 'date' },
+          { label: '收藏', value: 'shoucang' }
+        ]
+      },
+      { type: 'header', key: '', title: '搜索时忽略分类' },
+      { type: 'select', key: 'category', title: '分类', def: '', options: catOptions }
+    ]);
   },
 
   reqHeaders: function () {
@@ -132,10 +164,12 @@ var source = {
     return once();
   },
 
-  /** 单个 API 页 → 漫画数组 */
-  getListPage: function (orderby, keyword, apiPage) {
+  /** 单个 API 页 → 漫画数组（v2：category 非空时加 comic_sort 参数） */
+  getListPage: function (orderby, keyword, apiPage, category) {
+    var sort = category ? '&comic_sort=' + encodeURIComponent(category) : '';
     return this.http(BASE + '/api/getsortlist/?orderby=' + orderby +
       '&search_key=' + encodeURIComponent(keyword || '') +
+      sort +
       '&page=' + apiPage + '&size=' + PAGE_SIZE).then(function (r) {
       var raw = JSON.parse(r.body);
       var list = raw && raw.data && raw.data.data ? raw.data.data : [];
@@ -190,17 +224,25 @@ var source = {
     return this.fetchBundle('date', page);
   },
 
-  /** 关键词列表预过滤且首空页即止：逐页拉全拼成一页（上限 30 个 API 页） */
-  fetchSearchManga: function (page, query) {
+  /** v2 搜索 + 筛选（对齐 .kt getSearchMangaList）：
+   *  空 q 且无分类 → 全量捆页列表（fetchBundle，走所选排序）；
+   *  有 q 或分类 → 逐页拉全首空即止（关键词时忽略分类，上限 30 个 API 页） */
+  fetchSearchManga: function (page, query, filters) {
     var self = this;
-    var q = String(query).trim();
+    var q = String(query || '').trim();
+    var f = filters || {};
+    var sort = f.sort || 'click';
+    var category = q ? '' : (f.category || '');
+    if (!q && !category) {
+      return this.fetchBundle(sort, page);
+    }
     var out = [];
     var seen = {};
     function fetchOne(apiPage) {
       if (apiPage > 30) {
         return Promise.resolve();
       }
-      return self.getListPage('click', q, apiPage).then(function (items) {
+      return self.getListPage(sort, q, apiPage, category).then(function (items) {
         if (items.length === 0) {
           return Promise.resolve();
         }
@@ -214,7 +256,8 @@ var source = {
       });
     }
     return fetchOne(1).then(function () {
-      mochen.log('search ok(' + q + '): ' + out.length + ' 条（已拉全）');
+      mochen.log('search ok(' + sort + (category ? '/' + category : '') +
+        (q ? '/' + q : '') + '): ' + out.length + ' 条（已拉全）');
       return { mangas: out, hasNextPage: false };
     });
   },

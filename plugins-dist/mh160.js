@@ -12,6 +12,13 @@
  *    否则 /statics/pic/?p= 代理
  *  - 防盗链（踩坑 #21）：正文图与封面必须带 mh160 域 Referer（reqHeaders 提供，
  *    导入时宿主采集为图片请求头）
+ * v2（v0.9.3 筛选，对齐 .kt Mh160.kt CategoryFilter + parseCategoryPage）：
+ *  - fetchFilterList() 静态声明：分类 68 项扁平单选（.kt 全量 slug 表；
+ *    「全部分类」=空 → 回落 zaixian_hit.html 热榜，.kt 同款）
+ *  - fetchSearchManga 接 filters：空关键词 → m 站 /kanmanhua/{slug}/（补尾斜杠
+ *    防 301）解析 #listbody li（a.ImgA 链接+图 / a.txtA 标题，单页 hasNext=false，
+ *    无限滚动分页在 JS 内不展开——.kt hasNextPage=false 同款）；
+ *    有关键词 → 原 searchelxt1e1.aspx 搜索不变
  * 约定：脚本顶层定义 source 对象；方法集与 CatalogueSource 对齐。
  */
 
@@ -123,9 +130,66 @@ function parseItemBoxes(html) {
   return out;
 }
 
+/** v2 解析 m 站分类页 #listbody li（a.ImgA 链接+图 / a.txtA 标题，.kt parseCategoryPage 同构） */
+function parseListBody(html) {
+  var out = [];
+  var raw = String(html);
+  var start = raw.indexOf('id="listbody"');
+  if (start < 0) {
+    return out;
+  }
+  var end = raw.indexOf('</ul>', start);
+  var seg = end > start ? raw.substring(start, end) : raw.substring(start);
+  var items = seg.split('<li>');
+  for (var i = 1; i < items.length; i++) {
+    var block = items[i];
+    var hrefM = block.match(/href="(\/kanmanhua\/[A-Za-z0-9]+\/?)"/);
+    var titleM = block.match(/class="txtA"\s*>([^<]*)</);
+    if (!hrefM || !titleM || titleM[1].trim() === '') {
+      continue;
+    }
+    var imgM = block.match(/<img\s+src="([^"]+)"/);
+    var id = hrefM[1].replace(/^\/kanmanhua\//, '').replace(/\/$/, '');
+    out.push({
+      url: M160_WWW + '/kanmanhua/' + id + '/',
+      title: titleM[1].trim(),
+      thumbnailUrl: imgM ? imgM[1] : ''
+    });
+  }
+  return out;
+}
+
 var source = {
   meta: function () {
-    return { id: 200004, name: '漫画160', lang: 'zh', version: 1 };
+    return { id: 200004, name: '漫画160', lang: 'zh', version: 2 };
+  },
+
+  /** v2 筛选器声明（对齐 .kt CategoryFilter：68 项扁平单选，全静态） */
+  fetchFilterList: function () {
+    var labels = ['连载中', '完结', '日韩', '内地', '港台', '欧美', '其他', '少年', '少女',
+      '青年', '少儿', '热血', '格斗', '科幻', '竞技', '搞笑', '推理', '恐怖', '耽美', '恋爱',
+      '生活', '战争', '故事', '冒险', '魔幻', '玄幻', '校园', '悬疑', '萌系', '穿越', '后宫',
+      '都市', '武侠', '历史', '同人', '励志', '百合', '治愈', '机甲', '纯爱', '美食', '血腥',
+      '僵尸', '恶搞', '虐心', '动作', '惊险', '唯美', '震撼', '复仇', '侦探', '脑洞', '奇幻',
+      '宫斗', '爆笑', '运动', '青春', '灵异', '古风', '权谋', '节操', '明星', '暗黑', '社会',
+      '浪漫', '仙侠', '伪娘'];
+    var slugs = ['lianzai', 'wanjie', 'zaixian_rhmh', 'zaixian_dlmh', 'zaixian_gtmh',
+      'zaixian_ommh', 'zaixian_qita', 'shaonianqu', 'shaonvqu', 'qingnian', 'shaoer',
+      'rexue', 'gedou', 'kehuan', 'jingji', 'gaoxiao', 'tuili', 'kongbu', 'danmei',
+      'lianai', 'shenghuo', 'zhanzheng', 'gushi', 'maoxian', 'mohuan', 'xuanhuan',
+      'xiaoyuan', 'xuanyi', 'mengxi', 'chuanyue', 'hougong', 'dushi', 'wuxia', 'lishi',
+      'tongren', 'lizhi', 'baihe', 'zhiyu', 'jijia', 'chunai', 'meishi', 'xuexing',
+      'jiangshi', 'egao', 'nuexin', 'dongzuo', 'jingxian', 'weimei', 'zhenhan', 'fuchou',
+      'zhentan', 'naodong', 'qihuan', 'gongdou', 'baoxiao', 'yundong', 'qingchun',
+      'lingyi', 'gufeng', 'quanmou', 'jiecao', 'mingxing', 'anhei', 'shehui', 'langman',
+      'xianxia', 'weiniang'];
+    var options = [{ label: '全部分类', value: '' }];
+    for (var i = 0; i < slugs.length; i++) {
+      options.push({ label: labels[i], value: slugs[i] });
+    }
+    return Promise.resolve([
+      { type: 'select', key: 'category', title: '分类', def: '', options: options }
+    ]);
   },
 
   /** 防盗链关键：图片与页面请求同头（导入时被采集为图片请求头） */
@@ -182,14 +246,31 @@ var source = {
     });
   },
 
-  fetchSearchManga: function (page, query) {
-    var url = M160_WWW + '/statics/searchelxt1e1.aspx?key=' +
-      encodeURIComponent(String(query).trim()) + '&page=' + page;
-    return this.http(url).then(function (r) {
-      var out = parseItemBoxes(r.body);
-      mochen.log('list ok: ' + out.length + ' 条' +
-        (out.length > 0 && page < 50 ? '，有下一页' : '，末页'));
-      return { mangas: out, hasNextPage: out.length > 0 && page < 50 };
+  /** v2 搜索 + 筛选（对齐 .kt getSearchMangaList）：
+   *  有关键词 → searchelxt1e1.aspx（原搜索不变）；
+   *  空关键词 → m 站分类页 /kanmanhua/{slug}/（「全部分类」回落 zaixian_hit.html，
+   *  .kt 同款），解析 #listbody 单页 */
+  fetchSearchManga: function (page, query, filters) {
+    var q = String(query || '').trim();
+    if (q) {
+      var url = M160_WWW + '/statics/searchelxt1e1.aspx?key=' +
+        encodeURIComponent(q) + '&page=' + page;
+      return this.http(url).then(function (r) {
+        var out = parseItemBoxes(r.body);
+        mochen.log('list ok: ' + out.length + ' 条' +
+          (out.length > 0 && page < 50 ? '，有下一页' : '，末页'));
+        return { mangas: out, hasNextPage: out.length > 0 && page < 50 };
+      });
+    }
+    var f = filters || {};
+    var path = f.category || 'zaixian_hit.html';
+    var catUrl = M160_M + '/kanmanhua/' + path + (path.indexOf('.html') >= 0 ? '' : '/');
+    return this.http(catUrl).then(function (r) {
+      // 空分类回落 zaixian_hit.html 是 .itemBox 热榜页（parseItemBoxes），
+      // slug 分类页才是 #listbody（parseListBody）
+      var out = path.indexOf('.html') >= 0 ? parseItemBoxes(r.body) : parseListBody(r.body);
+      mochen.log('category ok(' + path + '): ' + out.length + ' 条（单页）');
+      return { mangas: out, hasNextPage: false };
     });
   },
 

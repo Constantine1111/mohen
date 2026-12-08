@@ -497,6 +497,33 @@ entry/src/main/ets/
 - **发布**：版本 0.9.3(1000903)；arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 模拟器部署 Smoke PASS
 - **待真机验证**：哔咔源浏览页筛选面板（4 筛选器即开即有，未登录也出现）/ 分类 chips 点选刷新 / 收藏列表勾选切换 / 榜单切换 / 切热门/最新 tab 退出筛选 / 「筛选 ●」高亮
 
+### ✅ 已完成（2026-12-08，v0.9.4 全源筛选落地——9 源 v2 + UI 交互双 Bug 修复）
+- **背景**：v0.9.3 只交付了 bika v5；本轮把其余 9 源全部升 v2（对齐各自 keiyoushi .kt `Filters.kt`/`getSearchMangaList`），并修掉 SourceBrowsePage 筛选 UI 的两个交互 Bug（用户反馈「筛选未生效、选中后无法再点」）。
+- **keiyoushi 参照全量取得**：`Temp\deveco\ktext` sparse checkout（src/zh/{kanman,woaimanhua,zazhimi,mh1234,guazimanhua,jiulingmanhua,mh160,kaobeimanhua,bikamanhua} + src/all/mangadex + lib-multisrc/sinmh）；关键站点行为全部 curl 实证（mh160 m 站 `/kanmanhua/lianzai/` `#listbody`、jiuling 短横组合 URL 200、zazhimi lists.php 20 条/页、mh1234 /category/ 107 filter-tag 等，fixture 存 `Temp\deveco\probe\`）
+- **SourceBrowsePage 双 Bug 修复**：
+  1. **筛选点选不刷新**：`filterItemBuilder` @Builder 按值传参不随 `@State` 刷新 → 重构为 `FilterItemView` 子 `@Component`（`@Prop fd` + `@Link values` 整 Record 替换驱动刷新；chips ForEach key 加选中态 `${fd.key}-${opt.value}-${selected}`）
+  2. **应用筛选偶发被吞**：`resetAndLoad` 在 loading 中 early-return 静默丢弃 → 加 `pendingReload`（loading 时挂起，finally 补跑）
+  3. **筛选面板 ✕ 误触**（用户反馈）：`showClose: true` 内置关闭钮是 overlay 不占布局，盖住 header「筛选」按钮和滚动 chips → `showClose: false` + header 行尾自绘 ✕（踩坑 #40）
+- **9 源 v2 筛选契约**（`fetchFilterList` 静态/动态声明 + `fetchSearchManga(page, query, filters)`，meta version 2；筛选只作用于 Search listing，Mihon 语义）：
+  | 源 | 筛选器 | 空关键词路径 | 关键词时 |
+  |---|---|---|---|
+  | kanman | 排序3(def click)+Header「搜索时忽略分类」+分类27 | 无分类=fetchBundle 捆页；有分类=逐页拉全 | search_key 拉全，忽略分类 |
+  | woimh | Header+题材18+地区7+进度4(def -1) | /booklist?tag&area&end[&last=1]&page | /search?keyword= 单页，忽略筛选 |
+  | zazhimi | Header+分类6(def 6)+品牌19 | lists.php?c&m&p&s=20（hasNext≥20） | search.php?k&p&s=20（≥10） |
+  | mh1234 | 题材动态101（首个 .filter-group，失败降级）+状态3+排序3(def id) | /category/tags/{g}/finish/{s}/order/{o}[/page/N] | /search/{q} |
+  | guazi | Header+分类24+地区6+受众3+进度3+排序4(def hits) | /category.php?sort&[keyword][&cid&city&audience&is_end]&page（'0' 不传参） | keyword 与筛选共存（.kt 行为） |
+  | jiuling | Header+动态分类8组(.filter-nav)+排序6(值含尾斜杠 def post/) | /list/{cat1}-{cat2}-…-{sort}/?page=N（.kt joinTo） | /search/?keywords=&page= |
+  | mh160 | 分类68(67 slug+全部分类 def '') | m 站 /kanmanhua/{slug}/（补尾斜杠防 301）解析 #listbody 单页；空分类回落 zaixian_hit.html（.kt 同款） | searchelxt1e1.aspx 不变 |
+  | mangadex | 作者text+仅有可用章节checkbox+分级3(def safe,suggestive)+状态5+排序8(def relevance) | /manga?order[...]（作者名经 /author 解析 UUID 精确名优先+缓存→authorOrArtist） | title= 拉全参数 |
+  | copymanga | Header「输入关键字搜索时，筛选不会生效」+排序4(符号内嵌 def -datetime_updated)+题材21 | /api/v3/comics?ordering&theme&limit&offset | search/comic?platform=2，筛选不生效 |
+- **测试抓出 2 个真 Bug（node 桥测试价值实证）**：
+  1. **mh1234 题材 id 提取错**：v2 初版取 href 尾段 → 105 个锚点全取到排序值 hits（.kt `substringAfterLast("/")` 在当前站点同样已失效）；修正为取 `/tags/{id}` 段 + 只解析首个 `.filter-group`（101 项题材组，状态/排序组同 class 混入会污染）
+  2. **mh160 空分类回落解析器用错**：zaixian_hit.html 是 .itemBox 页却走了 parseListBody（要 #listbody）→ 永远空列表；修正 `.html` 路径用 parseItemBoxes
+- **node 桥测试 9+1 全绿**（`Temp\deveco\probe\filter_v2_tests\`，共享 harness + linkedom DOMParser shim，真实 runtime.html + 真实插件 + fixture 服务）：mangadex 5/5、copymanga 5/5、kanman 4/4、woimh 4/4、zazhimi 4/4、mh1234 5/5、guazi 4/4、jiuling 6/6（含 404 降级）、mh160 5/5；bika v5 回归 6/6
+- **分发**：mohen-plugins 全源 version 2（bika 5），Gitee `9eaed6e` 已推；plugins-dist 双镜像同步
+- **发布**：版本 0.9.4(1000904)；arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 模拟器部署 Smoke PASS
+- **待真机验证**：各源筛选面板出现/点选/应用刷新（重点 mh1234 题材 101 项、jiuling 8 组动态分类、mh160 空分类回落热榜）、应用后切 Search listing、「筛选 ●」高亮、老收藏源浏览零回归
+
 
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
@@ -637,6 +664,12 @@ entry/src/main/ets/
 
 
      37. **`__mochenHost` 一字之差（第二例）：http 回传通道全断，探索页转圈 120s**（2026-12-08，v0.8.3 排障）：用户报「点探索一直转圈」，hilog 抓到 `[invoke] 超时 p100201.fetchPopularManga (120000ms)`。根因：v0.8 重写 JSRuntimeHub 时把回传方法抽成 `respondBridgeOk/respondBridgeError/respondHttp` 三份，各自内联注入脚本，其中 **respondBridgeError 和 respondHttp 写成了 `__mochenHost.onHttpResult(...)`**（runtime.html 只定义 `__mohenHost`）→ 注入脚本 ReferenceError → 沙箱 pending promise 永不 settle → invoke 120s 超时。覆盖面：**所有 http 结果（rcp/netstack、成功/失败）都走 respondHttp**——即 v0.8 起沙箱 http 请求 100% 无法回传；prefs 走 respondBridgeOk（名字写对）所以一直正常，这让「prefs 好的、http 挂的」症状极具迷惑性。教训：① **同一注入脚本三处复制是笔误温床**——修复后统一为 respondHttp 单一出口（`__mohenHost` 字符串全文件仅此一处），respondBridgeOk/Error 只组信封；② node 探针（runtime_bridge_test.js）再次没抓到：它**手写复刻**原生回传（直接调 `window.__mohenHost.onHttpResult`），写的自然是「意图中的正确名字」——**手写复刻永远测不出被复刻源码里的笔误**，只有真机日志（hilog 超时行）能暴露；③ mohen/mochen 命名对已两连坑（#36 工厂参数、#37 回传通道），结构性防御优先于「小心复核」：让易错字符串只出现一次。
+
+     38. **`.kt` 的 `substringAfterLast("/")` 会把排序/状态值当题材 id**（2026-12-08，v0.9.4 mh1234）：mh1234 站 `/category/` 页 107 个 `.filter-tag` 锚点共用同一 class，题材组 href 是 `/category/tags/{id}/...`、状态组是 `/category/finish/{v}/...`、排序组是 `/category/order/{v}/...`；.kt 用 `attr("href").substringAfterLast("/").substringBefore("/")` 取段——**但当前站点 href 尾部无斜杠时 substringAfterLast 全取错段**（初版 JS 照此逻辑 105 个锚点全取到 'hits'）。且「全部题材」锚点尾段是 'hits' 而非空，导致首项值也错。修正：题材 id 只从**首个 `.filter-group`**（题材组容器，含 101 项）里取 `/tags/([^/?#]+)/` 段；状态/排序组同 class 锚点混入会污染选项表，**动态抓取筛选列表时按容器分组解析，不能全页同 class 一把抓**。教训：.kt 选择器逻辑是快照（呼应 #32），node 桥测试对每个声明的 options 做「值非空 + 不重复」断言可当场抓出。
+
+     39. **空分类回落页和分类页是两套 DOM，解析器不能共用**（2026-12-08，v0.9.4 mh160）：mh160 分类页（`m.160mh.com/kanmanhua/{slug}/`）是 `#listbody` 列表，但空分类回落页 `zaixian_hit.html`（在线热度榜）是 `.itemBox` 卡片页——初版回落复用了 parseListBody（找 `#listbody`）→ 恒空列表。.kt 之所以没踩坑：它两个页面各用各的解析器（`parseListBody` vs `parseItemBoxes`）。教训：**「同一 feature 的不同入口页面」要在移植清单里显式列为独立路径**，各自 curl 实测 DOM 结构；node 测试对回落路径单独写用例（fixture `zaixian_hit.html` 解析 12 条）。
+
+     40. **`bindSheet` 的 `showClose` 叉是浮层，会盖住自定义 header 和滚动内容**（2026-12-08，v0.9.4 用户反馈）：`showClose: true` 时系统在 sheet 右上角画一个关闭 ✕，**不占布局空间**——自定义「重置|筛选」header 行和滚动的筛选 chips 都从它底下穿过，右上角区域极易误触关闭。修复：`showClose: false` + 在自定义 header 行尾放自绘 ✕（与「筛选」按钮间隔 14vp、独立点击区）。教训：bindSheet 的内置装饰（关闭钮/dragBar）都是 overlay 不是布局节点，**sheet 内容自定义 header 时一律自绘关闭钮**，内置 showClose 只适合内容全屏且顶部留白的场景。
 
 
 ## 8. 环境与构建

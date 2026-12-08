@@ -12,6 +12,11 @@
  *  - 阅读页: img src 匹配 /book/{bookId}/{chapterId}/{page}.jpg（http→https），全页一次带回；
  *    新版未暴露付费章节标记，付费章节阅读时将报无图片
  *  - 站点无 CF，curl/netstack 指纹可直连
+ * v2（v0.9.3 筛选，对齐 .kt Filters.kt getFilters）：
+ *  - fetchFilterList() 静态声明：Header「关键词搜索时不使用筛选」+ 题材（值=标签文本）+
+ *    地区（-1/1/2/3/5/7/8）+ 进度（-1/last/0/1；最新=last 时 end=-1 且加 last=1）
+ *  - fetchSearchManga 接 filters：空关键词走 /booklist?tag=&area=&end=[&last=1]&page=
+ *    （对齐 .kt getBookList 全参构造）；有关键词仍走 /search?keyword= 单页
  */
 
 var BASE = 'https://www.woimh.com';
@@ -78,7 +83,42 @@ var pageListCache = {};
 
 var source = {
   meta: function () {
-    return { id: 200005, name: '我爱漫画', lang: 'zh', version: 1 };
+    return { id: 200005, name: '我爱漫画', lang: 'zh', version: 2 };
+  },
+
+  /** v2 筛选器声明（对齐 .kt Filters.kt：Header + TagFilter + AreaFilter + StatusFilter，全静态） */
+  fetchFilterList: function () {
+    var tags = ['全部', '恋爱', '古风', '校园', '奇幻', '大女主', '治愈', '穿越',
+      '励志', '爆笑', '萌系', '玄幻', '日常', '都市', '彩虹', '灵异', '悬疑', '少年'];
+    var tagOptions = [];
+    for (var i = 0; i < tags.length; i++) {
+      tagOptions.push({ label: tags[i], value: tags[i] });
+    }
+    return Promise.resolve([
+      { type: 'header', key: '', title: '关键词搜索时不使用筛选' },
+      { type: 'select', key: 'tag', title: '题材', def: '全部', options: tagOptions },
+      {
+        type: 'select', key: 'area', title: '地区', def: '-1',
+        options: [
+          { label: '全部', value: '-1' },
+          { label: '国产漫画', value: '1' },
+          { label: '日本漫画', value: '2' },
+          { label: '韩国漫画', value: '3' },
+          { label: '欧美漫画', value: '5' },
+          { label: '其他漫画', value: '7' },
+          { label: '日韩小说', value: '8' }
+        ]
+      },
+      {
+        type: 'select', key: 'status', title: '进度', def: '-1',
+        options: [
+          { label: '全部', value: '-1' },
+          { label: '最新', value: 'last' },
+          { label: '连载中', value: '0' },
+          { label: '已完结', value: '1' }
+        ]
+      }
+    ]);
   },
 
   reqHeaders: function () {
@@ -156,18 +196,16 @@ var source = {
     return out;
   },
 
-  fetchPopularManga: function (page) {
+  /** /booklist 通用列表（v2 对齐 .kt getBookList：tag/area/end(+last) 全参构造） */
+  getBookList: function (page, tag, area, status) {
     var self = this;
-    return this.http(BASE + '/rank').then(function (r) {
-      var out = self.parseList(parseHtml(r.body));
-      mochen.log('rank ok: ' + out.length + ' 条（单页）');
-      return { mangas: out, hasNextPage: false };
-    });
-  },
-
-  fetchLatestUpdates: function (page) {
-    var self = this;
-    return this.http(BASE + '/booklist?last=1&page=' + page).then(function (r) {
+    var last = status === 'last';
+    var url = BASE + '/booklist?tag=' + encodeURIComponent(tag) +
+      '&area=' + encodeURIComponent(area) +
+      '&end=' + encodeURIComponent(last ? '-1' : status) +
+      (last ? '&last=1' : '') +
+      '&page=' + page;
+    return this.http(url).then(function (r) {
       var doc = parseHtml(r.body);
       var out = self.parseList(doc);
       // 翻页判停：页面存在 page=N+1 之外的更大页码链接则还有下一页
@@ -180,19 +218,42 @@ var source = {
           break;
         }
       }
-      mochen.log('booklist ok: ' + out.length + ' 条' + (hasNext ? '，有下一页' : '，末页'));
+      mochen.log('booklist ok(' + tag + '/' + area + '/' + status + ' p' + page +
+        '): ' + out.length + ' 条' + (hasNext ? '，有下一页' : '，末页'));
       return { mangas: out, hasNextPage: hasNext };
     });
   },
 
-  fetchSearchManga: function (page, query) {
+  fetchPopularManga: function (page) {
     var self = this;
-    return this.http(BASE + '/search?keyword=' + encodeURIComponent(String(query).trim()))
-      .then(function (r) {
-        var out = self.parseList(parseHtml(r.body));
-        mochen.log('search ok: ' + out.length + ' 条（单页）');
-        return { mangas: out, hasNextPage: false };
-      });
+    return this.http(BASE + '/rank').then(function (r) {
+      var out = self.parseList(parseHtml(r.body));
+      mochen.log('rank ok: ' + out.length + ' 条（单页）');
+      return { mangas: out, hasNextPage: false };
+    });
+  },
+
+  /** 最新 = booklist 的「最新」进度（.kt getLatestMangaList：tag=全部/area=-1/status=last） */
+  fetchLatestUpdates: function (page) {
+    return this.getBookList(page, '全部', '-1', 'last');
+  },
+
+  /** v2 搜索 + 筛选（对齐 .kt getSearchMangaList）：
+   *  有关键词 → /search?keyword= 单页（忽略筛选）；
+   *  空关键词 → getBookList(page, 题材, 地区, 进度) */
+  fetchSearchManga: function (page, query, filters) {
+    var self = this;
+    var q = String(query || '').trim();
+    if (q) {
+      return this.http(BASE + '/search?keyword=' + encodeURIComponent(q))
+        .then(function (r) {
+          var out = self.parseList(parseHtml(r.body));
+          mochen.log('search ok: ' + out.length + ' 条（单页）');
+          return { mangas: out, hasNextPage: false };
+        });
+    }
+    var f = filters || {};
+    return this.getBookList(page, f.tag || '全部', f.area || '-1', f.status || '-1');
   },
 
   detailHtml: function (url) {

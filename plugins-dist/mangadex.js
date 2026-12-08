@@ -1,11 +1,16 @@
 /**
- * MangaDex (api.mangadex.org) — 墨痕 JS 插件（v0.6）
+ * MangaDex (api.mangadex.org) — 墨痕 JS 插件（v2）
  * 从原生 MangaDexSource.ets 移植（JSON API，无需鉴权）：
  *  - 列表: /manga?limit=20&offset&order[followedCount|latestUploadedChapter|relevance]=desc
  *  - 详情: /manga/{id}?includes[]=cover_art&includes[]=author
  *  - 章节: /manga/{id}/feed?limit=500&offset（翻页拉全，guard 20）+ zh/zh-hk/en
  *  - 页面: /at-home/server/{chapterId} -> baseUrl + data|dataSaver
  *  - 封面: uploads.mangadex.org/covers/{mangaId}/{fileName}.256.jpg
+ * v2 契约（对齐 keiyoushi .kt Filters.kt，务实子集，Group/TriState 不支持）：
+ *  - fetchFilterList() 静态声明：作者 text + 仅有可用章节 checkbox +
+ *    内容分级/连载状态/排序 select（.kt 为 CheckBoxGroup/SortFilter，此处展平单选）
+ *  - fetchSearchManga 接 filters：作者名经 /author?name= 解析 UUID（精确名优先，
+ *    .kt 同款缓存）→ authorOrArtist；排序默认 relevance（.kt Selection(5)）
  * 约定：脚本顶层定义 source 对象；方法集与 CatalogueSource 对齐。
  */
 
@@ -110,6 +115,36 @@ function uuidFromUrl(url) {
   return parts[parts.length - 1];
 }
 
+/** 作者名 → MangaDex UUID 缓存（.kt ConcurrentHashMap 同款语义） */
+var authorIdCache = {};
+
+function resolveAuthorId(self, name) {
+  var key = name.toLowerCase();
+  if (authorIdCache[key]) {
+    return Promise.resolve(authorIdCache[key]);
+  }
+  return self.httpJson(API + '/author?limit=20&name=' + encodeURIComponent(name))
+    .then(function (raw) {
+      var data = (raw && raw.data) || [];
+      var hit = null;
+      for (var i = 0; i < data.length; i++) {
+        var attrs = data[i].attributes || {};
+        if (typeof attrs.name === 'string' && attrs.name.toLowerCase() === key) {
+          hit = data[i];
+          break;
+        }
+      }
+      if (!hit && data.length > 0) {
+        hit = data[0];
+      }
+      if (!hit) {
+        throw new Error('未找到作者: ' + name);
+      }
+      authorIdCache[key] = hit.id;
+      return hit.id;
+    });
+}
+
 function entityToManga(entity) {
   return {
     url: 'https://mangadex.org/title/' + entity.id,
@@ -120,7 +155,46 @@ function entityToManga(entity) {
 
 var source = {
   meta: function () {
-    return { id: 200002, name: 'MangaDex', lang: 'multi', version: 1 };
+    return { id: 200002, name: 'MangaDex', lang: 'multi', version: 2 };
+  },
+
+  /** v2 筛选器声明（.kt Filters.kt 务实子集，全静态） */
+  fetchFilterList: function () {
+    return Promise.resolve([
+      { type: 'text', key: 'author', title: '作者', def: '', hint: '作者名，如 ONE、峰浪りょう' },
+      { type: 'checkbox', key: 'hasChapters', title: '仅有可用章节', def: false },
+      {
+        type: 'select', key: 'contentRating', title: '内容分级', def: 'safe,suggestive',
+        options: [
+          { label: '常规', value: 'safe,suggestive' },
+          { label: '含成人向', value: 'safe,suggestive,erotica' },
+          { label: '全部（含限制级）', value: 'safe,suggestive,erotica,pornographic' }
+        ]
+      },
+      {
+        type: 'select', key: 'status', title: '连载状态', def: '',
+        options: [
+          { label: '全部', value: '' },
+          { label: '连载中', value: 'ongoing' },
+          { label: '已完结', value: 'completed' },
+          { label: '休刊', value: 'hiatus' },
+          { label: '已腰斩', value: 'cancelled' }
+        ]
+      },
+      {
+        type: 'select', key: 'sort', title: '排序', def: 'relevance',
+        options: [
+          { label: '字母序', value: 'title' },
+          { label: '最新上传', value: 'latestUploadedChapter' },
+          { label: '关注数', value: 'followedCount' },
+          { label: '创建时间', value: 'createdAt' },
+          { label: '更新时间', value: 'updatedAt' },
+          { label: '相关度', value: 'relevance' },
+          { label: '年份', value: 'year' },
+          { label: '评分', value: 'rating' }
+        ]
+      }
+    ]);
   },
 
   reqHeaders: function () {
@@ -194,14 +268,46 @@ var source = {
       '&includes[]=cover_art&contentRating[]=safe&contentRating[]=suggestive');
   },
 
-  fetchSearchManga: function (page, query) {
+  /** v2 搜索 + 筛选（对齐 .kt getSearchMangaList）：
+   *  作者 text → /author 解析 UUID → authorOrArtist（精确名优先，缓存）；
+   *  分级/状态/排序/仅有可用章节 → 对应查询参数；排序默认 relevance */
+  fetchSearchManga: function (page, query, filters) {
+    var self = this;
+    var q = String(query || '').trim();
+    var f = filters || {};
     var offset = (page - 1) * PAGE_SIZE;
-    return this.fetchMangaList(API + '/manga?limit=' + PAGE_SIZE + '&offset=' + offset +
-      '&title=' + encodeURIComponent(query) +
-      '&order[relevance]=desc&includes[]=cover_art' +
+    var sort = String(f.sort || 'relevance');
+    var ratings = String(f.contentRating || 'safe,suggestive').split(',');
+    var url = API + '/manga?limit=' + PAGE_SIZE + '&offset=' + offset +
+      '&order[' + encodeURIComponent(sort) + ']=desc&includes[]=cover_art' +
       '&availableTranslatedLanguage[]=zh&availableTranslatedLanguage[]=zh-hk' +
-      '&availableTranslatedLanguage[]=en' +
-      '&contentRating[]=safe&contentRating[]=suggestive');
+      '&availableTranslatedLanguage[]=en';
+    for (var i = 0; i < ratings.length; i++) {
+      var r = ratings[i].trim();
+      if (r !== '') {
+        url += '&contentRating[]=' + r;
+      }
+    }
+    var status = String(f.status || '');
+    if (status !== '') {
+      url += '&status[]=' + encodeURIComponent(status);
+    }
+    if (f.hasChapters === true) {
+      url += '&hasAvailableChapters=true';
+    }
+    if (q !== '') {
+      url += '&title=' + encodeURIComponent(q);
+    }
+    var author = String(f.author || '').trim();
+    var ready = author !== ''
+      ? resolveAuthorId(this, author).then(function (id) {
+        return url + '&authorOrArtist=' + id;
+      })
+      : Promise.resolve(url);
+    return ready.then(function (u) {
+      mochen.log('search url: ' + u.replace(API, ''));
+      return self.fetchMangaList(u);
+    });
   },
 
   fetchMangaDetails: function (manga) {

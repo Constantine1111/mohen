@@ -9,6 +9,13 @@
  *    必须逐路径段 encodeURIComponent，否则请求行非法
  *  - 搜索结果无封面，用 magDate 目录拼首页缩略图兜底（aazzmpic-l）
  *  - 无 CF，GET 可直连
+ * v2（v0.9.3 筛选，对齐 .kt Filters.kt）：
+ *  - fetchFilterList() 静态声明：Header「筛选条件（搜索关键字时无效）」+
+ *    分类 TypeFilter（女装服饰6/美妆美发8/时尚男士9/娱乐明星10/手工制作127/居家生活168，
+ *    .kt 默认首项）+ 品牌 BrandFilter（全部''/36/48/51/53/65/84/109/121/149/155/178/
+ *    214/357/361/386/395/400/349，.kt 静态 19 项）
+ *  - fetchSearchManga 接 filters：空关键词 → lists.php?c={分类}&m={品牌}&p=&s=20
+ *    （magazine[]，实测 20 条/页）；有关键词 → search.php?k=&p=&s=20（筛选无效）
  */
 
 var API = 'https://android2026.zazhimi.net/api';
@@ -74,7 +81,49 @@ var pageListCache = {};
 
 var source = {
   meta: function () {
-    return { id: 200006, name: '杂志迷', lang: 'zh', version: 1 };
+    return { id: 200006, name: '杂志迷', lang: 'zh', version: 2 };
+  },
+
+  /** v2 筛选器声明（对齐 .kt Filters.kt：Header + TypeFilter + BrandFilter，全静态） */
+  fetchFilterList: function () {
+    return Promise.resolve([
+      { type: 'header', key: '', title: '筛选条件（搜索关键字时无效）' },
+      {
+        type: 'select', key: 'type', title: '分类', def: '6',
+        options: [
+          { label: '女装服饰', value: '6' },
+          { label: '美妆美发', value: '8' },
+          { label: '时尚男士', value: '9' },
+          { label: '娱乐明星', value: '10' },
+          { label: '手工制作', value: '127' },
+          { label: '居家生活', value: '168' }
+        ]
+      },
+      {
+        type: 'select', key: 'brand', title: '品牌', def: '',
+        options: [
+          { label: '全部', value: '' },
+          { label: 'BeasUp', value: '36' },
+          { label: '美的', value: '48' },
+          { label: 'VoCE', value: '51' },
+          { label: 'MAQUIA', value: '53' },
+          { label: 'nail venus', value: '65' },
+          { label: 'ageha', value: '84' },
+          { label: 'NAIL MAX', value: '109' },
+          { label: 'Nail Up', value: '121' },
+          { label: 'ar', value: '149' },
+          { label: 'TOMOTOMO', value: '155' },
+          { label: 'CHOKiCHOKi', value: '178' },
+          { label: 'springヘア&ビューティー', value: '214' },
+          { label: '美ST', value: '357' },
+          { label: 'LDK the Beauty', value: '361' },
+          { label: 'preppy', value: '386' },
+          { label: 'Nail Ex', value: '395' },
+          { label: 'HAIR MODE', value: '400' },
+          { label: '其他美容美甲画册', value: '349' }
+        ]
+      }
+    ]);
   },
 
   reqHeaders: function () {
@@ -142,18 +191,30 @@ var source = {
     return this.fetchPopularManga(page);
   },
 
-  fetchSearchManga: function (page, query) {
+  /** v2 搜索 + 筛选（对齐 .kt getSearchMangaList）：
+   *  空关键词 → lists.php?c={分类}&m={品牌}&p=&s=20（magazine[]）；
+   *  有关键词 → search.php?k=&p=&s=20（筛选无效） */
+  fetchSearchManga: function (page, query, filters) {
     var self = this;
-    return this.http(API + '/search.php?k=' + encodeURIComponent(String(query).trim()) +
-      '&p=' + page).then(function (r) {
+    var q = String(query || '').trim();
+    var url;
+    if (q) {
+      url = API + '/search.php?k=' + encodeURIComponent(q) + '&p=' + page + '&s=20';
+    } else {
+      var f = filters || {};
+      url = API + '/lists.php?c=' + encodeURIComponent(f.type || '6') +
+        '&m=' + encodeURIComponent(f.brand || '') + '&p=' + page + '&s=20';
+    }
+    return this.http(url).then(function (r) {
       var raw = JSON.parse(r.body);
       var list = raw && raw.magazine ? raw.magazine : [];
       var out = [];
       for (var i = 0; i < list.length; i++) {
         out.push(self.toManga(list[i]));
       }
-      mochen.log('search ok: ' + out.length + ' 条');
-      return { mangas: out, hasNextPage: out.length >= 10 };
+      mochen.log('search ok(' + (q ? 'k=' + q : 'c=' + (filters && filters.type || '6') +
+        '/m=' + (filters && filters.brand || '') + ')') + '): ' + out.length + ' 条');
+      return { mangas: out, hasNextPage: out.length >= (q ? 10 : 20) };
     });
   },
 

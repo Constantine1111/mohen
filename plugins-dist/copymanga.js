@@ -22,6 +22,12 @@
  * 服务端明确拒绝）→ 直抛真实 message 不轮换（避免火上浇油）。
  * 已知限制：未登录读不了付费/锁定章节（is_lock/is_vip），返回空页面由 UI 提示；
  * API 限频约 15 次/分钟；当前 copy2000 处于 IP 黑名单（210），解封后即可用。
+ * v2 契约（对齐 keiyoushi .kt Filters.kt）：
+ *  - fetchFilterList() 静态声明：Header「输入关键字搜索时，筛选不会生效」+
+ *    排序 select（.kt SortFilter 展平：2 字段 × 升降符号内嵌 value，4 选项，
+ *    def '-datetime_updated' = .kt Selection(0, false)）+ 题材 select（21 静态）
+ *  - fetchSearchManga 接 filters：空 q → GET /api/v3/comics?ordering&theme&limit&offset
+ *    （.kt getComics 同款，theme 为空不传参）；有 q → 走原搜索端点（筛选不生效）
  */
 
 var CP_API_MIRRORS = [
@@ -72,7 +78,49 @@ function throttledRequest(fn) {
 
 var source = {
   meta: function () {
-    return { id: 200003, name: '拷贝漫画', lang: 'zh', version: 1 };
+    return { id: 200003, name: '拷贝漫画', lang: 'zh', version: 2 };
+  },
+
+  /** v2 筛选器声明（.kt Filters.kt：Header + SortFilter(展平 4 选项) + ThemeFilter 21 项，全静态） */
+  fetchFilterList: function () {
+    return Promise.resolve([
+      { type: 'header', key: '', title: '输入关键字搜索时，筛选不会生效' },
+      {
+        type: 'select', key: 'sort', title: '排序', def: '-datetime_updated',
+        options: [
+          { label: '更新时间（新→旧）', value: '-datetime_updated' },
+          { label: '更新时间（旧→新）', value: 'datetime_updated' },
+          { label: '热度（高→低）', value: '-popular' },
+          { label: '热度（低→高）', value: 'popular' }
+        ]
+      },
+      {
+        type: 'select', key: 'theme', title: '题材', def: '',
+        options: [
+          { label: '全部', value: '' },
+          { label: '爱情', value: 'aiqing' },
+          { label: '欢乐向', value: 'huanlexiang' },
+          { label: '冒险', value: 'maoxian' },
+          { label: '奇幻', value: 'qihuan' },
+          { label: '百合', value: 'baihe' },
+          { label: '校园', value: 'xiaoyuan' },
+          { label: '科幻', value: 'kehuan' },
+          { label: '东方', value: 'dongfang' },
+          { label: '耽美', value: 'danmei' },
+          { label: '格斗', value: 'gedou' },
+          { label: 'TL', value: 'teenslove' },
+          { label: '生活', value: 'shenghuo' },
+          { label: '轻小说', value: 'qingxiaoshuo' },
+          { label: '其他', value: 'qita' },
+          { label: '悬疑', value: 'xuanyi' },
+          { label: '萌系', value: 'mengxi' },
+          { label: '神鬼', value: 'shengui' },
+          { label: '职场', value: 'zhichang' },
+          { label: '治愈', value: 'zhiyu' },
+          { label: '节操', value: 'jiecao' }
+        ]
+      }
+    ]);
   },
 
   /** 图片请求头（mangafun CDN 无防盗链，桌面 UA 即可；导入时被采集） */
@@ -161,10 +209,24 @@ var source = {
       '&offset=' + offset, false);
   },
 
-  fetchSearchManga: function (page, query) {
+  /** v2 搜索 + 筛选（对齐 .kt getSearchMangaList）：
+   *  空 q → /api/v3/comics?ordering（含符号）&theme&limit&offset（.kt getComics）；
+   *  有 q → 原搜索端点（筛选不生效，.kt Header 同款提示） */
+  fetchSearchManga: function (page, query, filters) {
+    var q = String(query || '').trim();
     var offset = (page - 1) * CP_PAGE_SIZE;
-    return this.fetchMangas('/api/v3/search/comic?limit=' + CP_PAGE_SIZE +
-      '&offset=' + offset + '&q=' + encodeURIComponent(String(query).trim()) + '&platform=2', false);
+    if (q !== '') {
+      return this.fetchMangas('/api/v3/search/comic?limit=' + CP_PAGE_SIZE +
+        '&offset=' + offset + '&q=' + encodeURIComponent(q) + '&platform=2', false);
+    }
+    var f = filters || {};
+    var ordering = String(f.sort || '-datetime_updated');
+    var theme = String(f.theme || '');
+    var path = '/api/v3/comics?ordering=' + encodeURIComponent(ordering) +
+      (theme !== '' ? '&theme=' + encodeURIComponent(theme) : '') +
+      '&limit=' + CP_PAGE_SIZE + '&offset=' + offset;
+    mochen.log('filter browse: ' + path);
+    return this.fetchMangas(path, false);
   },
 
   fetchMangaDetails: function (manga) {

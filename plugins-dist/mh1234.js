@@ -8,6 +8,14 @@
  *  - 阅读链: 章节页 302 到 /go/{token}，页面内 replace("https://reader.hqread.cc/r/{token}")
  *    跳阅读器域，img.reader-image 的 data-src 为带签名 CDN 图（全页一次带回）
  *  - 站点无 CF，curl/netstack 指纹可直连（区别于 90mh/copymanga）
+ * v2（v0.9.3 筛选，对齐 .kt MH1234.kt supportsFilterFetching）：
+ *  - fetchFilterList()：题材动态抓取（GET /category/ 解析首个 .filter-group 的
+ *    a.filter-tag（101 项，tags 段 id；.kt 取尾段已失效），失败降级为 状态+排序；
+ *    label=文本/value=href 末段 id，含「全部」0，共 107 项，会话缓存；
+ *    失败降级为仅 状态+排序，零影响）+ 状态（全部0/连载1/完结2）+
+ *    排序（最新id/热门hits/更新addtime）
+ *  - fetchSearchManga 接 filters：空关键词 → /category/tags/{题材}/finish/{状态}/order/{排序}
+ *    [/page/N]（实测有效）；有关键词 → /search/{q}[/page/N]（筛选无效）
  * 约定：脚本顶层定义 source 对象；方法集与 CatalogueSource 对齐。
  */
 
@@ -68,6 +76,9 @@ var detailCache = {};
 /** 阅读页结构+图片缓存（10 分钟；签名 URL 有时效） */
 var pageListCache = {};
 
+/** v2 动态题材缓存（/category/ a.filter-tag，会话级） */
+var genreCache = null;
+
 function cacheGet(url) {
   var entry = detailCache[url];
   if (entry && Date.now() - entry.at < 300000) {
@@ -78,7 +89,65 @@ function cacheGet(url) {
 
 var source = {
   meta: function () {
-    return { id: 100102, name: '漫画1234', lang: 'zh', version: 1 };
+    return { id: 100102, name: '漫画1234', lang: 'zh', version: 2 };
+  },
+
+  /** v2 筛选器声明（对齐 .kt：题材动态 + 状态 + 排序；题材抓取失败降级为仅 状态+排序） */
+  fetchFilterList: function () {
+    var buildDefs = function (genres) {
+      var defs = [];
+      if (genres && genres.length) {
+        defs.push({ type: 'select', key: 'genre', title: '题材', def: genres[0].value, options: genres });
+      }
+      defs.push({
+        type: 'select', key: 'status', title: '状态', def: '0',
+        options: [
+          { label: '全部', value: '0' },
+          { label: '连载', value: '1' },
+          { label: '完结', value: '2' }
+        ]
+      });
+      defs.push({
+        type: 'select', key: 'sort', title: '排序', def: 'id',
+        options: [
+          { label: '最新', value: 'id' },
+          { label: '热门', value: 'hits' },
+          { label: '更新', value: 'addtime' }
+        ]
+      });
+      return defs;
+    };
+    if (genreCache) {
+      return Promise.resolve(buildDefs(genreCache));
+    }
+    return this.http(BASE + '/category/').then(function (r) {
+      var doc = parseHtml(r.body);
+      // 题材组 = 首个 .filter-group（状态/排序组的 a.filter-tag 同类名但值在
+      // finish/order 段，混入会污染题材表；.kt substringAfterLast("/") 在当前站点
+      // 已失效——105 个锚点都取到排序值 hits，此处取 tags 段的 id 修正）
+      var group = firstOf(doc, '.filter-group');
+      var tags = group ? group.querySelectorAll('a.filter-tag') : doc.querySelectorAll('a.filter-tag');
+      var genres = [];
+      var seen = {};
+      for (var i = 0; i < tags.length; i++) {
+        var label = elText(tags[i]);
+        var href = tags[i].getAttribute('href') || '';
+        // href 形如 /category/tags/{id}/finish/{status}/order/{sort}，取 tags 段的 id
+        var m = href.match(/\/tags\/([^/?#]+)/);
+        var id = m ? m[1] : '';
+        if (!label || !id || seen[id]) {
+          continue;
+        }
+        seen[id] = true;
+        genres.push({ label: label, value: id });
+      }
+      genreCache = genres;
+      mochen.log('genres ok: ' + genres.length + ' 项');
+      return buildDefs(genres);
+    }).catch(function (e) {
+      mochen.log('题材抓取失败，降级为 状态+排序: ' + String((e && e.message) || e));
+      return buildDefs(null);
+    });
   },
 
   reqHeaders: function () {
@@ -166,8 +235,22 @@ var source = {
     return this.fetchList('/category/order/addtime' + (page > 1 ? '/page/' + page : ''));
   },
 
-  fetchSearchManga: function (page, query) {
-    return this.fetchList('/search/' + encodeURIComponent(query) + (page > 1 ? '/page/' + page : ''));
+  /** v2 搜索 + 筛选（对齐 .kt getSearchMangaList）：
+   *  有关键词 → /search/{q}[/page/N]（筛选无效）；
+   *  空关键词 → /category/tags/{题材}/finish/{状态}/order/{排序}[/page/N] */
+  fetchSearchManga: function (page, query, filters) {
+    var q = String(query || '').trim();
+    if (q) {
+      return this.fetchList('/search/' + encodeURIComponent(q) + (page > 1 ? '/page/' + page : ''));
+    }
+    var f = filters || {};
+    var genre = f.genre || '0';
+    var status = f.status || '0';
+    var sort = f.sort || 'id';
+    return this.fetchList('/category/tags/' + encodeURIComponent(genre) +
+      '/finish/' + encodeURIComponent(status) +
+      '/order/' + encodeURIComponent(sort) +
+      (page > 1 ? '/page/' + page : ''));
   },
 
   detailHtml: function (url) {

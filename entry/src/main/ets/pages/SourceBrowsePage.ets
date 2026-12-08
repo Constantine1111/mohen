@@ -17,6 +17,103 @@ import { FilterDef, FilterOption, MangasPage, SManga } from '../model/SourceMode
 import { CatalogueSource } from '../source/CatalogueSource';
 import { SourceManager } from '../source/SourceManager';
 
+/**
+ * 单个筛选条目（子组件修复 @Builder 按值传参不随状态刷新的问题）：
+ * @Prop fd 声明 + @Link values 整表双向绑定，写值时整体替换 Record 驱动刷新。
+ * select → 单选 chips（key 含选中态强制重建）；checkbox → 勾选行；
+ * text → 输入框；header → 分组标题；separator → 分隔线。
+ */
+@Component
+struct FilterItemView {
+  @Prop fd: FilterDef;
+  @Link values: Record<string, Object>;
+
+  private setValue(key: string, value: Object): void {
+    const next: Record<string, Object> = {};
+    const keys: string[] = Object.keys(this.values);
+    for (const k of keys) {
+      next[k] = this.values[k];
+    }
+    next[key] = value;
+    this.values = next;
+  }
+
+  build() {
+    if (this.fd.type === 'header') {
+      Text(this.fd.title)
+        .fontSize(15)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+        .width('100%')
+    } else if (this.fd.type === 'separator') {
+      Divider()
+        .color($r('app.color.divider'))
+        .width('100%')
+    } else if (this.fd.type === 'checkbox') {
+      Row({ space: 10 }) {
+        Checkbox()
+          .select(this.values[this.fd.key] === true)
+          .selectedColor($r('app.color.accent'))
+          .width(22)
+          .height(22)
+          .onChange((checked: boolean) => {
+            this.setValue(this.fd.key, checked);
+          })
+        Text(this.fd.title)
+          .fontSize(14)
+          .fontColor($r('app.color.text_primary'))
+      }
+      .width('100%')
+    } else if (this.fd.type === 'text') {
+      Column({ space: 8 }) {
+        Text(this.fd.title)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+        TextInput({ placeholder: this.fd.hint === '' ? this.fd.title : this.fd.hint,
+          text: filterTextValue(this.values, this.fd.key) })
+          .onChange((v: string) => {
+            this.setValue(this.fd.key, v);
+          })
+          .height(40)
+          .fontSize(14)
+          .backgroundColor($r('app.color.card_bg'))
+          .borderRadius(10)
+          .padding({ left: 12, right: 12 })
+          .width('100%')
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+    } else {
+      Column({ space: 8 }) {
+        Text(this.fd.title)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.fd.options, (opt: FilterOption) => {
+            Text(opt.label)
+              .fontSize(13)
+              .fontColor(this.values[this.fd.key] === opt.value
+                ? Color.White : $r('app.color.text_primary'))
+              .backgroundColor(this.values[this.fd.key] === opt.value
+                ? $r('app.color.accent') : $r('app.color.card_bg'))
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .margin({ right: 8, bottom: 8 })
+              .borderRadius(14)
+              .onClick(() => {
+                this.setValue(this.fd.key, opt.value);
+              })
+          }, (opt: FilterOption) => `${this.fd.key}-${opt.value}-${this.values[this.fd.key] === opt.value}`)
+        }
+        .width('100%')
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+    }
+  }
+}
+
 @Component
 struct SourceBrowsePage {
   @State sourceId: number = 0;
@@ -104,17 +201,6 @@ struct SourceBrowsePage {
     return false;
   }
 
-  /** 写入一个筛选值（整体替换 Record 触发刷新） */
-  private setFilterValue(key: string, value: Object): void {
-    const next: Record<string, Object> = {};
-    const keys: string[] = Object.keys(this.filterValues);
-    for (const k of keys) {
-      next[k] = this.filterValues[k];
-    }
-    next[key] = value;
-    this.filterValues = next;
-  }
-
   /** 重置全部筛选为默认值（面板保持打开，对齐 Mihon onReset） */
   private resetFilters(): void {
     this.filterValues = defaultFilterValues(this.filterDefs);
@@ -136,9 +222,16 @@ struct SourceBrowsePage {
       : src.fetchPopularManga(pageNum);
   }
 
+  /** 加载中收到重载请求时挂起，结束后补跑（修复竞态下静默丢弃筛选/搜索） */
+  private pendingReload: boolean = false;
+
   private resetAndLoad(): void {
     const src: CatalogueSource | null = this.source;
-    if (src === null || this.loading) {
+    if (src === null) {
+      return;
+    }
+    if (this.loading) {
+      this.pendingReload = true;
       return;
     }
     this.loading = true;
@@ -157,6 +250,10 @@ struct SourceBrowsePage {
       })
       .finally(() => {
         this.loading = false;
+        if (this.pendingReload) {
+          this.pendingReload = false;
+          this.resetAndLoad();
+        }
       });
   }
 
@@ -341,7 +438,7 @@ struct SourceBrowsePage {
     .width('100%')
     .padding({ left: 16, right: 16, bottom: 10 })
     .bindSheet(this.filterSheetVisible, this.filterSheetBuilder(),
-      { detents: [SheetSize.MEDIUM, SheetSize.LARGE], dragBar: true, showClose: true })
+      { detents: [SheetSize.MEDIUM, SheetSize.LARGE], dragBar: true, showClose: false })
   }
 
   /** 筛选面板（对齐 Mihon SourceFilterDialog）：顶部常驻 重置|筛选，条目按类型渲染 */
@@ -366,6 +463,14 @@ struct SourceBrowsePage {
             this.filterSheetVisible = false;
             this.resetAndLoad();
           })
+        Text('✕')
+          .fontSize(15)
+          .fontColor($r('app.color.text_secondary'))
+          .margin({ left: 14 })
+          .padding({ left: 8, right: 4, top: 10, bottom: 10 })
+          .onClick(() => {
+            this.filterSheetVisible = false;
+          })
       }
       .width('100%')
       .padding({ left: 12, right: 12, top: 4, bottom: 4 })
@@ -377,7 +482,7 @@ struct SourceBrowsePage {
       Scroll() {
         Column({ space: 16 }) {
           ForEach(this.filterDefs, (fd: FilterDef) => {
-            this.filterItemBuilder(fd)
+            FilterItemView({ fd: fd, values: this.filterValues })
           }, (fd: FilterDef) => `fdef-${fd.type}-${fd.key}-${fd.title}`)
         }
         .width('100%')
@@ -393,84 +498,6 @@ struct SourceBrowsePage {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
-  }
-
-  /** 单个筛选条目：select → 单选 chips；checkbox → 勾选行；text → 输入框；
-   *  header → 分组标题；separator → 分隔线（对齐 Mihon FilterItem 渲染分支） */
-  @Builder
-  filterItemBuilder(fd: FilterDef) {
-    if (fd.type === 'header') {
-      Text(fd.title)
-        .fontSize(15)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_primary'))
-        .width('100%')
-    } else if (fd.type === 'separator') {
-      Divider()
-        .color($r('app.color.divider'))
-        .width('100%')
-    } else if (fd.type === 'checkbox') {
-      Row({ space: 10 }) {
-        Checkbox()
-          .select(this.filterValues[fd.key] === true)
-          .selectedColor($r('app.color.accent'))
-          .width(22)
-          .height(22)
-          .onChange((checked: boolean) => {
-            this.setFilterValue(fd.key, checked);
-          })
-        Text(fd.title)
-          .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
-      }
-      .width('100%')
-    } else if (fd.type === 'text') {
-      Column({ space: 8 }) {
-        Text(fd.title)
-          .fontSize(14)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
-        TextInput({ placeholder: fd.hint === '' ? fd.title : fd.hint,
-          text: filterTextValue(this.filterValues, fd.key) })
-          .onChange((v: string) => {
-            this.setFilterValue(fd.key, v);
-          })
-          .height(40)
-          .fontSize(14)
-          .backgroundColor($r('app.color.card_bg'))
-          .borderRadius(10)
-          .padding({ left: 12, right: 12 })
-          .width('100%')
-      }
-      .alignItems(HorizontalAlign.Start)
-      .width('100%')
-    } else {
-      Column({ space: 8 }) {
-        Text(fd.title)
-          .fontSize(14)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
-        Flex({ wrap: FlexWrap.Wrap }) {
-          ForEach(fd.options, (opt: FilterOption) => {
-            Text(opt.label)
-              .fontSize(13)
-              .fontColor(this.filterValues[fd.key] === opt.value
-                ? Color.White : $r('app.color.text_primary'))
-              .backgroundColor(this.filterValues[fd.key] === opt.value
-                ? $r('app.color.accent') : $r('app.color.card_bg'))
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .margin({ right: 8, bottom: 8 })
-              .borderRadius(14)
-              .onClick(() => {
-                this.setFilterValue(fd.key, opt.value);
-              })
-          }, (opt: FilterOption) => `${fd.key}-${opt.value}`)
-        }
-        .width('100%')
-      }
-      .alignItems(HorizontalAlign.Start)
-      .width('100%')
-    }
   }
 
   @Builder
