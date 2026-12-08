@@ -4,6 +4,7 @@
  */
 
 import { picker } from '@kit.CoreFileKit';
+import { display } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { getDisabledSourceIds, setSourceEnabled } from '../data/MangaRepository';
@@ -26,6 +27,8 @@ struct SourceManagePage {
   @State prefsTargetId: number = -1;
   @State prefsTargetName: string = '';
   @State prefsLoading: boolean = false;
+  /** 字段滚动区高度上限（vp，按屏幕高度自适应，v0.8.2 小屏修复） */
+  private prefsScrollMaxVp: number = 320;
   private pathStack: NavPathStack = new NavPathStack();
 
   aboutToAppear(): void {
@@ -84,6 +87,8 @@ struct SourceManagePage {
       this.prefsValues = values;
       this.prefsTargetId = id;
       this.prefsTargetName = name;
+      const disp: display.Display = display.getDefaultDisplaySync();
+      this.prefsScrollMaxVp = Math.floor(px2vp(disp.height) * 0.55);
       this.prefsOpen = true;
     } finally {
       this.prefsLoading = false;
@@ -265,7 +270,7 @@ struct SourceManagePage {
         .width('100%')
         .height('100%')
 
-        // 源设置编辑弹层（v0.8）
+        // 源设置编辑弹层（v0.8；v0.8.2 小屏自适应：字段区可滚动，按钮常驻卡片底部）
         if (this.prefsOpen) {
           Column() {
             Column({ space: 14 }) {
@@ -273,50 +278,59 @@ struct SourceManagePage {
                 .fontSize(16)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_primary'))
-              ForEach(this.prefsFields, (f: PrefField, i: number) => {
-                Column({ space: 6 }) {
-                  Text(f.title)
-                    .fontSize(13)
-                    .fontColor($r('app.color.text_secondary'))
-                    .width('100%')
-                  if (f.hint !== '') {
-                    Text(f.hint)
-                      .fontSize(11)
-                      .fontColor($r('app.color.text_secondary'))
-                      .width('100%')
-                  }
-                  if (f.type === 'select' && f.options.length > 0) {
-                    Flex({ wrap: FlexWrap.Wrap }) {
-                      ForEach(f.options, (opt: PrefOption) => {
-                        Text(opt.label)
-                          .fontSize(13)
-                          .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-                          .borderRadius(14)
-                          .backgroundColor(this.prefsValues[i] === opt.value
-                            ? $r('app.color.accent') : $r('app.color.page_bg'))
-                          .fontColor(this.prefsValues[i] === opt.value
-                            ? Color.White : $r('app.color.text_secondary'))
-                          .margin({ right: 8, bottom: 8 })
-                          .onClick(() => {
-                            this.prefsValues[i] = opt.value;
+              Scroll() {
+                Column({ space: 14 }) {
+                  ForEach(this.prefsFields, (f: PrefField, i: number) => {
+                    Column({ space: 6 }) {
+                      Text(f.title)
+                        .fontSize(13)
+                        .fontColor($r('app.color.text_secondary'))
+                        .width('100%')
+                      if (f.hint !== '') {
+                        Text(f.hint)
+                          .fontSize(11)
+                          .fontColor($r('app.color.text_secondary'))
+                          .width('100%')
+                      }
+                      if (f.type === 'select' && f.options.length > 0) {
+                        Flex({ wrap: FlexWrap.Wrap }) {
+                          ForEach(f.options, (opt: PrefOption) => {
+                            Text(opt.label)
+                              .fontSize(13)
+                              .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+                              .borderRadius(14)
+                              .backgroundColor(this.prefsValues[i] === opt.value
+                                ? $r('app.color.accent') : $r('app.color.page_bg'))
+                              .fontColor(this.prefsValues[i] === opt.value
+                                ? Color.White : $r('app.color.text_secondary'))
+                              .margin({ right: 8, bottom: 8 })
+                              .onClick(() => {
+                                this.prefsValues[i] = opt.value;
+                              })
+                          }, (opt: PrefOption) => `${f.key}-${opt.value}`)
+                        }
+                        .width('100%')
+                      } else {
+                        TextInput({ text: this.prefsValues[i], placeholder: f.def !== '' ? f.def : f.title })
+                          .fontSize(14)
+                          .height(44)
+                          .width('100%')
+                          .backgroundColor($r('app.color.page_bg'))
+                          .type(f.type === 'password' ? InputType.Password : InputType.Normal)
+                          .onChange((v: string) => {
+                            this.prefsValues[i] = v;
                           })
-                      }, (opt: PrefOption) => `${f.key}-${opt.value}`)
+                      }
                     }
                     .width('100%')
-                  } else {
-                    TextInput({ text: this.prefsValues[i], placeholder: f.def !== '' ? f.def : f.title })
-                      .fontSize(14)
-                      .height(44)
-                      .width('100%')
-                      .backgroundColor($r('app.color.page_bg'))
-                      .type(f.type === 'password' ? InputType.Password : InputType.Normal)
-                      .onChange((v: string) => {
-                        this.prefsValues[i] = v;
-                      })
-                  }
+                  }, (f: PrefField) => `pf-${f.key}`)
                 }
                 .width('100%')
-              }, (f: PrefField) => `pf-${f.key}`)
+              }
+              .width('100%')
+              .constraintSize({ maxHeight: this.prefsScrollMaxVp })
+              .edgeEffect(EdgeEffect.Fade)
+              .scrollBar(BarState.Auto)
 
               Row({ space: 10 }) {
                 Button('取消')
@@ -341,7 +355,7 @@ struct SourceManagePage {
               .margin({ top: 4 })
             }
             .width('86%')
-            .constraintSize({ maxWidth: 480 })
+            .constraintSize({ maxWidth: 480, maxHeight: '80%' })
             .padding({ left: 20, right: 20, top: 20, bottom: 20 })
             .backgroundColor($r('app.color.card_bg'))
             .borderRadius(16)

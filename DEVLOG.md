@@ -412,6 +412,15 @@ entry/src/main/ets/
 - **发布**：index.json bika version 1→2（ADR-11：id/file 不变只升版本）→ plugins-dist 同步；版本 0.8.1(1000801)；arkts_check 干净（仅 6 条固定 SDK 误报）+ build SUCCESS + 真机部署 Smoke PASS
 - **待真机验证**：插件仓库页 bika 更新（v1→v2）→ 源设置弹层看 6 字段（2 输入框+2 chips 组+2 带占位输入框）→ 切图片质量/分流即时生效
 
+### ✅ 已完成（2026-12-08，v0.8.2 源设置弹层小屏自适应——Pura X Max 16:10 阔屏修复）
+- **问题**（用户真机反馈）：哔咔 6 字段设置弹层在 Pura X Max（16:10，纵向 vp 少于常规 20:9 手机）超出屏高，保存按钮截在屏外，只能点空白处关闭丢失编辑
+- **修复**（SourceManagePage 弹层重构）：
+  - 字段区套 `Scroll`（edgeEffect Fade + scrollBar Auto），高度上限 `constraintSize({ maxHeight })` = 屏高 55%（`display.getDefaultDisplaySync().height` px → `px2vp` 换算，打开弹层时计算，任意分辨率自适应）
+  - 取消/保存按钮移出滚动区，常驻卡片底部；卡片整体 `constraintSize({ maxHeight: '80%' })` 兜底
+- **发布**：版本 0.8.2(1000802)；arkts_check 干净 + build SUCCESS + 真机部署 Smoke PASS
+- **待真机验证**：源管理 → 哔咔 → 设置：6 字段完整可见、字段区可滚、保存按钮可达
+
+
 ### 🚧 进行中（待真机回归清单）
 真机回归时按序验证（v0.5 离线冲刺全部为代码级完成，未经真机验证）：
 - [ ] **续读跳转**：重开已读过的章节应跳到上次位置并 toast「续读第 N 页」（用户操作中，待最终确认 toast）
