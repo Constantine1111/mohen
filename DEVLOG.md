@@ -542,6 +542,16 @@ entry/src/main/ets/
 - **待真机验证**：插件行点击弹菜单四项、源设置弹层（BrowsePage 内打开/保存/取消后再开）、Toggle 不误触菜单；阅读器点中间出菜单→点空白回全屏、三种阅读模式切换、方向锁定（竖屏/横屏进入生效、退出恢复）、菜单内滑杆/章节导航零回归
 
 
+### ✅ 已完成（2026-12-08，v0.9.5.1 详情页源信息——来源 + 源内标签展示）
+- **背景**：用户反馈详情页缺「源来源」与「源内相关标签」信息（Mihon 详情页有源 chip + genre 标签流）。
+- **数据链路（零迁移）**：`manga.sourceId`（DB `source_id`）+ `manga.genre`（DB `remote_genre`，JSON 字符串数组 `'["恋爱","喜剧"]'`，MangaDex/CopyManga/JS 适配器三链路均已落库）——只差 UI 没读。
+- **实现（MangaDetailPage）**：
+  - `@State sourceName`（SourceManager 按 sourceId 现查，源卸载时显示「已卸载源 #id」）+ `@State tags`（`parseTags()` 解析 genre：JSON 数组为主，parse 失败按逗号分隔文本兜底）
+  - 新增 `metaBuilder()`：信息区与操作按钮之间插入——「来源 源名」（accent 色）+ 标签 chips 流（`Flex({ wrap: FlexWrap.Wrap })`，text_secondary/card_bg 圆角小胶囊）
+  - `loadDetail` 置初值；`refreshFromNetwork` 详情初始化后重解析（离线 DB 无 genre → 网络刷新后有标签即时上屏）
+- **发布**：arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 模拟器部署 Smoke PASS
+- **待真机验证**：MangaDex/CopyManga/哔咔详情页来源行 + 标签流渲染；未初始化漫画进详情→标签随网络刷新出现；源卸载场景兜底文案
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）

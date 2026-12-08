@@ -42,6 +42,10 @@ export struct MangaDetailPage {
   @State categories: Category[] = [];
   @State checkedMap: Map<number, boolean> = new Map();
   @State newCategoryName: string = '';
+  /** 源来源名（SourceManager 按 sourceId 现查；空串表示源已卸载） */
+  @State sourceName: string = '';
+  /** 源内标签（remote_genre 解析；JSON 数组为主，逗号分隔文本兜底） */
+  @State tags: string[] = [];
   private mangaId: number = 0;
   private pathStack: NavPathStack = new NavPathStack();
   private chapterList: Chapter[] = [];
@@ -69,8 +73,10 @@ export struct MangaDetailPage {
       this.manga = m;
       const src: CatalogueSource | null = SourceManager.getSourceById(m.sourceId);
       if (src !== null) {
+        this.sourceName = src.getName();
         this.resolveCover(src);
       }
+      this.tags = this.parseTags(m.genre);
       /** 离线优先：先渲染 DB 缓存章节立即出内容，网络刷新放后台 */
       this.chapterList = await getChaptersByMangaId(this.mangaId);
       this.applyChapterSort();
@@ -98,6 +104,7 @@ export struct MangaDetailPage {
         if (refreshed !== null) {
           this.manga = refreshed;
           this.resolveCover(src);
+          this.tags = this.parseTags(refreshed.genre);
         }
       }
       const chapters = await src.fetchChapterList(mangaToSManga(this.manga));
@@ -138,6 +145,35 @@ export struct MangaDetailPage {
     }
     this.displayChapters = arr;
     this.sortLabel = this.chaptersAscending ? '最早在前' : '最新在前';
+  }
+
+  /** 解析源标签：正常为 JSON 字符串数组（'["恋爱","喜剧"]'），解析失败按逗号分隔文本兜底 */
+  private parseTags(genre: string): string[] {
+    const out: string[] = [];
+    if (genre === '' || genre === '[]') {
+      return out;
+    }
+    try {
+      const arr: string[] = JSON.parse(genre) as string[];
+      if (Array.isArray(arr)) {
+        for (const t of arr) {
+          const s: string = typeof t === 'string' ? t : `${t}`;
+          if (s.trim() !== '') {
+            out.push(s.trim());
+          }
+        }
+        return out;
+      }
+    } catch (e) {
+      /** 非 JSON 文本走逗号兜底 */
+    }
+    const parts: string[] = genre.split(',');
+    for (const p of parts) {
+      if (p.trim() !== '') {
+        out.push(p.trim());
+      }
+    }
+    return out;
   }
 
   private refreshFavState(): void {
@@ -300,6 +336,7 @@ export struct MangaDetailPage {
           } else {
             Column() {
               this.infoBuilder()
+              this.metaBuilder()
               this.actionBuilder()
               this.chapterHeaderBuilder()
               this.chapterListBuilder()
@@ -476,6 +513,44 @@ export struct MangaDetailPage {
     .width('100%')
     .alignItems(VerticalAlign.Top)
     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+  }
+
+  /** 源来源 + 源内标签展示 */
+  @Builder
+  metaBuilder() {
+    Column({ space: 10 }) {
+      Row({ space: 6 }) {
+        Text('来源')
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+        Text(this.sourceName === '' ? `已卸载源 #${this.manga.sourceId}` : this.sourceName)
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.accent'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ maxWidth: '80%' })
+      }
+
+      if (this.tags.length > 0) {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.tags, (t: string, idx: number) => {
+            Text(t)
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+              .borderRadius(10)
+              .backgroundColor($r('app.color.card_bg'))
+              .maxLines(1)
+              .margin({ right: 8, bottom: 8 })
+          }, (t: string, idx: number) => `${idx}-${t}`)
+        }
+        .width('100%')
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding({ left: 16, right: 16, bottom: 12 })
   }
 
   @Builder
