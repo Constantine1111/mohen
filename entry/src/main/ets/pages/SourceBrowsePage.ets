@@ -437,7 +437,7 @@ struct SourceBrowsePage {
     }
     .width('100%')
     .padding({ left: 16, right: 16, bottom: 10 })
-    .bindSheet(this.filterSheetVisible, this.filterSheetBuilder(),
+    .bindSheet($$this.filterSheetVisible, this.filterSheetBuilder(),
       { detents: [SheetSize.MEDIUM, SheetSize.LARGE], dragBar: true, showClose: false })
   }
 
