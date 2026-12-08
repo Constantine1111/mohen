@@ -463,14 +463,6 @@ struct SourceBrowsePage {
             this.filterSheetVisible = false;
             this.resetAndLoad();
           })
-        Text('✕')
-          .fontSize(15)
-          .fontColor($r('app.color.text_secondary'))
-          .margin({ left: 14 })
-          .padding({ left: 8, right: 4, top: 10, bottom: 10 })
-          .onClick(() => {
-            this.filterSheetVisible = false;
-          })
       }
       .width('100%')
       .padding({ left: 12, right: 12, top: 4, bottom: 4 })

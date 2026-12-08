@@ -503,7 +503,7 @@ entry/src/main/ets/
 - **SourceBrowsePage 双 Bug 修复**：
   1. **筛选点选不刷新**：`filterItemBuilder` @Builder 按值传参不随 `@State` 刷新 → 重构为 `FilterItemView` 子 `@Component`（`@Prop fd` + `@Link values` 整 Record 替换驱动刷新；chips ForEach key 加选中态 `${fd.key}-${opt.value}-${selected}`）
   2. **应用筛选偶发被吞**：`resetAndLoad` 在 loading 中 early-return 静默丢弃 → 加 `pendingReload`（loading 时挂起，finally 补跑）
-  3. **筛选面板 ✕ 误触**（用户反馈）：`showClose: true` 内置关闭钮是 overlay 不占布局，盖住 header「筛选」按钮和滚动 chips → `showClose: false` + header 行尾自绘 ✕（踩坑 #40）
+  3. **筛选面板 ✕ 误触**（用户反馈）：`showClose: true` 内置关闭钮是 overlay 不占布局，盖住 header「筛选」按钮和滚动 chips → `showClose: false`；自绘 ✕ 后用户反馈遮罩点击/下滑已可关闭，✕ 冗余 → 最终移除（踩坑 #40）
   4. **手势下滑关闭面板后「筛选」点不开**（用户反馈）：`bindSheet(isShow)` 单向绑定下，dragBar/detents 手势下滑关闭不回写状态 → `filterSheetVisible` 恒 true，再点筛选 true→true 无变化 → 改 `$$this.filterSheetVisible` 双向绑定（踩坑 #41）
 - **9 源 v2 筛选契约**（`fetchFilterList` 静态/动态声明 + `fetchSearchManga(page, query, filters)`，meta version 2；筛选只作用于 Search listing，Mihon 语义）：
   | 源 | 筛选器 | 空关键词路径 | 关键词时 |
@@ -670,7 +670,7 @@ entry/src/main/ets/
 
      39. **空分类回落页和分类页是两套 DOM，解析器不能共用**（2026-12-08，v0.9.4 mh160）：mh160 分类页（`m.160mh.com/kanmanhua/{slug}/`）是 `#listbody` 列表，但空分类回落页 `zaixian_hit.html`（在线热度榜）是 `.itemBox` 卡片页——初版回落复用了 parseListBody（找 `#listbody`）→ 恒空列表。.kt 之所以没踩坑：它两个页面各用各的解析器（`parseListBody` vs `parseItemBoxes`）。教训：**「同一 feature 的不同入口页面」要在移植清单里显式列为独立路径**，各自 curl 实测 DOM 结构；node 测试对回落路径单独写用例（fixture `zaixian_hit.html` 解析 12 条）。
 
-     40. **`bindSheet` 的 `showClose` 叉是浮层，会盖住自定义 header 和滚动内容**（2026-12-08，v0.9.4 用户反馈）：`showClose: true` 时系统在 sheet 右上角画一个关闭 ✕，**不占布局空间**——自定义「重置|筛选」header 行和滚动的筛选 chips 都从它底下穿过，右上角区域极易误触关闭。修复：`showClose: false` + 在自定义 header 行尾放自绘 ✕（与「筛选」按钮间隔 14vp、独立点击区）。教训：bindSheet 的内置装饰（关闭钮/dragBar）都是 overlay 不是布局节点，**sheet 内容自定义 header 时一律自绘关闭钮**，内置 showClose 只适合内容全屏且顶部留白的场景。
+     40. **`bindSheet` 的 `showClose` 叉是浮层，会盖住自定义 header 和滚动内容**（2026-12-08，v0.9.4 用户反馈）：`showClose: true` 时系统在 sheet 右上角画一个关闭 ✕，**不占布局空间**——自定义「重置|筛选」header 行和滚动的筛选 chips 都从它底下穿过，右上角区域极易误触关闭。教训：bindSheet 的内置装饰（关闭钮/dragBar）都是 overlay 不是布局节点，**sheet 内容自定义 header 时不用内置 showClose**；但也别急着自绘 ✕——半模态 sheet 本身就有**遮罩点击关闭 + dragBar 下滑关闭**两条自然关闭路径（配合 #41 的 `$$` 双向绑定状态都会正确回写），除非产品要求显式关闭钮，否则不需要任何 ✕（自绘版上线即被用户要求移除：冗余且挤占 header）。
 
      41. **`bindSheet(isShow)` 单向绑定：手势下滑关闭后状态不同步，「筛选」按钮永久失灵**（2026-12-08，v0.9.4 用户反馈）：bindSheet 的 isShow 若用普通 `this.xxx` 传参，**dragBar/detents 手势下滑关闭（以及半模态点击遮罩等框架侧关闭路径）不会回写状态变量**——`filterSheetVisible` 停留 true，后续点击「筛选」只是 true→true 赋值，状态无变化不触发弹窗，表象是「多次开关后筛选点不开」。SDK d.ts 明确 isShow 自 API 10 支持 `$$` 双向绑定：改 `$$this.filterSheetVisible` 后框架在关闭时自动回写 false。教训：**bindSheet/bindContentCover 的 isShow 一律用 `$$` 双向绑定**（代码评审见 `bindSheet(this.` 即视为 bug）；自绘关闭按钮的 `= false` 赋值只是单条路径的补丁，覆盖不了手势关闭——两条路径看似都正常，直到用户用第三种方式（下滑）关闭才暴雷。
 
