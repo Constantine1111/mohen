@@ -14,6 +14,7 @@ import { PrefField, PrefOption, PluginManager } from '../plugin/PluginManager';
 import { PrefsValue } from '../plugin/PluginPrefsStore';
 import { CatalogueSource } from '../source/CatalogueSource';
 import { SourceManager } from '../source/SourceManager';
+import { showToast } from '../common/Toast';
 
 @Component
 struct SourceManagePage {
@@ -56,7 +57,7 @@ struct SourceManagePage {
       await setSourceEnabled(id, enabled);
       LocalEventBus.emit(EVENT_SOURCE_CHANGED);
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({ message: '保存失败' });
+      showToast(this.getUIContext(), '保存失败');
       this.load();
     }
   }
@@ -70,7 +71,7 @@ struct SourceManagePage {
     try {
       const fields: PrefField[] = await PluginManager.getPrefsSchema(id);
       if (fields.length === 0) {
-        this.getUIContext().getPromptAction().showToast({ message: '「' + name + '」暂无可配置项' });
+        showToast(this.getUIContext(), '「' + name + '」暂无可配置项');
         return;
       }
       const current: Record<string, PrefsValue> = PluginManager.getPrefsValues(id);
@@ -106,7 +107,7 @@ struct SourceManagePage {
       values[this.prefsFields[i].key] = this.prefsValues[i];
     }
     PluginManager.savePrefsValues(this.prefsTargetId, values);
-    this.getUIContext().getPromptAction().showToast({ message: '已保存' });
+    showToast(this.getUIContext(), '已保存');
     this.prefsOpen = false;
   }
 
@@ -130,12 +131,11 @@ struct SourceManagePage {
       await PluginManager.importPlugin(fileName, code);
       SourceManager.invalidate();
       LocalEventBus.emit(EVENT_SOURCE_CHANGED);
-      this.getUIContext().getPromptAction().showToast({ message: '导入成功' });
+      showToast(this.getUIContext(), '导入成功');
       this.load();
     } catch (e) {
       const err = e as BusinessError;
-      this.getUIContext().getPromptAction()
-        .showToast({ message: `导入失败: ${err.message ?? '未知错误'}` });
+      showToast(this.getUIContext(), `导入失败: ${err.message ?? '未知错误'}`);
     } finally {
       this.importing = false;
     }
@@ -159,9 +159,9 @@ struct SourceManagePage {
           if (ok) {
             SourceManager.invalidate();
             LocalEventBus.emit(EVENT_SOURCE_CHANGED);
-            this.getUIContext().getPromptAction().showToast({ message: '已删除' });
+            showToast(this.getUIContext(), '已删除');
           } else {
-            this.getUIContext().getPromptAction().showToast({ message: '删除失败' });
+            showToast(this.getUIContext(), '删除失败');
           }
           this.load();
         }

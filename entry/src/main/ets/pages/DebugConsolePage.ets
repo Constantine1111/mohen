@@ -3,6 +3,8 @@
  * 对应 Legado 的书源调试器：选插件源 → 一键跑通 推荐/搜索→详情→章节→页面→图片
  * 全链路（或单步执行），实时日志台流式输出运行时埋点与插件 mochen.log。
  * 日志来源：JSRuntimeHub 埋点（invoke/http/挑战/错误）+ 插件 mochen.log，经 DebugLogHub 汇聚。
+ * v0.9.2 新增「全部源自检」：逐源串行跑全链并出可截图汇总报告（发版巡检用）；
+ * 关键词非空时列表步骤换成搜索，可一并验证搜索链路（如 mh160 的 CF 回退）。
  */
 
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -11,6 +13,7 @@ import { DebugLogEntry, DebugLogHub } from '../common/DebugLogHub';
 import { MangasPage, ReaderPage, SChapter, SManga } from '../model/SourceModels';
 import { JSPluginSourceAdapter } from '../plugin/JSPluginSourceAdapter';
 import { PluginManager } from '../plugin/PluginManager';
+import { showToast } from '../common/Toast';
 
 /** 毫秒时间戳 -> HH:mm:ss.SSS */
 function dbgTime(ms: number): string {
@@ -37,6 +40,12 @@ function dbgLevelColor(level: string): ResourceColor {
   return '#2E9E5B';
 }
 
+/** 单源自检结果（ok=全链通过；line=报告摘要行） */
+interface CheckResult {
+  ok: boolean;
+  line: string;
+}
+
 @Component
 struct DebugConsolePage {
   @State entries: DebugLogEntry[] = [];
@@ -46,6 +55,9 @@ struct DebugConsolePage {
   @State lastManga: SManga | null = null;
   @State lastChapter: SChapter | null = null;
   @State lastPages: ReaderPage[] = [];
+  /** 全部源自检：每源一行摘要（可截图报告） */
+  @State healthSummary: string[] = [];
+  @State healthPass: number = -1;
   private adapters: JSPluginSourceAdapter[] = PluginManager.getSources();
   private scroller: Scroller = new Scroller();
   private pathStack: NavPathStack = new NavPathStack();
@@ -77,6 +89,82 @@ struct DebugConsolePage {
     return found ?? null;
   }
 
+  /**
+   * 全部源自检（v0.9.2，发版巡检用）：逐源串行跑 列表→详情→章节→页面→首图 全链。
+   * 关键词非空时列表步骤换成搜索（可验证 mh160 CF 回退等搜索链路）。
+   */
+  private async runHealthCheck(): Promise<void> {
+    if (this.running) {
+      return;
+    }
+    if (this.adapters.length === 0) {
+      showToast(this.getUIContext(), '没有可检的插件源，先导入插件');
+      return;
+    }
+    this.running = true;
+    const keyword: string = this.keyword.trim();
+    DebugLogHub.log('I', 'check', `══ 全部源自检（${this.adapters.length} 源` +
+      (keyword === '' ? '，推荐链' : `，搜索「${keyword}」`) + '）══');
+    const lines: string[] = [];
+    let pass: number = 0;
+    for (let i = 0; i < this.adapters.length; i++) {
+      const src: JSPluginSourceAdapter = this.adapters[i];
+      DebugLogHub.log('I', 'check', `── ${i + 1}/${this.adapters.length} ${src.getName()} ──`);
+      const result: CheckResult = await this.checkOne(src, keyword);
+      if (result.ok) {
+        pass += 1;
+      }
+      lines.push(result.line);
+      this.healthSummary = lines.slice(0);
+    }
+    this.healthPass = pass;
+    DebugLogHub.log(pass === this.adapters.length ? 'I' : 'E', 'check',
+      `══ 自检完成：可用 ${pass}/${this.adapters.length} ══`);
+    this.running = false;
+  }
+
+  /** 单源自检全链：列表(推荐/搜索)→详情→章节→页面→首图，逐失败点抛错定位 */
+  private async checkOne(src: JSPluginSourceAdapter, keyword: string): Promise<CheckResult> {
+    const t0: number = Date.now();
+    try {
+      let page: MangasPage;
+      if (keyword !== '') {
+        page = await src.fetchSearchManga(1, keyword);
+      } else {
+        page = await src.fetchPopularManga(1);
+      }
+      if (page.mangas.length === 0) {
+        throw new Error('列表为空');
+      }
+      const first: SManga = page.mangas[0];
+      const detail: SManga = await src.fetchMangaDetails(first);
+      const chapters: SChapter[] = await src.fetchChapterList(detail);
+      if (chapters.length === 0) {
+        throw new Error('章节列表为空');
+      }
+      const pages: ReaderPage[] = await src.fetchPageList(chapters[0]);
+      if (pages.length === 0) {
+        throw new Error('页面列表为空');
+      }
+      const img: string = await src.fetchPageImageUrl(chapters[0], pages[0]);
+      if (img === '') {
+        throw new Error('首图地址为空');
+      }
+      const secs: string = ((Date.now() - t0) / 1000).toFixed(1);
+      const line: string = `✓ ${src.getName()} (${secs}s)`;
+      DebugLogHub.log('I', 'check', line);
+      const okResult: CheckResult = { ok: true, line: line };
+      return okResult;
+    } catch (e) {
+      const err = e as BusinessError;
+      const msg: string = err.message.length > 72 ? `${err.message.substring(0, 72)}…` : err.message;
+      const line: string = `✗ ${src.getName()}：${msg}`;
+      DebugLogHub.log('E', 'check', line);
+      const failResult: CheckResult = { ok: false, line: line };
+      return failResult;
+    }
+  }
+
   /** 一键调试：搜索(有关键词)/推荐 → 详情 → 章节 → 页面 → 首图 */
   private async runChain(): Promise<void> {
     if (this.running) {
@@ -84,7 +172,7 @@ struct DebugConsolePage {
     }
     const src: JSPluginSourceAdapter | null = this.selectedAdapter();
     if (src === null) {
-      this.getUIContext().getPromptAction().showToast({ message: '请选择插件源' });
+      showToast(this.getUIContext(), '请选择插件源');
       return;
     }
     this.running = true;
@@ -284,6 +372,26 @@ struct DebugConsolePage {
         .width('100%')
         .padding({ left: 16, right: 16, top: 8 })
 
+        // 全部源自检（发版巡检）
+        Row() {
+          Button(this.running ? '运行中…' : '全部源自检')
+            .fontSize(14)
+            .height(36)
+            .backgroundColor($r('app.color.accent'))
+            .enabled(!this.running)
+            .onClick(() => {
+              this.runHealthCheck();
+            })
+          Blank()
+          if (this.healthPass >= 0) {
+            Text(`可用 ${this.healthPass}/${this.adapters.length}`)
+              .fontSize(12)
+              .fontColor(this.healthPass === this.adapters.length ? '#2E9E5B' : '#E5484D')
+          }
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8 })
+
         // 链路状态
         Text(`漫画: ${this.lastManga === null ? '-' : this.lastManga.title}` +
           `    章节: ${this.lastChapter === null ? '-' : this.lastChapter.name}`)
@@ -293,6 +401,26 @@ struct DebugConsolePage {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
           .padding({ left: 16, right: 16, top: 8 })
+
+        // 自检报告（可截图）
+        if (this.healthSummary.length > 0) {
+          Scroll() {
+            Column() {
+              ForEach(this.healthSummary, (line: string, idx: number) => {
+                Text(line)
+                  .fontSize(12)
+                  .fontColor(line.startsWith('✓') ? '#2E9E5B' : '#E5484D')
+                  .width('100%')
+                  .padding({ left: 12, right: 12, top: 3, bottom: 3 })
+              }, (line: string, idx: number) => `h-${idx}`)
+            }
+          }
+          .width('100%')
+          .constraintSize({ maxHeight: 160 })
+          .backgroundColor($r('app.color.card_bg'))
+          .padding({ top: 4, bottom: 4 })
+          .margin({ left: 16, right: 16, top: 8 })
+        }
 
         // 日志台工具栏
         Row() {
@@ -305,6 +433,8 @@ struct DebugConsolePage {
             .fontColor($r('app.color.accent'))
             .onClick(() => {
               DebugLogHub.clear();
+              this.healthSummary = [];
+              this.healthPass = -1;
             })
         }
         .width('100%')

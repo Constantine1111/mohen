@@ -25,6 +25,7 @@ import {
 import { Category, Chapter, Manga, mangaStatusToLabel } from '../model/MangaModels';
 import { CatalogueSource } from '../source/CatalogueSource';
 import { SourceManager } from '../source/SourceManager';
+import { showToast } from '../common/Toast';
 
 @Component
 export struct MangaDetailPage {
@@ -80,7 +81,7 @@ export struct MangaDetailPage {
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(0x0000, 'MohenDetail', `loadDetail manga ${this.mangaId} failed: ${err.message}`);
-      this.getUIContext().getPromptAction().showToast({ message: '详情加载失败，请检查网络' });
+      showToast(this.getUIContext(), '详情加载失败，请检查网络');
     } finally {
       this.refreshFavState();
       this.loaded = true;
@@ -109,9 +110,8 @@ export struct MangaDetailPage {
       const err = e as BusinessError;
       hilog.error(0x0000, 'MohenDetail', `refresh manga ${this.mangaId} failed: ${err.message}`);
       const reason: string = err.message.length > 40 ? `${err.message.substring(0, 40)}…` : err.message;
-      this.getUIContext().getPromptAction().showToast({
-        message: this.chapterList.length > 0 ? `章节刷新失败：${reason}` : `章节加载失败：${reason}`
-      });
+      showToast(this.getUIContext(),
+        this.chapterList.length > 0 ? `章节刷新失败：${reason}` : `章节加载失败：${reason}`);
     }
   }
 
@@ -188,7 +188,7 @@ export struct MangaDetailPage {
       this.newCategoryName = '';
       this.categoryPickerVisible = true;
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({ message: '加载分类失败' });
+      showToast(this.getUIContext(), '加载分类失败');
     }
   }
 
@@ -216,7 +216,7 @@ export struct MangaDetailPage {
       this.newCategoryName = '';
       LocalEventBus.emit(EVENT_CATEGORY_CHANGED);
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({ message: '创建失败，名称可能重复' });
+      showToast(this.getUIContext(), '创建失败，名称可能重复');
     }
   }
 
@@ -241,7 +241,7 @@ export struct MangaDetailPage {
       LocalEventBus.emit(EVENT_LIBRARY_CHANGED);
       LocalEventBus.emit(EVENT_CATEGORY_CHANGED);
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({ message: '收藏失败' });
+      showToast(this.getUIContext(), '收藏失败');
     } finally {
       this.busy = false;
     }
@@ -268,7 +268,7 @@ export struct MangaDetailPage {
     if (target !== null) {
       this.pathStack.pushPathByName('reader', target.id);
     } else {
-      this.getUIContext().getPromptAction().showToast({ message: '暂无章节' });
+      showToast(this.getUIContext(), '暂无章节');
     }
   }
 

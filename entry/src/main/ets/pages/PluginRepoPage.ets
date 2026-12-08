@@ -13,6 +13,7 @@ import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { PluginManager } from '../plugin/PluginManager';
 import { PluginRepoService, RepoIndex, RepoPluginEntry } from '../plugin/PluginRepoService';
 import { SourceManager } from '../source/SourceManager';
+import { showToast } from '../common/Toast';
 
 /** 插件行安装状态 */
 enum InstallStatus {
@@ -104,7 +105,7 @@ struct PluginRepoPage {
   private addRepo(): void {
     const url: string = this.urlInput.trim();
     if (url === '') {
-      this.getUIContext().getPromptAction().showToast({ message: '请输入仓库地址' });
+      showToast(this.getUIContext(), '请输入仓库地址');
       return;
     }
     try {
@@ -112,15 +113,14 @@ struct PluginRepoPage {
       this.repos = PluginManager.getRepos();
       if (added) {
         this.urlInput = '';
-        this.getUIContext().getPromptAction().showToast({ message: '已添加，拉取中…' });
+        showToast(this.getUIContext(), '已添加，拉取中…');
         this.refreshAll();
       } else {
-        this.getUIContext().getPromptAction().showToast({ message: '仓库已存在' });
+        showToast(this.getUIContext(), '仓库已存在');
       }
     } catch (e) {
       const err = e as BusinessError;
-      this.getUIContext().getPromptAction()
-        .showToast({ message: `添加失败: ${err.message ?? '未知错误'}` });
+      showToast(this.getUIContext(), `添加失败: ${err.message ?? '未知错误'}`);
     }
   }
 
@@ -141,7 +141,7 @@ struct PluginRepoPage {
           this.repos = PluginManager.getRepos();
           this.indexes = this.indexes
             .filter((idx: RepoIndex): boolean => idx.repoUrl !== repo);
-          this.getUIContext().getPromptAction().showToast({ message: '已移除' });
+          showToast(this.getUIContext(), '已移除');
         }
       }
     });
@@ -160,12 +160,10 @@ struct PluginRepoPage {
       SourceManager.invalidate();
       LocalEventBus.emit(EVENT_SOURCE_CHANGED);
       this.loadStatuses();
-      this.getUIContext().getPromptAction()
-        .showToast({ message: result === 'updated' ? '已更新' : '已安装' });
+      showToast(this.getUIContext(), result === 'updated' ? '已更新' : '已安装');
     } catch (e) {
       const err = e as BusinessError;
-      this.getUIContext().getPromptAction()
-        .showToast({ message: `安装失败: ${err.message ?? '未知错误'}` });
+      showToast(this.getUIContext(), `安装失败: ${err.message ?? '未知错误'}`);
     } finally {
       this.installingKey = '';
     }

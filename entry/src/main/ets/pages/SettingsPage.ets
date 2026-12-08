@@ -6,6 +6,7 @@
 import { bundleManager } from '@kit.AbilityKit';
 import { BackupService } from '../common/BackupService';
 import { SourceManager } from '../source/SourceManager';
+import { showToast } from '../common/Toast';
 
 interface SettingEntry {
   title: string;
@@ -39,7 +40,7 @@ export struct SettingsPage {
   }
 
   private showWipToast(): void {
-    this.getUIContext().getPromptAction().showToast({ message: '该功能正在开发中' });
+    showToast(this.getUIContext(), '该功能正在开发中');
   }
 
   /** 切换默认阅读模式（AppStorage 全局生效，阅读器 @StorageLink 同步） */
@@ -278,12 +279,12 @@ export struct SettingsPage {
     this.backupBusy = true;
     try {
       const ok: boolean = await BackupService.exportBackup();
-      this.getUIContext().getPromptAction().showToast({ message: ok ? '备份已导出' : '已取消' });
+      showToast(this.getUIContext(), ok ? '备份已导出' : '已取消');
       if (ok) {
         this.backupVisible = false;
       }
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({ message: '导出失败' });
+      showToast(this.getUIContext(), '导出失败');
     } finally {
       this.backupBusy = false;
     }
@@ -294,13 +295,13 @@ export struct SettingsPage {
     try {
       const restored: number = await BackupService.importBackup();
       if (restored < 0) {
-        this.getUIContext().getPromptAction().showToast({ message: '已取消' });
+        showToast(this.getUIContext(), '已取消');
       } else {
-        this.getUIContext().getPromptAction().showToast({ message: `已恢复 ${restored} 部漫画` });
+        showToast(this.getUIContext(), `已恢复 ${restored} 部漫画`);
         this.backupVisible = false;
       }
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({ message: '导入失败，文件格式可能不正确' });
+      showToast(this.getUIContext(), '导入失败，文件格式可能不正确');
     } finally {
       this.backupBusy = false;
     }

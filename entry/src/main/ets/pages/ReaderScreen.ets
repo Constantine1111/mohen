@@ -33,6 +33,7 @@ import { Chapter, Manga } from '../model/MangaModels';
 import { PageState, ReaderPage, SChapter } from '../model/SourceModels';
 import { CatalogueSource } from '../source/CatalogueSource';
 import { SourceManager } from '../source/SourceManager';
+import { showToast } from '../common/Toast';
 
 /** 页面管线并发数（解析 + 下载合一） */
 const PAGE_CONCURRENCY: number = 4;
@@ -107,7 +108,7 @@ export struct ReaderScreen {
         this.currentPageIndex = restore > 0 && restore < pages.length ? restore : 0;
         if (this.currentPageIndex > 0) {
           this.pendingRestoreIndex = this.currentPageIndex;
-          this.getUIContext().getPromptAction().showToast({ message: `续读第 ${restore + 1} 页` });
+          showToast(this.getUIContext(), `续读第 ${restore + 1} 页`);
         }
         this.startPagePipeline(src, sch, pages, seq);
       } else {
@@ -125,7 +126,7 @@ export struct ReaderScreen {
       hilog.error(0x0000, 'MohenReader', `loadChapter ${chapterId} failed: ${err.message}`);
       if (seq === this.pipelineSeq) {
         this.pageList = [];
-        this.getUIContext().getPromptAction().showToast({ message: '页面加载失败，请检查网络' });
+        showToast(this.getUIContext(), '页面加载失败，请检查网络');
       }
     } finally {
       if (seq === this.pipelineSeq) {

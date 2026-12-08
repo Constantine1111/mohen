@@ -12,6 +12,7 @@ import { RecentSourceStore } from '../common/RecentSourceStore';
 import { getDisabledSourceIds, setSourceEnabled } from '../data/MangaRepository';
 import { CatalogueSource } from '../source/CatalogueSource';
 import { SourceManager } from '../source/SourceManager';
+import { showToast } from '../common/Toast';
 
 /** 图源分组（图源子页渲染用） */
 interface SourceGroup {
@@ -112,7 +113,7 @@ export struct BrowsePage {
       await setSourceEnabled(id, enabled);
       LocalEventBus.emit(EVENT_SOURCE_CHANGED);
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({ message: '保存失败' });
+      showToast(this.getUIContext(), '保存失败');
       this.load();
     }
   }

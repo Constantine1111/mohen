@@ -10,6 +10,7 @@ import { Category, Manga } from '../model/MangaModels';
 import { MangaCard } from '../components/MangaCard';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { SourceManager } from '../source/SourceManager';
+import { showToast } from '../common/Toast';
 
 /** 新建分类输入弹窗 */
 @CustomDialog
@@ -122,7 +123,7 @@ export struct LibraryPage {
       await this.loadCategories();
       LocalEventBus.emit(EVENT_CATEGORY_CHANGED);
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({ message: '创建失败，名称可能重复' });
+      showToast(this.getUIContext(), '创建失败，名称可能重复');
     }
   }
 
