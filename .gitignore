@@ -19,6 +19,9 @@
 /mohen-plugins
 # 签名材料（含密钥口令，不入库；克隆后参照 build-profile.example.json5 配置）
 /build-profile.json5
+# 造源探针 CLI 抓取产物（临时 fixture / 报告）
+/tools/probe/out/
+
 # OS junk
 Thumbs.db
 .DS_Store

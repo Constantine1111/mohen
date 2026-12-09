@@ -682,6 +682,43 @@ entry/src/main/ets/
 
 **版本**：0.9.7(1000907)。
 
+### ✅ 已完成（2026-12-09，v0.9.8 用户代码评审两项根因修复）
+
+**背景**：v0.9.7 后用户复审指出两项比表面更深的设计缺陷（id 复用根因 / 备份恢复空库落不了地），本轮修复。
+
+1. **插件 id 分配高水位**（PluginManager.ets + ImportedPluginStore.ets）：
+   - **根因**：`nextImportedId()` 按当前 adapters 取 max——删掉最大 id 插件后再导入一个 **meta.id 和 name 都不同**的新插件会拿到复用 id，旧插件遗留的收藏/进度（`manga.source_id = 旧 id`）串到新插件上（ADR-11 认领链只覆盖「更新/改名」，没覆盖「删除后新装」）
+   - **修法**：持久化「已分配 id 高水位」`plugin/id_high_water.json`（分配即写入）；`nextImportedId(ctx)` 取 `max(100201, 水位+1, 适配器现存+1, registry 现存+1)`——删除插件只摘 adapter 不回退水位；水位文件丢失/旧版本升级由 registry 现存 id 兜底不回退；启动时 `mountImported` 水位回填（旧版本分配的 id 在插件仍装着时并入水位，升级后启动一次即受保护）
+2. **备份恢复空库落地**（BackupService.ets + MangaRepository.ets）：
+   - **根因链**：restore() 章节进度只有 UPDATE 从不 INSERT、历史恢复靠 `JOIN chapter`，而 collect() 只导收藏漫画——清数据/新设备恢复时 chapter 表空，进度 UPDATE 0 行命中、历史 JOIN 0 行命中；之后详情页 syncChapters 以 `user_read=0` 插入章节，备份进度永久丢失
+   - **修法**：
+     - collect() 补导「读了没收藏」的漫画（`favorite_at 非空 OR 有历史 OR 有章节进度`），章节导出按 `manga_id, id` 排序保证占位序确定性
+     - restore() 章节进度 UPDATE → **upsert**：行缺失补「占位章节」（`remote_name=''`、`remote_order` 按备份序），行存在只并进度（read/bookmark 取或、lastPageRead 取 max）；manga upsert 的 `favorite_at=0` 落 NULL（读了没收藏不再被误标收藏）；章节/历史引用但备份缺主记录的漫画补最小 manga 行（旧版备份兼容）；导入前 categories/chapters/history 缺字段归一化
+     - syncChapters() ON CONFLICT 分支增加 `remote_order = excluded.remote_order`：占位章节的 0 基序必须靠首次同步刷成正式序号，否则与同步插入的 0 基序混序破坏翻章/续读（user_* 仍原样保留）
+   - 备份格式 version 1→2（新增非收藏 manga 语义，恢复侧兼容 v1）
+
+**验证**：
+- SQL 语义：sqlite 内存库 10 断言全过（schema DDL 抄自 Database.ets）——空库恢复 manga upsert（favoriteAt=0 → NULL）、章节 upsert 补占位行带进度、历史 JOIN 占位行落地、重复恢复合并（order 不动/read 或/bookmark 或/lpp max）、syncChapters 占位行刷正式序号且 user_* 保留、引用缺失 manga 静默 0 行不崩、collect 新查询语法
+- 模拟器（Mate 90 Pro `127.0.0.1:5557`）实证 id 高水位链路：装 v0.9.8 首启（mountImported 回填水位=100201）→ 图源管理删除 p100201 → 插件仓库重装漫画1234 → **安装 id=100202 非复用 100201**（hilog `仓库插件安装成功: 漫画1234 v2 (id=100202)`）
+- 回归：冷启动插件就绪（invoke meta 9ms）、p100202 浏览正常（fetchFilterList 1848ms / fetchPopularManga 2962ms，热门列表渲染）、arkts_check 干净（仅 6 条 SDK 误报）、build SUCCESS、数据层 0 条「may throw」WARN（强制重编译验证，仅余 7 条 pages 层弃用告警属 Backlog）
+
+**版本**：0.9.8(1000908)。
+
+### ✅ 已完成（2026-12-09，通用造源探针 CLI）
+
+**背景**：`tools/probe/` 下十几个硬编码站点探针脚本（probe_woimh.js / probe_doge.js / check_bzorg_hots.js …）各自为战——每接一个新源都要复制改一遍。收敛成一个零依赖通用工具。
+
+**实现**（`tools/probe.js`，Node 18+，零第三方依赖）：
+- `node tools/probe.js <url> [选项]` 抓取任意 URL / `--file` 离线分析已有 fixture（不联网）
+- HTML：轻量正则 DOM（script/style/注释等长空白抹除保 index）→ 候选选择器三档输出——重复结构（≥3 次命中且父签名集中 ≥60%，高可信卡片组）/ 高频 class / id 锚点 / data-* 属性，均带命中数 + 父签名 + 内文样本
+- 链接模式：href 按数字归一（`N`/长 hex→`{HEX}`，含查询串 `?page=N`）聚合，翻页/详情路由一目了然
+- JSON：顶层字段 + 数组字段路径/长度/首元素 keys（doge「JSON 内嵌 HTML 片段」场景可辨）
+- fixture 自动落盘 `tools/probe/out/<slug>/`（已 gitignore）+ `--json/--json-only`（NDJSON 管道友好）+ `-H/--referer/--ua/--timeout/--max` 常用抓取选项
+
+**评审修正（本轮 review 发现）**：链接模式原只取 `URL.pathname`，`?page=N` 查询串翻页信号被折叠丢失（实测复现）——search 一并纳入归一；HTML 注释内标记会污染候选计数——注释等长抹除；`base` 移出循环。
+
+**验证**：离线 fixture（woimh HTML：`.mh-item`×35 卡片 + `/book/mhN`×105 详情路由；doge/kanman JSON 结构）+ 实网抓取 woimh（200，51806B，分析一致）+ 查询串分页/注释污染/坏域名/未知选项四路径单测通过（exit code 正确）。
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）
@@ -869,4 +906,4 @@ devecocli run                # 构建+装机运行（需已配置签名与设备
 
 ---
 
-*最后更新：2026-12-09 · v0.9.7：用户代码评审九项整改（invoke 超时分级 25s/45s / 桥回传 await 化 / 图片重定向按跳基址 / meta.id 安装认领链 / 三死源文件删除 / probe 测试资产入 tools/ / 文档漂移修正 / 数据层 lint 清零 270 条 / 主仓推 Gitee 异地备份），模拟器回归 PASS；v0.9.6 安全加固三件套（DEVLOG 凭证全历史脱敏重写 / 沙箱 token 绑定 prefs+invoke / 插件分发 https 强制 + index.json SHA-256 安装校验）；v0.9.0-0.9.5 浏览页三子页重构、全源筛选系统（v2）、插件仓库一键更新、玻璃拟态 UI 改版；v0.8 哔咔(PicACG) 登录源（rcp 静态 DNS + httpPost/prefs 桥 + 源设置 UI）*
+*最后更新：2026-12-09 · 通用造源探针 CLI（tools/probe.js，零依赖，十几个硬编码站点脚本收敛为一）；v0.9.8：用户评审两项根因修复（插件 id 分配持久化高水位防「删除后新装复用 id」串数据 / 备份恢复空库落地：章节进度 upsert 补占位行 + 补导读了没收藏的漫画 + syncChapters 冲突分支刷新 remote_order）；v0.9.7：用户代码评审九项整改（invoke 超时分级 25s/45s / 桥回传 await 化 / 图片重定向按跳基址 / meta.id 安装认领链 / 三死源文件删除 / probe 测试资产入 tools/ / 文档漂移修正 / 数据层 lint 清零 270 条 / 主仓推 Gitee 异地备份），模拟器回归 PASS；v0.9.6 安全加固三件套（DEVLOG 凭证全历史脱敏重写 / 沙箱 token 绑定 prefs+invoke / 插件分发 https 强制 + index.json SHA-256 安装校验）；v0.9.0-0.9.5 浏览页三子页重构、全源筛选系统（v2）、插件仓库一键更新、玻璃拟态 UI 改版；v0.8 哔咔(PicACG) 登录源（rcp 静态 DNS + httpPost/prefs 桥 + 源设置 UI）*
