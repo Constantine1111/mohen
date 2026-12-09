@@ -344,9 +344,6 @@ export struct SettingsPage {
         Text('灵感来源：Mihon / Legado（Apache-2.0）')
           .fontSize(13)
           .fontColor($r('app.color.text_secondary'))
-        Text('全部代码原创，ArkTS 原生实现')
-          .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
 
         Button('关闭')
           .height(38)
