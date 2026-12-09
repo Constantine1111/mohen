@@ -63,34 +63,39 @@
 
 ```
 entry/src/main/ets/
-├── entryability/EntryAbility.ets   # 应用入口，onCreate 初始化数据库
+├── entryability/EntryAbility.ets   # 应用入口，onCreate 初始化数据库/插件运行时
 ├── model/                          # 数据模型（对应上游 domain/data 模型的实体）
 │   ├── MangaModels.ets             #   Manga/Chapter/Category/HistoryItem + 枚举
 │   └── SourceModels.ets            #   SManga/SChapter/ReaderPage/MangasPage（对应上游 source-api）
 ├── data/                           # 数据层
 │   ├── Database.ets                #   RelationalStore 单例 + 建表 DDL（移植自 .sq）
 │   └── MangaRepository.ets         #   漫画/章节/历史的 CRUD（文件级导出函数）
-├── source/                         # 图源层（对应上游 source-api + ExtensionManager）
-│   ├── CatalogueSource.ets         #   图源抽象基类（8 个契约方法）
-│   ├── DemoSource.ets              #   内置演示源（纯本地数据，离线可跑全流程）
-│   ├── MangaDexSource.ets          #   内置真实源（MangaDex JSON API，id 100002）
-│   ├── HttpHelper.ets              #   网络封装（@ohos.net.http）
-│   └── SourceManager.ets           #   图源注册中心
-├── common/                         # 公共工具
-│   ├── EventBus.ets                #   轻量事件总线（跨页刷新，如收藏→书架）
-│   ├── DateUtils.ets               #   时间格式化
-│   └── BackupService.ets           #   备份导出/导入（JSON v1，v0.5）
+├── source/                         # 图源层（对应上游 source-api）
+│   ├── CatalogueSource.ets         #   图源抽象基类（契约方法 + 筛选标签体系）
+│   ├── HttpHelper.ets              #   网络封装（@ohos.net.http，重试/节流）
+│   └── SourceManager.ets           #   图源注册中心（内置源已清空，v0.6 起全源插件化）
+├── plugin/                         # JS 插件体系（v0.4 沙箱运行时；v0.6 全源插件化；v0.7 仓库分发；v0.9.6 token 安全）
+│   ├── JSPluginHost.ets            #   隐藏 Web 组件（沙箱宿主，加载 rawfile plugin/runtime.html）
+│   ├── JSRuntimeHub.ets            #   运行时中枢：loadPlugin/invoke/桥（http/prefs/图片 rcp）
+│   ├── JSPluginSourceAdapter.ets   #   插件 → CatalogueSource 适配器（失败态/懒解析）
+│   ├── PluginManager.ets           #   导入/仓库安装/更新/删除 + 沙箱试装校验（meta.id 认领链）
+│   ├── PluginRepoService.ets       #   仓库索引拉取 + https 强制 + SHA-256 完整性校验
+│   ├── PluginRepoStore.ets         #   仓库地址持久化
+│   ├── ImportedPluginStore.ets     #   导入插件 registry + 脚本落盘
+│   ├── PluginPrefsStore.ets        #   插件偏好隔离持久化（token 归属）
+│   ├── WebNavChannel.ets           #   CF 挑战 Web 导航回退通道
+│   └── SourcePrefsSheet.ets        #   源设置弹层（prefsSchema 驱动渲染）
+├── common/                         # 公共工具：EventBus / DateUtils / BackupService（JSON v1 备份）/
+│                                   #   DebugLogHub（调试日志）/ ImageFetcher / HttpResolve（rcp 分流规则）/
+│                                   #   BreakpointManager（多设备断点）/ Toast / RecentSourceStore
 ├── components/
-│   └── MangaCard.ets               # 封面卡片（书架/探索网格共用）
-└── pages/
-    ├── Index.ets                   # @Entry 主页：Navigation + Tabs（书架/探索/历史/我的）
-    ├── LibraryPage.ets             # 书架（收藏网格 + 分类过滤，v0.5）
-    ├── BrowsePage.ets              # 探索（图源选择 + 搜索 + 热门分页网格）
-    ├── HistoryPage.ets             # 历史列表
-    ├── SettingsPage.ets            # 设置（图源管理/阅读器设置/备份恢复/关于）
-    ├── SourceManagePage.ets        # 图源管理（启停开关，v0.5，NavDestination）
-    ├── MangaDetailPage.ets         # 漫画详情（NavDestination，router_map 注册）
-    └── ReaderScreen.ets            # 阅读器（NavDestination，双模式，见下）
+│   ├── MangaCard.ets               #   封面卡片（书架/探索网格共用）
+│   ├── Glass.ets                   #   玻璃拟态容器
+│   └── Skeleton.ets                #   骨架屏
+└── pages/                          # Index（Navigation+Tabs）/ LibraryPage / BrowsePage /
+                                    #   HistoryPage / SettingsPage / SourceManagePage（图源/插件/迁移三子页）/
+                                    #   SourceBrowsePage / MangaDetailPage / ReaderScreen /
+                                    #   PluginRepoPage / DebugConsolePage
 ```
 
 **导航方案**：`Navigation(NavPathStack)` + 系统路由表（`resources/base/profile/router_map.json` + `module.json5` 的 `routerMap` 字段）。主页通过 `@Provide('navPathStack')` 向 Tab 子页共享栈；详情页作为 NavDestination 从 `onReady` 的 `NavDestinationContext` 取栈。
@@ -653,6 +658,30 @@ entry/src/main/ets/
 
 **版本**：0.9.6(1000906)；mohen-plugins HEAD=`0520a78` 已推 Gitee。
 
+### ✅ 已完成（2026-12-09，v0.9.7 用户代码评审九项整改）
+
+**背景**：v0.9.6 后用户对主仓做代码评审，提出 9 项整改（超时/异步/身份/死代码/测试资产/文档/lint/远程备份），本轮全部落地。
+
+1. **invoke 超时分级**（JSRuntimeHub.ets）：一刀切 120s 改为两级——轻调用（meta/reqHeaders/fetchPageImage 等）默认 `INVOKE_TIMEOUT_MS=25s`，重方法（fetchPopularManga/fetchLatestUpdates/fetchSearchManga/fetchMangaDetails/fetchChapterList/fetchPageList/fetchFilterList，列表含逐页 HTTP+解析）`HEAVY_INVOKE_TIMEOUT_MS=45s`（`HEAVY_INVOKE_METHODS` 名单精确匹配）——卡住 UI 转圈 2 分钟不可接受，超时该报错就报错
+2. **桥回传 await 化**（JSRuntimeHub.ets）：`respondBridgeOk/respondBridgeError` 改 async + `await respondHttp`；`onBridgePrefsGet/onBridgePrefsSet` 改 async 全链 await（原先 fire-and-forget，`respondHttp` 内 submit 失败静默）；最外层 javaScriptProxy 方法保持 fire-and-forget（桥回调不容 reject，`respondHttp` 内 catch 日志兜底）
+3. **图片重定向基址修复**（JSRuntimeHub.ets `fetchImageViaRcp`）：手动跟跳时相对 Location 原先用**初始 url** 解析，多跳后基址已漂移——改为按**每跳 current** 解析；`resolveRelative` 增强支持目录相对路径（`../`/`./` 归并）与协议相对（`//host/…`）
+4. **meta.id 参与安装认领**（PluginManager.ets + ImportedPluginStore.ets）：`SandboxCheck`/`ImportedPluginRecord` 增加 `metaId`（registry.json 新字段，load 兼容旧 JSON 缺省 `''`）；`installFromRepo` 认领链改为 **repoUrl+repoId 精确 → metaId（插件自述身份一致即认回原 id，跨仓搬家/改名不断链）→ name（legacy 兜底，仅本地导入无仓库绑定）**；本地导入/仓库安装均持久化 metaId——安装 id 即外键（ADR-11），身份凭证强于名称可防「改名后重装换号 → 书架数据脱链」
+5. **死代码删除**：`source/CopyMangaSource.ets`(297)/`MangaDexSource.ets`(192)/`Manga160Source.ets`(134) 三文件删除（v0.6 全源插件化后原生源已无引用，插件替代在架；git 历史可找回）
+6. **测试资产入库**：`%TEMP%\deveco\probe\` 全量探针资产（10 源 HTML/JSON 抓取样本、协议探针脚本、filter_v2 测试集等，105 文件 3.77MB）拷入主仓 `tools/probe/`（排除 node_modules）
+7. **文档漂移修正**：README 路线图 v0.8/v0.9 实际完成内容标 `[x]`（本地源/WebDAV 顺延至 v0.10）；DEVLOG 第 3 节架构树对齐当前工程结构（plugin/ 全景、common/ 组件清单）；第 9 节对照表修正「内置源×4」等过期描述；文末时间戳更新
+8. **数据层 lint 清理**（约定：仅清数据层核心文件）：
+   - `devecocli check lint` 修复 Database.ets `await-thenable` Error（可空 `initPromise` 提升为非空局部再 await；CodeLinter 对可空成员不做收窄）
+   - 构建期「Function may throw」批量 WARN：MangaRepository(171)/BackupService(98)/Database(1) **全部清零**——SDK 调用统一 try-catch 带上下文重抛 + `rsLong/rsString/rsDouble/closeRs` 安全读取助手（行为不变）；BackupService 顺带修复 `importBackup` 读文件抛错时句柄不关闭的泄漏 + 删除 insertNetworkManga 未使用的 `bucket` 死变量；全项目 318 → 64 条（其余在 plugin/pages 层，见 Backlog）
+9. **主仓远程备份**：remote 配 `https://gitee.com/constantine1/mohen.git`（私有仓，与插件仓同账号），`push -u origin master`——代码+历史异地备份；`.gitignore` 已排除 build-profile.json5（签名材料不进 git）
+
+**验证**（模拟器 Mate 90 Pro `127.0.0.1:5557`）：
+- arkts_check 干净（仅 6 条 SDK 固定误报）+ `devecocli build` SUCCESS（2 次，含数据层重写后）
+- 冷启动自动装载 p100201：`invoke meta ok in 7ms`（token 链路正常）
+- 探索 → 漫画1234 浏览：`fetchFilterList ok 1907ms` / `fetchPopularManga ok 3303ms`（重方法 45s 档实测通过，热门列表 12+ 条渲染）
+- 书架页（空态）经重写后的 `getFavoriteManga`（rsLong/rsString 助手路径）正常渲染
+
+**版本**：0.9.7(1000907)。
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）
@@ -691,6 +720,7 @@ entry/src/main/ets/
 10. **追踪器**（AniList/Bangumi 等，靠后）
 11. **插件仓库/在线安装更新**：✅ v0.7 已完成（Gitee 分发，仓库增删/在线安装/原位更新/本地插件认领，见 v0.7 节）；剩：仓库插件搜索过滤、多语言筛选
 12. **AppGallery 上架合规**（远期）：隐私声明、内容审核风险需评估
+13. **lint 清理余项**（v0.9.7 已清数据层 Database/MangaRepository/BackupService 共 270 条）：plugin 层「Function may throw」64 条（ImportedPluginStore 16/PluginPrefsStore·PluginRepoStore·PluginRepoService 各 6 等，同 rsXxx 助手 + try-catch 模式即可清）；`devecocli check lint` 余 7 条 performance WARN（Glass/JSPluginHost 自定义组件建议 @Builder、DebugConsolePage/PluginRepoPage 循环内状态变量读取）；AlertDialog.show/getContext/px2vp 弃用告警（AlertDialog.show → promptAction / UIContext 弹窗，getContext → getContext(this) 或 UIContext）
 
 ### 🔭 JS 插件图源技术预案（v0.4 方向，待用户确认后细化）
 **定位**：Mihon 的插件生态（APK 扩展）无法移植到鸿蒙（无 DEX/JVM），JS 插件是对其「应用只是壳、图源皆插件」理念的对等替代；参考 Legado（阅读）的 JS 书源生态证明该模式在中文社区可行。
@@ -825,9 +855,9 @@ devecocli run                # 构建+装机运行（需已配置签名与设备
 | `core/common/` NetworkHelper (OkHttp) | `source/HttpHelper.ets` | ✅ 最小实现 |
 | `data/` *Repository + .sq schema | `data/Database.ets` + `data/MangaRepository.ets` | ✅ 核心 CRUD |
 | `domain/` interactors | 暂未独立（逻辑并入 Repository） | ⏸ |
-| `app/.../extension/` ExtensionManager | `source/SourceManager.ets` + `plugin/PluginManager.ets` | ✅ 内置源×4 + JS 插件运行时（v0.4） |
-| keiyoushi/extensions 扩展 APK | `rawfile/plugin/*.js` + `plugin/JSRuntimeHub/JSPluginHost/JSPluginSourceAdapter.ets` | ✅ JS 沙箱运行时（v0.4，九零漫画首发） |
-| keiyoushi/extensions MangaDex 扩展 | `source/MangaDexSource.ets` | ✅ JSON API 版 |
+| `app/.../extension/` ExtensionManager | `plugin/PluginManager.ets`（SourceManager 仅注册中心；v0.6 起内置源清空、全源插件化） | ✅ JS 插件运行时（v0.4）+ 仓库分发（v0.7）+ token 安全（v0.9.6） |
+| keiyoushi/extensions 扩展 APK | `mohen-plugins` 仓库 `.js` 插件 + `plugin/JSRuntimeHub/JSPluginHost/JSPluginSourceAdapter.ets` | ✅ JS 沙箱运行时（v0.4 起，插件仓库 10 源在架） |
+| keiyoushi/extensions MangaDex 扩展 | 仓库插件 mangadex.js（原生 MangaDexSource.ets 已随 v0.6 全源插件化删除） | ⚠️ 已下架（源站返回 HTML 挑战页，不可解析） |
 | `presentation-core/` Theme | `resources/*/element/color.json` | ✅ 基础双色 |
 | LibraryScreen | `pages/LibraryPage.ets` | ✅ 收藏网格 + 分类过滤/新建（v0.5） |
 | BrowseScreen/SourcesScreen | `pages/BrowsePage.ets` | ✅ 骨架 |
@@ -839,4 +869,4 @@ devecocli run                # 构建+装机运行（需已配置签名与设备
 
 ---
 
-*最后更新：2026-12-07 · v0.7.3：工程 git 化（.gitignore 防签名泄露）+ LICENSE/README + 版本对齐（vendor=Mohen，versionCode=1000000+minor*100+patch）+ 多设备适配 Phase 1（BreakpointManager 断点单例 / 网格 sm3-md6-lg8 列 / 阅读器限宽居中 / 6 内容页 720vp 限宽），真机 Smoke PASS；v0.7.2 Keiyoushi 批次移植 4 插件入仓真机确认无报错*
+*最后更新：2026-12-09 · v0.9.7：用户代码评审九项整改（invoke 超时分级 25s/45s / 桥回传 await 化 / 图片重定向按跳基址 / meta.id 安装认领链 / 三死源文件删除 / probe 测试资产入 tools/ / 文档漂移修正 / 数据层 lint 清零 270 条 / 主仓推 Gitee 异地备份），模拟器回归 PASS；v0.9.6 安全加固三件套（DEVLOG 凭证全历史脱敏重写 / 沙箱 token 绑定 prefs+invoke / 插件分发 https 强制 + index.json SHA-256 安装校验）；v0.9.0-0.9.5 浏览页三子页重构、全源筛选系统（v2）、插件仓库一键更新、玻璃拟态 UI 改版；v0.8 哔咔(PicACG) 登录源（rcp 静态 DNS + httpPost/prefs 桥 + 源设置 UI）*

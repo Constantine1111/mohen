@@ -1,0 +1,927 @@
+                <!DOCTYPE html>
+<html>
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+<title>恋爱漫画-我爱漫画</title>
+
+    <link rel="shortcut icon" href="/static/images/favicon.ico">
+    <link href="/static/css/style.css" rel="stylesheet" type="text/css">
+    <link href="/static/css/userinfo-vendor.css" rel="stylesheet" type="text/css">
+    <link href="/static/css/dm5_style.css" rel="stylesheet" type="text/css">
+    
+    <script src="/static/js/jquery.min.js"></script>
+    <script src="/static/js/index.js"></script>
+<script>
+var _czc = _czc || [];
+(function () {
+	var um = document.createElement("script");
+	um.src = "https://v1.cnzz.com/z.js?id=1281365233&async=1";
+	var s = document.getElementsByTagName("script")[0];
+	s.parentNode.insertBefore(um, s);
+})();
+</script>
+
+</head>
+
+<body class="white">
+<!-- 页面头部 -->
+<header class="header container-fluid " style="left: 0px;">
+    <div class="container">
+        <!-- 左侧logo -->
+        <a href="/">
+            <img class="header-logo" src="/static/images/header-logo.png">
+        </a>
+        <!-- 左侧菜单标题 -->
+        <ul class="header-title">
+            <li><a href="/">首页</a></li>
+            <li><a href="/booklist?last=1">最新</a></li>
+            <li><a href="/booklist?end=0">连载</a></li>
+            <li><a href="/booklist?end=1">完结</a></li>
+            <li><a href="/rank">排行</a></li>
+            <li><a href="/booklist"><i class="icon icon-cat" style="font-size:19px;vertical-align: sub;"></i></a></li>
+        </ul>
+        <script>
+            var url = location.href;
+            if (url.indexOf('booklist') > -1) {
+				if (url.indexOf('last=1') > -1) {
+                    $('.header-title li a').eq(1).addClass('active');
+                } else if (url.indexOf('end=0') > -1) {
+                    $('.header-title li a').eq(2).addClass('active');
+                } else if (url.indexOf('end=1') > -1) {
+                    $('.header-title li a').eq(3).addClass('active');
+                } else {
+                    $('.header-title li a').eq(5).addClass('active');
+                }
+            }  else if (url.indexOf('rank') > -1) {
+                $('.header-title li a').eq(4).addClass('active');
+            }  else {
+                $('.header-title li a').eq(0).addClass('active');
+            }
+        </script>
+        <!-- 搜索栏 -->
+        <div class="header-search">
+            <input id="txtKeywords" type="text" value="">
+            <a id="btnSearch">搜索</a>
+            <script>
+                $('#btnSearch').click(function () {
+                    var keyword = $('#txtKeywords').val();
+                    window.location.href = '/search?keyword=' + keyword;
+                })
+            </script>
+        </div>
+        <ul class="header-bar">
+            <li class="vip">
+                <a href="/vip">
+                    <div class="header-vip"></div>
+                    <p>VIP</p>
+                </a>
+            </li>
+            <li class="hover">
+                <a href="/history" target="_blank">
+                    <i class="icon icon-clock"></i>
+                    <p>历史</p>
+                </a>
+            </li>
+            <li class="hover">
+                <a href="/bookshelf" data-isload="0" target="_blank">
+                    <i class="icon icon-fav"></i>
+                    <p>收藏</p>
+                    <span class="red-sign"></span>
+                </a>
+            </li>
+        </ul>
+        <div class="header_login hover">
+                        <a href="/login" class="js_header_login_btn">
+                            <img data-isload="0" class="header-avatar" src="/static/images/mrtx.gif">
+            </a>
+        </div>
+    </div>
+</header>
+
+<section class="container-fluid bg-gray">
+    <div class="container">
+        <figure class="cat-filter">
+            <dl class="cat-list" id="tags">
+                <dt>题 材:</dt>
+                <dd class="" onclick="active(this)" data-val="全部"><a>全部</a></dd>
+                                <dd class="active" onclick="active(this)" data-val="恋爱"><a>恋爱</a></dd>
+                                <dd class="" onclick="active(this)" data-val="古风"><a>古风</a></dd>
+                                <dd class="" onclick="active(this)" data-val="校园"><a>校园</a></dd>
+                                <dd class="" onclick="active(this)" data-val="奇幻"><a>奇幻</a></dd>
+                                <dd class="" onclick="active(this)" data-val="大女主"><a>大女主</a></dd>
+                                <dd class="" onclick="active(this)" data-val="治愈"><a>治愈</a></dd>
+                                <dd class="" onclick="active(this)" data-val="穿越"><a>穿越</a></dd>
+                                <dd class="" onclick="active(this)" data-val="励志"><a>励志</a></dd>
+                                <dd class="" onclick="active(this)" data-val="爆笑"><a>爆笑</a></dd>
+                                <dd class="" onclick="active(this)" data-val="萌系"><a>萌系</a></dd>
+                                <dd class="" onclick="active(this)" data-val="玄幻"><a>玄幻</a></dd>
+                                <dd class="" onclick="active(this)" data-val="日常"><a>日常</a></dd>
+                                <dd class="" onclick="active(this)" data-val="都市"><a>都市</a></dd>
+                                <dd class="" onclick="active(this)" data-val="彩虹"><a>彩虹</a></dd>
+                                <dd class="" onclick="active(this)" data-val="灵异"><a>灵异</a></dd>
+                                <dd class="" onclick="active(this)" data-val="悬疑"><a>悬疑</a></dd>
+                                <dd class="" onclick="active(this)" data-val="少年"><a>少年</a></dd>
+                            </dl>
+            <div class="field-wrap">
+                <dl class="field-list" id="areas">
+                    <dt>地 区:</dt>
+                    <dd class="" onclick="active(this)" data-val="-1"><a>全部</a></dd>
+                                        <dd class="active" onclick="active(this)" data-val="1"><a>国产漫画</a></dd>
+                                        <dd class="" onclick="active(this)" data-val="2"><a>日本漫画</a></dd>
+                                        <dd class="" onclick="active(this)" data-val="3"><a>韩国漫画</a></dd>
+                                        <dd class="" onclick="active(this)" data-val="5"><a>欧美漫画</a></dd>
+                                        <dd class="" onclick="active(this)" data-val="7"><a>其他漫画</a></dd>
+                                        <dd class="" onclick="active(this)" data-val="8"><a>日韩小说</a></dd>
+                                    </dl>
+                <dl class="field-list" id="end">
+                    <dt>进 度:</dt>
+                    <dd class="" onclick="active(this)" data-val="-1" last-val="-1"><a>全部</a></dd>
+                    <dd class="" onclick="active(this)" data-val="-1" last-val="1"><a>最新</a></dd>
+                    <dd class="active" onclick="active(this)" data-val="0" last-val="-1"><a>连载</a></dd>
+                    <dd class="" onclick="active(this)" data-val="1" last-val="-1"><a>完结</a></dd>
+                </dl>
+            </div>
+        </figure>
+    </div>
+</section>
+<script>
+    function active(item) {
+        $(item).siblings().removeClass('active');
+        $(item).addClass('active');
+        var tag = $('#tags dd.active').attr('data-val');
+        var area = $('#areas dd.active').attr('data-val');
+        var end = $('#end dd.active').attr('data-val');
+        var last = $('#end dd.active').attr('last-val');
+        location.href = '/booklist?tag='+tag+'&area='+area+'&end='+end+'&last='+last;
+    }
+</script>
+<section class="box container pb40 overflow-Show" style="min-height:400px;">
+    <div class="box-body">
+        <ul class="mh-list col7">
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh11111" title="一世安然">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11111/cover.jpg/0)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh11111" title="一世安然" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                一世安然                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh11111">10话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh11105" title="凤命为凰">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11105/cover.jpg/0)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh11105" title="凤命为凰" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                凤命为凰                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh11105">35话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh11057" title="国民校草是女生">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11057/cover.jpg/0)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh11057" title="国民校草是女生" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                国民校草是女生                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh11057">56话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh11016" title="女帝的后宫">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11016/cover.jpg/0)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh11016" title="女帝的后宫" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                女帝的后宫                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh11016">0话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh11014" title="浴火毒女">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11014/cover.jpg/0)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh11014" title="浴火毒女" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                浴火毒女                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh11014">200话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh11013" title="傲娇王爷太难追">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11013/cover.jpg/0)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh11013" title="傲娇王爷太难追" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                傲娇王爷太难追                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh11013">190话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh11012" title="寻找前世之旅&middot;流年转">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11012/cover.jpg/0)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh11012" title="寻找前世之旅&middot;流年转" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                寻找前世之旅&middot;流年转                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh11012">286话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh11011" title="妈咪快跑：爹地追来了">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11011/cover.jpg/0)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh11011" title="妈咪快跑：爹地追来了" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                妈咪快跑：爹地追来了                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh11011">180话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh11010" title="丑女的美男攻略">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11010/cover.jpg/0)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh11010" title="丑女的美男攻略" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                丑女的美男攻略                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh11010">242话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10984" title="恶魔爱上小猫咪">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/qingnianmanhua/07de68f5a39bd390d46b9c232b356bc0/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10984" title="恶魔爱上小猫咪" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                恶魔爱上小猫咪                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10984">47话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10983" title="我爱上了女友的弟弟">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/qingnianmanhua/3eb1fd28be7fa2808470b8e7224aaf94/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10983" title="我爱上了女友的弟弟" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                我爱上了女友的弟弟                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10983">85话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10972" title="凤逆天下">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/shaonianmanhua/885cff141de770e7eb37ec69cc1ccb38/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10972" title="凤逆天下" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                凤逆天下                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10972">388话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10974" title="往后余生喜欢你">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/shaonvmanhua/5abb4af6167b243166ae9dded74b82fb/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10974" title="往后余生喜欢你" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                往后余生喜欢你                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10974">210话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10975" title="反派不甜不要钱">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/shaonvmanhua/d5559087134afa82fdc2a34c8d2f7cc8/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10975" title="反派不甜不要钱" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                反派不甜不要钱                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10975">34话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10976" title="纯真总裁宠萌妻">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/qingnianmanhua/cb38c42b978fd4805afceeb67629330f/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10976" title="纯真总裁宠萌妻" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                纯真总裁宠萌妻                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10976">232话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10969" title="甜蜜的她">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/nvxingmanhua/9afcc01fb9322103cf8f3e1968659055/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10969" title="甜蜜的她" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                甜蜜的她                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10969">15话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10959" title="盛世女医：冷王宠妃">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/shaonvmanhua/81600068556b9f436065e100b2ca68f1/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10959" title="盛世女医：冷王宠妃" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                盛世女医：冷王宠妃                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10959">35话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10957" title="严选鲜妻">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/shaonvmanhua/9159fee595938c9072bd9be6b7a1cbb2/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10957" title="严选鲜妻" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                严选鲜妻                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10957">29话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10939" title="傲娇总裁甜宠妻">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/shaonvmanhua/989b503099f5038fdb4d2ce7e15bf91b/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10939" title="傲娇总裁甜宠妻" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                傲娇总裁甜宠妻                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10939">29话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10940" title="南风也曾入我怀">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/nvxingmanhua/7f400b34c039ae2804286754a3c54534/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10940" title="南风也曾入我怀" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                南风也曾入我怀                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10940">171话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10925" title="妖颜令">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/shaonianmanhua/bc7f5aeca149d7b4b063c3a9e86f639e/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10925" title="妖颜令" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                妖颜令                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10925">186话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10922" title="浴血商后：冷夫强宠">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/shaonianmanhua/8cb46214dadae7e06e4847fd06f21d93/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10922" title="浴血商后：冷夫强宠" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                浴血商后：冷夫强宠                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10922">150话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10898" title="琴牵意惹小盲妻">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/nvxingmanhua/4e3b3d48490772b1609f4a3e707c3505/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10898" title="琴牵意惹小盲妻" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                琴牵意惹小盲妻                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10898">50话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10899" title="重生暖婚轻宠妻">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/nvxingmanhua/50c0813a471da68c1974cf71f3ae608f/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10899" title="重生暖婚轻宠妻" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                重生暖婚轻宠妻                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10899">56话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10904" title="影后老婆不许逃">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/nvxingmanhua/f453f481b0480bb5a1a4d295d2d9df65/cover.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10904" title="影后老婆不许逃" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                影后老婆不许逃                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10904">58话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10865" title="六宫风华">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10865" title="六宫风华" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                六宫风华                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10865">43话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10864" title="早安，亿万萌妻">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10864" title="早安，亿万萌妻" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                早安，亿万萌妻                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10864">11话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10833" title="白莲妖姬">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10833" title="白莲妖姬" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                白莲妖姬                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10833">11话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10831" title="我家暴君要反天">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10831" title="我家暴君要反天" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                我家暴君要反天                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10831">7话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10819" title="法医娇妻">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10819" title="法医娇妻" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                法医娇妻                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10819">12话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10808" title="恶女会改变">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10808" title="恶女会改变" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                恶女会改变                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10808">108话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10807" title="限时婚约：陆总的天价宝贝">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10807" title="限时婚约：陆总的天价宝贝" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                限时婚约：陆总的天价宝贝                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10807">4话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10767" title="校花的贴身特种兵">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10767" title="校花的贴身特种兵" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                校花的贴身特种兵                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10767">12话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10732" title="这些神兽有点萌系列之路无归">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10732" title="这些神兽有点萌系列之路无归" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                这些神兽有点萌系列之路无归                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10732">11话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh10731" title="他来自地府">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh10731" title="他来自地府" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                他来自地府                            </a>
+                    </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>已更新</span>
+                            <a href="/book/mh10731">2话</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                    </ul>
+
+    </div>
+    <footer>
+        <div class="page-pagination mt20">
+            <ul>
+                <div class="pagination"> <li><a href='#'>&lt;</a></li> <li><a href="" class="active">1</a></li><li><a href="/booklist?tag=%E6%81%8B%E7%88%B1&amp;area=1&amp;end=0&amp;page=2" title="第"2"页" >2</a></li><li><a href="/booklist?tag=%E6%81%8B%E7%88%B1&amp;area=1&amp;end=0&amp;page=3" title="第"3"页" >3</a></li><li><a href="/booklist?tag=%E6%81%8B%E7%88%B1&amp;area=1&amp;end=0&amp;page=4" title="第"4"页" >4</a></li><li><a href="/booklist?tag=%E6%81%8B%E7%88%B1&amp;area=1&amp;end=0&amp;page=5" title="第"5"页" >5</a></li><li><a href="/booklist?tag=%E6%81%8B%E7%88%B1&amp;area=1&amp;end=0&amp;page=6" title="第"6"页" >6</a></li><li><a href="/booklist?tag=%E6%81%8B%E7%88%B1&amp;area=1&amp;end=0&amp;page=7" title="第"7"页" >7</a></li><li><a href="/booklist?tag=%E6%81%8B%E7%88%B1&amp;area=1&amp;end=0&amp;page=8" title="第"8"页" >8</a></li><li><a href="/booklist?tag=%E6%81%8B%E7%88%B1&amp;area=1&amp;end=0&amp;page=23" title="第"23"页" >23</a></li><li><a href="/booklist?tag=%E6%81%8B%E7%88%B1&amp;area=1&amp;end=0&amp;page=24" title="第"24"页" >24</a></li> <li><a id='nextPage' href='/booklist?tag=%E6%81%8B%E7%88%B1&area=1&end=0&page=2' title='下一页'>&gt;</a></li>  </div>            </ul>
+        </div>
+    </footer>
+</section>
+<ul class="index-right-float bottom">
+    <li><a href="javascript:slide();" class="index-right-float-top"></a></li>
+</ul>
+
+<div class="footer mt16 cf">
+    <div class="footer-wrap">
+        <div class="footer-cont container">
+            <p>我爱漫画为纯属个人爱好收集，我们收集旨在传播优秀的漫画作品。如果你们不乐意我们的行为，请及时联系我们，我们将尽快处理。
+            </p>
+            <p>Copyright © 2023-2024 <em>/</em> https://www.woimh.com <em>/</em> All Rights Reserved <em>/</em>
+            </p>
+        </div>
+    </div>
+</div>
+<div class="alertTop_1" style="display: none;">
+    <p id="alertTop_1"></p>
+</div>
+<script src="/static/js/user-booklist.js"></script>
+</body>
+
+</html>

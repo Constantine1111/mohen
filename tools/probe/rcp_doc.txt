@@ -1,0 +1,204 @@
+[Documentation output truncated to 5000 characters.]
+Full output saved to: C:\Users\11949\AppData\Local\Temp\deveco\devecocli\docs-62311a2c85ba4284324be90d79ebc64a9028bf7abcae6a1ba4a822d333cd8fff.txt
+
+# rcp（数据请求）
+
+本模块提供HTTP数据请求功能。应用程序可通过HTTP发起数据请求。常见的HTTP方法包括GET、POST、HEAD、PUT、DELETE、PATCH、OPTIONS等。
+
+**系统能力：** SystemCapability.Collaboration.RemoteCommunication
+
+**起始版本：** 4.1.0(11)
+
+#### 导入模块
+
+```
+import { rcp } from '@kit.RemoteCommunicationKit';
+```
+
+#### createSession
+
+createSession(sessionConfiguration?: SessionConfiguration): Session
+
+创建HTTP会话。这是启动HTTP交互的主要方法。开发者可以使用此API与SessionConfiguration一起创建会话。
+
+**模型约束：** 此接口仅可在Stage模型下使用。
+
+**系统能力：** SystemCapability.Collaboration.RemoteCommunication
+
+**起始版本：** 4.1.0(11)
+
+**参数：**
+
+| 参数名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| sessionConfiguration | SessionConfiguration | 否 | 会话配置，应用于会话请求的设置。 |
+
+**返回值：**
+
+| 类型 | 说明 |
+| --- | --- |
+| Session | 代表一个会话，用于发送HTTP请求并管理其配置、取消和关闭的生命周期。自5.1.0(18)版本开始变更为最多可创建1024个session实例，应用在通过创建的session实例访问完网络请求后，应及时关闭session，保证资源合理利用。 |
+
+**错误码：**
+
+错误码的详细介绍请参见API错误码。
+
+| 错误码ID | 错误信息 |
+| --- | --- |
+| 401 | Parameter error. |
+| 1007900994 | Sessions number reached limit. |
+
+**示例：**
+
+```
+const session = rcp.createSession();
+```
+
+#### Session
+
+Session类表示可用于发出HTTP请求的通信会话。它提供了各种HTTP方法（FETCH、GET、POST、PUT、HEAD、DELETE、CANCEL、CLOSE）。
+
+**模型约束：** 此接口仅可在Stage模型下使用。
+
+**系统能力：** SystemCapability.Collaboration.RemoteCommunication
+
+**起始版本：** 4.1.0(11)
+
+#### 属性
+
+| 名称 | 类型 | 只读 | 可选 | 说明 |
+| --- | --- | --- | --- | --- |
+| id | string | 是 | 否 | 表示会话的标识符。 |
+| configuration | SessionConfiguration \| undefined | 是 | 否 | 表示会话的配置设置。 |
+
+#### fetch
+
+fetch(request: Request): Promise<Response>
+
+发送HTTP请求，并返回来自服务器的HTTP响应。使用Promise异步回调。
+
+**需要权限：** ohos.permission.INTERNET（如果使用PathPreference的'cellular'模式，则额外需要ohos.permission.GET\_NETWORK\_INFO）
+
+**模型约束：** 此接口仅可在Stage模型下使用。
+
+**系统能力：** SystemCapability.Collaboration.RemoteCommunication
+
+**起始版本：** 4.1.0(11)
+
+**参数：**
+
+| 参数名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| request | Request | 是 | 待发送的请求。 |
+
+**返回值：**
+
+| 类型 | 说明 |
+| --- | --- |
+| Promise<Response> | Promise对象，返回来自服务器的响应对象。 |
+
+**错误码：**
+
+错误码的详细介绍请参见API错误码。
+
+**示例：**
+
+```
+import { BusinessError } from '@kit.BasicServicesKit';
+import { rcp } from '@kit.RemoteCommunicationKit';
+
+const session = rcp.createSession();
+let req = new rcp.Request('', 'POST');
+session.fetch(req).then((response) => {
+  console.info(`Succeeded in getting the response ${response}`);
+}).catch((err: BusinessError) => {
+  console.error(`err: error code is ${err.code}, error data is ${err.data}`);
+});
+```
+
+#### fetchForSendable
+
+fetchForSendable(request: Request): Promise<ResponseSendable>
+
+发送HTTP请求，并返回服务器的HTTP响应，该响应消息支持Sendable。使用Promise异步回调。
+
+**需要权限：** ohos.permission.INTERNET（如果使用PathPreference的'cellular'模式，则额外需要ohos.permission.GET\_NETWORK\_INFO）
+
+**模型约束：** 此接口仅可在Stage模型下使用。
+
+**系统能力：** SystemCapability.Collaboration.RemoteCommunication
+
+**起始版本：** 6.0.0(20)
+
+**参数：**
+
+| 参数名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| request | Request | 是 | 待发送的请求。 |
+
+**返回值：**
+
+| 类型 | 说明 |
+| --- | --- |
+| Promise<ResponseSendable> | Promise对象，返回来自服务器的响应对象，该响应对象支持Sendable。 |
+
+**错误码：**
+
+错误码的详细介绍请参见API错误码。
+
+**示例：**
+
+```
+import { rcp } from '@kit.RemoteCommunicationKit';
+import { ArkTSUtils, collections, taskpool, util } from '@kit.ArkTS';
+
+@Concurrent
+async function taskFunc(sendableResponse: rcp.ResponseSendable) {
+  console.info(`sendableResponse: ${ArkTSUtils.ASON.stringify(sendableResponse)}`);
+  // 打印Sendable类型的body数据
+  if (ArkTSUtils.isSendable(sendableResponse.body) && sendableResponse.body != undefined) {
+    const decoder = util.TextDecoder.create('utf-8');
+    let arr: collections.Uint8Array = new collections.Uint8Array(sendableResponse.body);
+    let str = decoder.decodeToString(arr as Object as Uint8Array).trim();
+    console.info(`body:${ArkTSUtils.ASON.stringify(str)}`);
+  }
+}
+
+async function test() {
+  try {
+    const session = rcp.createSession();
+    let request = new rcp.Request(''); // 请在使用中将其替换为真实的网址。
+    let sendableResponse = await session.fetchForSendable(request);
+    let isSendable = ArkTSUtils.isSendable(sendableResponse);
+    if (isSendable) {
+      console.info(`Succeeded in getting the response, the response is sendable`);
+    } else {
+      console.info(`Succeeded in getting the response, the response is not sendable`);
+    }
+    let task: taskpool.Task = new taskpool.Task(taskFunc, sendableResponse);
+    await taskpool.execute(task);
+  } catch (err) {
+    console.error(`Error: error code is ${err.code}, error data is ${err.data}`);
+  }
+}
+```
+
+#### get
+
+get(url: URLOrString, destination?: ResponseBodyDestination): Promise<Response>
+
+发送带有默认HTTP参数的HTTP GET请求，并返回来自服务器的HTTP响应。使用Promise异步回调。
+
+**需要权限：** ohos.permission.INTERNET（如果使用PathPreference的'cellular'模式，则额外需要ohos.permission.GET\_NETWORK\_INFO）
+
+**模型约束：** 此接口仅可在Stage模型下使用。
+
+**系统能力：** SystemCapability.Collaboration.RemoteCommunication
+
+**起始版本：** 4.1.0(11)
+
+**参数：**
+
+| 参数名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| url | URLOrString | 是 

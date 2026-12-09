@@ -1,0 +1,64 @@
+CONNECTED(00000168)
+---
+Certificate chain
+ 0 s:CN=picacomic.com
+   i:C=US, O=Let's Encrypt, CN=YE2
+   a:PKEY: EC, (prime256v1); sigalg: ecdsa-with-SHA384
+   v:NotBefore: Dec  4 19:03:38 2026 GMT; NotAfter: Mar  4 19:03:37 2027 GMT
+ 1 s:C=US, O=Let's Encrypt, CN=YE2
+   i:C=US, O=ISRG, CN=Root YE
+   a:PKEY: EC, (secp384r1); sigalg: ecdsa-with-SHA384
+   v:NotBefore: Sep  3 00:00:00 2025 GMT; NotAfter: Sep  2 23:59:59 2028 GMT
+ 2 s:C=US, O=ISRG, CN=Root YE
+   i:C=US, O=Internet Security Research Group, CN=ISRG Root X2
+   a:PKEY: EC, (secp384r1); sigalg: ecdsa-with-SHA384
+   v:NotBefore: May 13 00:00:00 2026 GMT; NotAfter: Sep  2 23:59:59 2032 GMT
+ 3 s:C=US, O=Internet Security Research Group, CN=ISRG Root X2
+   i:C=US, O=Internet Security Research Group, CN=ISRG Root X1
+   a:PKEY: EC, (secp384r1); sigalg: sha256WithRSAEncryption
+   v:NotBefore: May 13 00:00:00 2026 GMT; NotAfter: Sep  2 23:59:59 2032 GMT
+---
+Server certificate
+-----BEGIN CERTIFICATE-----
+MIIDmDCCAx6gAwIBAgISBi7m7Hb3oH/yUkcfnRQyNsnnMAoGCCqGSM49BAMDMDMx
+CzAJBgNVBAYTAlVTMRYwFAYDVQQKEw1MZXQncyBFbmNyeXB0MQwwCgYDVQQDEwNZ
+RTIwHhcNMjYxMjA0MTkwMzM4WhcNMjcwMzA0MTkwMzM3WjAYMRYwFAYDVQQDEw1w
+aWNhY29taWMuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIJIZg177qFlT
+ImmiNLfxmEp2FteV7Nj7DL7MfUUHAq03le2/b3KVFl5aAIWQVr4Bqad7M84YpvSW
+/TURB9y6laOCAiswggInMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEF
+BQcDATAMBgNVHRMBAf8EAjAAMB0GA1UdDgQWBBQqGvTNlu4kIq/Sh60LVFDffdZj
+njAfBgNVHSMEGDAWgBS5WfKOzyLwhtM3SP92FBi6gthVhzAzBggrBgEFBQcBAQQn
+MCUwIwYIKwYBBQUHMAKGF2h0dHA6Ly95ZTIuaS5sZW5jci5vcmcvMCkGA1UdEQQi
+MCCCDyoucGljYWNvbWljLmNvbYINcGljYWNvbWljLmNvbTATBgNVHSAEDDAKMAgG
+BmeBDAECATAvBgNVHR8EKDAmMCSgIqAghh5odHRwOi8veWUyLmMubGVuY3Iub3Jn
+LzEwNC5jcmwwggEKBgorBgEEAdZ5AgQCBIH7BIH4APYAdQBMY9yY5Zwdq4j2Hoo9
+3q6Pq0SjN3tfm5TD+6Gc/MG+JgAAAaJCpl1jAAAEAwBGMEQCIH9A0lNuq31XfEkW
+fLxHc4mxkID7lhYvbtpStTiv4q7EAiBa7ZvnDckqjDivkuHBhzVbCkjqwILjcVgi
+7IfWeyFeRgB9AEToIvwrqw6S7tDp+taWZGAndtAXYOCJBQnJI6GwP8N/AAABokKm
+XYkACAAABQAycrF+BAMARjBEAiBBLGjn5scAFkTCx9axw9wdErq8HUYN/8O343mu
+1H0mEwIgV2Jzv24xMM0jh1T4wDSQS8s7qxI5e19xKE7fBKz0tXgwCgYIKoZIzj0E
+AwMDaAAwZQIwf0ouHH0wjhKlbOjKK4zNYflF2jCi1QOUYmN9pyZ6Z1CqJjBdHQ2G
+KbGVXLSiq3/fAjEAvWp4BLRwgML1mJsqx88SCSx2f8llSOup5NtpDMzraUx85jol
+OjUudqG2HlcVcQnP
+-----END CERTIFICATE-----
+subject=CN=picacomic.com
+issuer=C=US, O=Let's Encrypt, CN=YE2
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: ecdsa_secp256r1_sha256
+Negotiated TLS1.3 group: X25519MLKEM768
+---
+SSL handshake has read 4813 bytes and written 1639 bytes
+Verification error: unable to get local issuer certificate
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+Server public key is 256 bit
+This TLS version forbids renegotiation.
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+Early data was not sent
+Verify return code: 20 (unable to get local issuer certificate)
+---

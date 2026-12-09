@@ -28,8 +28,15 @@ import { PluginPrefsStore, PrefsValue } from './PluginPrefsStore';
 import { ImageResolveRule } from '../common/HttpResolve';
 
 const RT_TAG: string = 'MohenJSRT';
-/** 单次跨端调用超时（页面列表含逐页解析，上限放宽） */
-const INVOKE_TIMEOUT_MS: number = 120000;
+/** 单次跨端调用默认超时（meta/reqHeaders/fetchPageImage 等轻调用） */
+const INVOKE_TIMEOUT_MS: number = 25000;
+/** 重方法超时：列表/详情/章节/页列表含多次 HTTP + 逐页解析，放宽 */
+const HEAVY_INVOKE_TIMEOUT_MS: number = 45000;
+/** 重方法名单（按插件契约方法名精确匹配） */
+const HEAVY_INVOKE_METHODS: string[] = [
+  'fetchPopularManga', 'fetchLatestUpdates', 'fetchSearchManga',
+  'fetchMangaDetails', 'fetchChapterList', 'fetchPageList', 'fetchFilterList'
+];
 /** 运行时 Web 就绪等待上限 */
 const READY_TIMEOUT_MS: number = 30000;
 /** 单次插件 HTTP 请求超时 */
@@ -216,13 +223,16 @@ export class JSRuntimeHub {
     JSRuntimeHub.callSeq += 1;
     /** callId 带随机后缀：防恶意插件枚举顺序 id 后伪造 onResult 污染调用结果 */
     const callId: string = `c${JSRuntimeHub.callSeq}_${util.generateRandomUUID().substring(0, 8)}`;
+    /** 超时分级：重方法（列表/详情含逐页解析）放宽，轻调用默认 25s，避免卡 UI 转圈过久 */
+    const timeoutMs: number = HEAVY_INVOKE_METHODS.indexOf(method) >= 0
+      ? HEAVY_INVOKE_TIMEOUT_MS : INVOKE_TIMEOUT_MS;
     const resultPromise: Promise<string> = new Promise<string>(
       (resolve: (value: string) => void, reject: (err: Error) => void) => {
         const timer: number = setTimeout(() => {
           JSRuntimeHub.calls.delete(callId);
-          DebugLogHub.log('E', 'invoke', `超时 ${pluginKey}.${method} (${INVOKE_TIMEOUT_MS}ms)`);
+          DebugLogHub.log('E', 'invoke', `超时 ${pluginKey}.${method} (${timeoutMs}ms)`);
           reject(new Error(`调用超时: ${pluginKey}.${method}`));
-        }, INVOKE_TIMEOUT_MS);
+        }, timeoutMs);
         const call: RuntimeCall = {
           resolve: (payload: string): void => {
             clearTimeout(timer);
@@ -323,17 +333,17 @@ export class JSRuntimeHub {
   }
 
   /** mochenBridge.prefsGet 入口：token → pid 定归属（不信任 JS 传的任何插件标识），
-   *  经 onHttpResult 通道回值 */
-  public static onBridgePrefsGet(callId: string, token: string, key: string, defJson: string): void {
+   *  经 onHttpResult 通道回值；回传 await 串联，异常不外抛（桥回调不容 reject） */
+  public static async onBridgePrefsGet(callId: string, token: string, key: string, defJson: string): Promise<void> {
     const ctx: common.Context | null = JSRuntimeHub.appContext;
     if (ctx === null) {
-      JSRuntimeHub.respondBridgeError(callId, '应用上下文未初始化');
+      await JSRuntimeHub.respondBridgeError(callId, '应用上下文未初始化');
       return;
     }
     const pid: string | undefined = JSRuntimeHub.tokenToPid.get(token);
     if (pid === undefined) {
       DebugLogHub.log('W', 'plugin', `prefsGet 拒绝：token 无效 (key=${key})`);
-      JSRuntimeHub.respondBridgeError(callId, 'unauthorized');
+      await JSRuntimeHub.respondBridgeError(callId, 'unauthorized');
       return;
     }
     let def: PrefsValue = '';
@@ -347,38 +357,38 @@ export class JSRuntimeHub {
     }
     try {
       const value: PrefsValue = PluginPrefsStore.get(ctx, pid, key, def);
-      JSRuntimeHub.respondBridgeOk(callId, value);
+      await JSRuntimeHub.respondBridgeOk(callId, value);
     } catch (e) {
       const err = e as BusinessError;
-      JSRuntimeHub.respondBridgeError(callId, `偏好读取失败: ${err.message}`);
+      await JSRuntimeHub.respondBridgeError(callId, `偏好读取失败: ${err.message}`);
     }
   }
 
   /** mochenBridge.prefsSet 入口：token → pid 定归属后写插件偏好（透盘） */
-  public static onBridgePrefsSet(callId: string, token: string, key: string, valueJson: string): void {
+  public static async onBridgePrefsSet(callId: string, token: string, key: string, valueJson: string): Promise<void> {
     const ctx: common.Context | null = JSRuntimeHub.appContext;
     if (ctx === null) {
-      JSRuntimeHub.respondBridgeError(callId, '应用上下文未初始化');
+      await JSRuntimeHub.respondBridgeError(callId, '应用上下文未初始化');
       return;
     }
     const pid: string | undefined = JSRuntimeHub.tokenToPid.get(token);
     if (pid === undefined) {
       DebugLogHub.log('W', 'plugin', `prefsSet 拒绝：token 无效 (key=${key})`);
-      JSRuntimeHub.respondBridgeError(callId, 'unauthorized');
+      await JSRuntimeHub.respondBridgeError(callId, 'unauthorized');
       return;
     }
     try {
       const parsed: Object = JSON.parse(valueJson) as Object;
       if (typeof parsed !== 'string' && typeof parsed !== 'number' && typeof parsed !== 'boolean') {
-        JSRuntimeHub.respondBridgeError(callId, '偏好值类型不支持（仅 string/number/boolean）');
+        await JSRuntimeHub.respondBridgeError(callId, '偏好值类型不支持（仅 string/number/boolean）');
         return;
       }
       const value: PrefsValue = parsed;
       PluginPrefsStore.set(ctx, pid, key, value);
-      JSRuntimeHub.respondBridgeOk(callId, value);
+      await JSRuntimeHub.respondBridgeOk(callId, value);
     } catch (e) {
       const err = e as BusinessError;
-      JSRuntimeHub.respondBridgeError(callId, `偏好写入失败: ${err.message}`);
+      await JSRuntimeHub.respondBridgeError(callId, `偏好写入失败: ${err.message}`);
     }
   }
 
@@ -514,7 +524,7 @@ export class JSRuntimeHub {
           if (location === '') {
             throw new Error(`redirect ${sc} without location`);
           }
-          current = location.indexOf('://') >= 0 ? location : JSRuntimeHub.resolveRelative(url, location);
+          current = location.indexOf('://') >= 0 ? location : JSRuntimeHub.resolveRelative(current, location);
           DebugLogHub.log('D', 'http', `img redirect ${sc} -> ${current.slice(0, 100)}`);
           continue;
         }
@@ -538,17 +548,45 @@ export class JSRuntimeHub {
     }
   }
 
-  /** 相对 Location 解析为绝对 URL（origin + path，纯字符串拼接） */
+  /** 相对 Location 解析为绝对 URL（基址取每跳 current，非初始 url）：
+   *  - 绝对 URL / 协议相对（//host/…）：原样 / 补协议
+   *  - 根相对（/path）：scheme + host + location
+   *  - 目录相对（path 或 ../path）：基于基址当前目录归并 ./ 与 ../ */
   private static resolveRelative(baseUrl: string, location: string): string {
+    if (location.indexOf('://') >= 0) {
+      return location;
+    }
+    if (location.startsWith('//')) {
+      const schemeIdx: number = baseUrl.indexOf('://');
+      const scheme: string = schemeIdx >= 0 ? baseUrl.substring(0, schemeIdx + 1) : 'https:';
+      return `${scheme}${location}`;
+    }
     const schemeIdx: number = baseUrl.indexOf('://');
     if (schemeIdx < 0) {
       return location;
     }
-    let origin: string = baseUrl.substring(0, schemeIdx + 3);
+    const scheme: string = baseUrl.substring(0, schemeIdx + 3);
     const rest: string = baseUrl.substring(schemeIdx + 3);
     const slashIdx: number = rest.indexOf('/');
-    origin += slashIdx >= 0 ? rest.substring(0, slashIdx) : rest;
-    return `${origin}${location.startsWith('/') ? location : `/${location}`}`;
+    const origin: string = slashIdx >= 0 ? rest.substring(0, slashIdx) : rest;
+    const path: string = slashIdx >= 0 ? rest.substring(slashIdx) : '/';
+    if (location.startsWith('/')) {
+      return `${scheme}${origin}${location}`;
+    }
+    const baseDir: string = path.substring(0, path.lastIndexOf('/') + 1);
+    const merged: string[] = [];
+    const segs: string[] = `${baseDir}${location}`.split('/');
+    for (const seg of segs) {
+      if (seg === '' || seg === '.') {
+        continue;
+      }
+      if (seg === '..') {
+        merged.pop();
+        continue;
+      }
+      merged.push(seg);
+    }
+    return `${scheme}${origin}/${merged.join('/')}`;
   }
 
   /** 图片路由规则 -> rcp 会话（suffix|ip 键缓存复用；DNS 配置挂在请求级） */
@@ -641,16 +679,17 @@ export class JSRuntimeHub {
     }
   }
 
-  /** 桥回传（成功）：data 为任意 JSON 值（http 结果对象 / prefs 原始值） */
-  private static respondBridgeOk(callId: string, value: Object | null): void {
+  /** 桥回传（成功）：data 为任意 JSON 值（http 结果对象 / prefs 原始值）。
+   *  async 化：调用方 await 确保回传注入完成后才结束桥处理 */
+  private static async respondBridgeOk(callId: string, value: Object | null): Promise<void> {
     const env: BridgeOkEnvelope = { ok: true, data: value };
-    JSRuntimeHub.respondHttp(callId, JSON.stringify(env));
+    await JSRuntimeHub.respondHttp(callId, JSON.stringify(env));
   }
 
   /** 桥回传（失败） */
-  private static respondBridgeError(callId: string, message: string): void {
+  private static async respondBridgeError(callId: string, message: string): Promise<void> {
     const env: BridgeErrEnvelope = { ok: false, error: message };
-    JSRuntimeHub.respondHttp(callId, JSON.stringify(env));
+    await JSRuntimeHub.respondHttp(callId, JSON.stringify(env));
   }
 
   private static hostOf(url: string): string {

@@ -1,0 +1,86 @@
+{
+  "name": "墨痕插件库",
+  "plugins": [
+    {
+      "id": "mh1234",
+      "name": "漫画1234",
+      "version": 1,
+      "lang": "zh",
+      "file": "plugins/mh1234.js",
+      "nsfw": false,
+      "sources": [{ "name": "漫画1234", "lang": "zh" }]
+    },
+    {
+      "id": "guazi",
+      "name": "瓜子漫画",
+      "version": 1,
+      "lang": "zh",
+      "file": "plugins/guazi.js",
+      "nsfw": false,
+      "sources": [{ "name": "瓜子漫画", "lang": "zh" }]
+    },
+    {
+      "id": "mangadex",
+      "name": "MangaDex",
+      "version": 1,
+      "lang": "multi",
+      "file": "plugins/mangadex.js",
+      "nsfw": false,
+      "sources": [{ "name": "MangaDex", "lang": "multi" }]
+    },
+    {
+      "id": "mh160",
+      "name": "漫画160",
+      "version": 1,
+      "lang": "zh",
+      "file": "plugins/mh160.js",
+      "nsfw": false,
+      "sources": [{ "name": "漫画160", "lang": "zh" }]
+    },
+    {
+      "id": "jiuling",
+      "name": "九零漫画",
+      "version": 1,
+      "lang": "zh",
+      "file": "plugins/jiuling.js",
+      "nsfw": false,
+      "sources": [{ "name": "九零漫画", "lang": "zh" }]
+    },
+    {
+      "id": "copymanga",
+      "name": "拷贝漫画",
+      "version": 1,
+      "lang": "zh",
+      "file": "plugins/copymanga.js",
+      "nsfw": false,
+      "sources": [{ "name": "拷贝漫画", "lang": "zh" }]
+    },
+    {
+      "id": "woimh",
+      "name": "我爱漫画",
+      "version": 1,
+      "lang": "zh",
+      "file": "plugins/woimh.js",
+      "nsfw": false,
+      "sources": [{ "name": "我爱漫画", "lang": "zh" }]
+    },
+    {
+      "id": "zazhimi",
+      "name": "杂志迷",
+      "version": 1,
+      "lang": "zh",
+      "file": "plugins/zazhimi.js",
+      "nsfw": false,
+      "sources": [{ "name": "杂志迷", "lang": "zh" }]
+    },
+    {
+      "id": "kanman",
+      "name": "看漫画",
+      "version": 1,
+      "lang": "zh",
+      "file": "plugins/kanman.js",
+      "nsfw": false,
+      "sources": [{ "name": "看漫画", "lang": "zh" }]
+    }
+  ]
+}

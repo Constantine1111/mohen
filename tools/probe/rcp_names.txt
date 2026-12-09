@@ -1,0 +1,8 @@
+export type DynamicDnsRule
+export interface DnsConfiguration
+export interface DnsOverHttpsConfiguration
+export type DnsServers
+export interface StaticDnsRule
+export type StaticDnsRules
+export interface Response
+export interface SessionConfiguration

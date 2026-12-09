@@ -65,7 +65,9 @@ export class Database {
       return this.store;
     }
     if (this.initPromise !== null) {
-      await this.initPromise;
+      // 提升为非空 Promise 局部变量再 await（CodeLinter 对可空成员不做收窄，直报 await-thenable）
+      const ready: Promise<void> = this.initPromise;
+      await ready;
       if (this.store !== null) {
         return this.store;
       }
@@ -145,7 +147,13 @@ export class Database {
       )`
     ];
     for (const sql of ddlList) {
-      await store.executeSql(sql);
+      try {
+        await store.executeSql(sql);
+      } catch (e) {
+        const err = e as BusinessError;
+        hilog.error(DOMAIN, TAG, 'createTables ddl failed: %{public}s', err.message);
+        throw new Error(`建表失败: ${err.message}`);
+      }
     }
   }
 }

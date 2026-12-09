@@ -50,10 +50,11 @@ entry/src/main/ets/
 - [x] v0.6 插件调试器 + 插件导入 + 全源插件化
 - [x] v0.7 插件仓库（Gitee 分发）+ 智能地址识别 + Keiyoushi 源批量移植
 - [x] v0.7.3 多设备适配 Phase 1（手机/平板/PC：断点网格、阅读器限宽、内容页 720vp 居中）
-- [ ] v0.8 哔咔等登录源（`mochen.http.post` + 插件 prefs + 纯 JS HMAC）+ 阅读体验优化
-- [ ] v0.9 本地源（文件夹/CBZ/ComicInfo.xml）+ WebDAV 源
-- [ ] v0.10 造源工坊（网址 → DOM 摊开 → 点选映射 → 插件骨架，一站式造源）
-- [ ] v0.11+ Legado 漫画源导入器、SMB、下载离线阅读、AppGallery 上架评估
+- [x] v0.8 哔咔(PicACG) 等登录源（`mochen.http.post` + 插件 prefs + rcp 静态 DNS）+ 源设置 UI
+- [x] v0.9 浏览页重构（图源/插件/迁移）+ 全源筛选系统 + 仓库一键更新 + 沙箱 token 安全加固
+- [ ] v0.10 本地源（文件夹/CBZ/ComicInfo.xml）+ WebDAV 源
+- [ ] v0.11 造源工坊（网址 → DOM 摊开 → 点选映射 → 插件骨架，一站式造源）
+- [ ] v0.12+ Legado 漫画源导入器、SMB、下载离线阅读、AppGallery 上架评估
 
 ## 致谢
 

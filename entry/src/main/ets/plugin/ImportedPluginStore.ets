@@ -22,15 +22,18 @@ export class ImportedPluginRecord {
   public repoId: string = '';
   /** 仓库插件版本（本地导入为 0，用于更新检测） */
   public version: number = 0;
+  /** 插件自述 meta.id（沙箱校验解析所得；跨仓改名时的认领凭证，缺失为 ''） */
+  public metaId: string = '';
 
   constructor(file: string, id: number, name: string,
-    repoUrl: string = '', repoId: string = '', version: number = 0) {
+    repoUrl: string = '', repoId: string = '', version: number = 0, metaId: string = '') {
     this.file = file;
     this.id = id;
     this.name = name;
     this.repoUrl = repoUrl;
     this.repoId = repoId;
     this.version = version;
+    this.metaId = metaId;
   }
 }
 
@@ -71,10 +74,12 @@ export class ImportedPluginStore {
           const repoUrl: Object | undefined = rec['repoUrl'];
           const repoId: Object | undefined = rec['repoId'];
           const version: Object | undefined = rec['version'];
+          const metaId: Object | undefined = rec['metaId'];
           out.push(new ImportedPluginRecord(file, id, name,
             typeof repoUrl === 'string' ? repoUrl : '',
             typeof repoId === 'string' ? repoId : '',
-            typeof version === 'number' ? version : 0));
+            typeof version === 'number' ? version : 0,
+            typeof metaId === 'string' ? metaId : ''));
         }
       }
       return out;

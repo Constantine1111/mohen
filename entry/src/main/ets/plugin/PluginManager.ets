@@ -66,9 +66,11 @@ export interface PluginManifestEntry {
   bundled: boolean;
 }
 
-/** 沙箱试装校验结果（meta 名称 + 采集的图片请求头） */
+/** 沙箱试装校验结果（meta 名称 + meta.id 身份 + 采集的图片请求头） */
 interface SandboxCheck {
   name: string;
+  /** 插件自述 meta.id（声明式身份，缺失为 ''）：跨仓改名时的认领凭证 */
+  metaId: string;
   imageHeaders: Record<string, string>;
 }
 
@@ -242,7 +244,7 @@ export class PluginManager {
     return nextId;
   }
 
-  /** 沙箱试装校验结果（meta 名称 + 图片请求头） */
+  /** 沙箱试装校验结果（meta 名称 + meta.id 身份 + 图片请求头） */
   private static async validateInSandbox(code: string): Promise<SandboxCheck> {
     await JSRuntimeHub.loadPlugin(IMPORT_TMP_KEY, code);
     const metaRaw: string = await JSRuntimeHub.invoke(IMPORT_TMP_KEY, 'meta', []);
@@ -252,6 +254,8 @@ export class PluginManager {
       throw new Error('meta() 未返回有效 name，不是墨痕插件');
     }
     const pluginName: string = name.trim();
+    const metaIdRaw: Object | undefined = meta['id'];
+    const metaId: string = typeof metaIdRaw === 'string' ? metaIdRaw.trim() : '';
     let imageHeaders: Record<string, string> = DEFAULT_IMAGE_HEADERS;
     try {
       const hdrRaw: string = await JSRuntimeHub.invoke(IMPORT_TMP_KEY, 'reqHeaders', []);
@@ -270,7 +274,7 @@ export class PluginManager {
     } catch (e) {
       imageHeaders = DEFAULT_IMAGE_HEADERS;
     }
-    const check: SandboxCheck = { name: pluginName, imageHeaders: imageHeaders };
+    const check: SandboxCheck = { name: pluginName, metaId: metaId, imageHeaders: imageHeaders };
     return check;
   }
 
@@ -313,7 +317,7 @@ export class PluginManager {
     const nextId: number = PluginManager.nextImportedId();
     const storedFile: string = ImportedPluginStore.writeCode(ctx, nextId, fileName, code);
     const records: ImportedPluginRecord[] = ImportedPluginStore.loadRecords(ctx);
-    records.push(new ImportedPluginRecord(storedFile, nextId, check.name));
+    records.push(new ImportedPluginRecord(storedFile, nextId, check.name, '', '', 0, check.metaId));
     ImportedPluginStore.saveRecords(ctx, records);
     const adapter: JSPluginSourceAdapter =
       PluginManager.mountNewAdapter(nextId, check.name, storedFile, check.imageHeaders);
@@ -322,11 +326,13 @@ export class PluginManager {
   }
 
   /**
-   * 从仓库安装/更新插件（v0.7）：
+   * 从仓库安装/更新插件（v0.7，v0.9.7 认领链引入 meta.id 身份）：
    * 1. 精确匹配已装：同仓库 + 同插件 id → 原位更新（id 不变，收藏/进度不脱链；
    *    覆盖脚本文件 + 重挂沙箱 + 刷新适配器名称/图片头 + 记录新版本）
-   * 2. 认领：本地导入（无仓库绑定）且 meta 名称相同 → 视为同一插件，绑到仓库原位更新
-   * 3. 都无 → 全新安装（同 importPlugin 流程 + 仓库元数据）
+   * 2. meta.id 认领：插件自述身份一致（meta.id 非空且相等）→ 视为同一插件，
+   *    跨仓搬家/改名也认回原 id 原位更新（身份凭证优先于名称）
+   * 3. name 认领（legacy 兜底）：本地导入（无仓库绑定）且 meta 名称相同 → 绑到仓库
+   * 4. 都无 → 全新安装（同 importPlugin 流程 + 仓库元数据）
    * 返回 'updated' | 'installed'。
    */
   public static async installFromRepo(repoUrl: string, plugin: RepoPluginEntry,
@@ -343,6 +349,9 @@ export class PluginManager {
     let hit: ImportedPluginRecord | undefined =
       records.find((r: ImportedPluginRecord): boolean =>
         r.repoUrl === repoUrl && r.repoId === plugin.id);
+    if (hit === undefined && check.metaId !== '') {
+      hit = records.find((r: ImportedPluginRecord): boolean => r.metaId === check.metaId);
+    }
     if (hit === undefined) {
       hit = records.find((r: ImportedPluginRecord): boolean =>
         r.repoUrl === '' && r.repoId === '' && r.name === check.name);
@@ -358,6 +367,9 @@ export class PluginManager {
       target.repoUrl = repoUrl;
       target.repoId = plugin.id;
       target.version = plugin.version;
+      if (check.metaId !== '') {
+        target.metaId = check.metaId;
+      }
       ImportedPluginStore.saveRecords(ctx, records);
       const adapter: JSPluginSourceAdapter | undefined =
         PluginManager.adapters.find((a: JSPluginSourceAdapter): boolean =>
@@ -381,7 +393,7 @@ export class PluginManager {
     const nextId: number = PluginManager.nextImportedId();
     const storedFile: string = ImportedPluginStore.writeCode(ctx, nextId, plugin.file, code);
     records.push(new ImportedPluginRecord(storedFile, nextId, check.name,
-      repoUrl, plugin.id, plugin.version));
+      repoUrl, plugin.id, plugin.version, check.metaId));
     ImportedPluginStore.saveRecords(ctx, records);
     PluginManager.mountNewAdapter(nextId, check.name, storedFile, check.imageHeaders);
     hilog.info(0x0000, PM_TAG,

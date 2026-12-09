@@ -1,0 +1,1516 @@
+                <!DOCTYPE html>
+<html>
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+<title>漫画排行榜-我爱漫画</title>
+
+    <link rel="shortcut icon" href="/static/images/favicon.ico">
+    <link href="/static/css/style.css" rel="stylesheet" type="text/css">
+    <link href="/static/css/userinfo-vendor.css" rel="stylesheet" type="text/css">
+    <link href="/static/css/dm5_style.css" rel="stylesheet" type="text/css">
+    
+    <script src="/static/js/jquery.min.js"></script>
+    <script src="/static/js/index.js"></script>
+<script>
+var _czc = _czc || [];
+(function () {
+	var um = document.createElement("script");
+	um.src = "https://v1.cnzz.com/z.js?id=1281365233&async=1";
+	var s = document.getElementsByTagName("script")[0];
+	s.parentNode.insertBefore(um, s);
+})();
+</script>
+
+</head>
+
+<body class="white">
+<!-- 页面头部 -->
+<header class="header container-fluid " style="left: 0px;">
+    <div class="container">
+        <!-- 左侧logo -->
+        <a href="/">
+            <img class="header-logo" src="/static/images/header-logo.png">
+        </a>
+        <!-- 左侧菜单标题 -->
+        <ul class="header-title">
+            <li><a href="/">首页</a></li>
+            <li><a href="/booklist?last=1">最新</a></li>
+            <li><a href="/booklist?end=0">连载</a></li>
+            <li><a href="/booklist?end=1">完结</a></li>
+            <li><a href="/rank">排行</a></li>
+            <li><a href="/booklist"><i class="icon icon-cat" style="font-size:19px;vertical-align: sub;"></i></a></li>
+        </ul>
+        <script>
+            var url = location.href;
+            if (url.indexOf('booklist') > -1) {
+				if (url.indexOf('last=1') > -1) {
+                    $('.header-title li a').eq(1).addClass('active');
+                } else if (url.indexOf('end=0') > -1) {
+                    $('.header-title li a').eq(2).addClass('active');
+                } else if (url.indexOf('end=1') > -1) {
+                    $('.header-title li a').eq(3).addClass('active');
+                } else {
+                    $('.header-title li a').eq(5).addClass('active');
+                }
+            }  else if (url.indexOf('rank') > -1) {
+                $('.header-title li a').eq(4).addClass('active');
+            }  else {
+                $('.header-title li a').eq(0).addClass('active');
+            }
+        </script>
+        <!-- 搜索栏 -->
+        <div class="header-search">
+            <input id="txtKeywords" type="text" value="">
+            <a id="btnSearch">搜索</a>
+            <script>
+                $('#btnSearch').click(function () {
+                    var keyword = $('#txtKeywords').val();
+                    window.location.href = '/search?keyword=' + keyword;
+                })
+            </script>
+        </div>
+        <ul class="header-bar">
+            <li class="vip">
+                <a href="/vip">
+                    <div class="header-vip"></div>
+                    <p>VIP</p>
+                </a>
+            </li>
+            <li class="hover">
+                <a href="/history" target="_blank">
+                    <i class="icon icon-clock"></i>
+                    <p>历史</p>
+                </a>
+            </li>
+            <li class="hover">
+                <a href="/bookshelf" data-isload="0" target="_blank">
+                    <i class="icon icon-fav"></i>
+                    <p>收藏</p>
+                    <span class="red-sign"></span>
+                </a>
+            </li>
+        </ul>
+        <div class="header_login hover">
+                        <a href="/login" class="js_header_login_btn">
+                            <img data-isload="0" class="header-avatar" src="/static/images/mrtx.gif">
+            </a>
+        </div>
+    </div>
+</header>
+
+<div class="">
+    <section class="container-fluid banner_toplist">
+        <div class="warp"><img src="/static/images/banner_toplist_text.png" alt=""></div>
+    </section>
+</div>
+<section class="box container pb40 overflow-Show js_top_container" style="min-height:800px;">
+    <div class="box-body">
+        <ul class="mh-list col3 top-cat">
+                        <li>
+                <div class="title"> 新书榜</div>
+                                <div class="clearfix">
+                    <div class="mh-item horizontal">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11314/cover.jpg/0)">
+                            <span class="num num-1">1</span>
+                        </p>
+                                                <div class="mh-item-detali">
+                            <h2 class="title">
+                                <a href="/book/mh11314" title="请给我奶嘴">请给我奶嘴</a>
+                            </h2>
+                            <p class="zl">
+                                <span>作者：</span>
+                                <span>
+                                    <a href="#" target="_blank" style="color:#666;">未知</a>
+                                </span>
+                            </p>
+                            <div class="bottom">
+                                <p class="chapter" style="width:181px;">
+                                    <span>总计</span>
+                                    <a href="#" target="_blank">129话</a>
+                                </p>
+                                <div class="desc"> &ldquo;梅莱因，我一定会杀掉你的！&rdquo;
+魔法王国希罗菲亚伟大的大魔法师赫拉，...</div>
+
+                                <p class="mh-label">
+                                                                        <a href="/booklist?tag=日常"><span>日常</span></a>
+                                                                        <a href="/booklist?tag=奇幻"><span>奇幻</span></a>
+                                                                    </p>
+
+                                <p>
+                                    <a class="btn" href="book/mh11314" title="请给我奶嘴">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11570" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="被占用的身体" style="width:100%; display: block;">
+                        <span class="num num-3">3</span>被占用的身体                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11570" title="被占用的身体"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11570/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11570" title="被占用的身体">被占用的身体</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11570" target="_blank">47话 </a>
+                                </p>
+                                <div class="desc"> 过去的10年，有人附身在我身上。
+如果...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11570" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11658" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="比起公主，侍女才是我的天职" style="width:100%; display: block;">
+                        <span class="num num-4">4</span>比起公主，侍女才是我的天职                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11658" title="比起公主，侍女才是我的天职"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11658/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11658" title="比起公主，侍女才是我的天职">比起公主，侍女才是我的天职</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11658" target="_blank">64话 </a>
+                                </p>
+                                <div class="desc"> 希娜是小王国的公主。在帝国军队闯进来之前...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11658" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11701" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="违背伦理的公爵家需要家庭教育" style="width:100%; display: block;">
+                        <span class="num num-5">5</span>违背伦理的公爵家需要家庭教育                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11701" title="违背伦理的公爵家需要家庭教育"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11701/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11701" title="违背伦理的公爵家需要家庭教育">违背伦理的公爵家需要家庭教育</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">김손,모미</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11701" target="_blank">76话 </a>
+                                </p>
+                                <div class="desc"> 我来教你们三个。最近我的人生发生了一些变...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11701" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11487" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="做个恶女好安逸" style="width:100%; display: block;">
+                        <span class="num num-6">6</span>做个恶女好安逸                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11487" title="做个恶女好安逸"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11487/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11487" title="做个恶女好安逸">做个恶女好安逸</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11487" target="_blank">111话 </a>
+                                </p>
+                                <div class="desc"> &ldquo;恶女怎么了？很舒服很好啊？&rdquo;银勺子X金...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11487" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11379" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="皇宫旁的种田少女" style="width:100%; display: block;">
+                        <span class="num num-7">7</span>皇宫旁的种田少女                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11379" title="皇宫旁的种田少女"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11379/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11379" title="皇宫旁的种田少女">皇宫旁的种田少女</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11379" target="_blank">101话 </a>
+                                </p>
+                                <div class="desc"> 拥有&lsquo;太阳之手&lsquo;&rsquo;的农事天才，海兹尔&middot;麦...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11379" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11732" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="和盲眼公爵订婚了" style="width:100%; display: block;">
+                        <span class="num num-8">8</span>和盲眼公爵订婚了                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11732" title="和盲眼公爵订婚了"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11732/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11732" title="和盲眼公爵订婚了">和盲眼公爵订婚了</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">케란</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11732" target="_blank">26话 </a>
+                                </p>
+                                <div class="desc"> 【VIP漫画（请先购买VIP），网站上不...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11732" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11683" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="黑幕虎鲸宝宝" style="width:100%; display: block;">
+                        <span class="num num-9">9</span>黑幕虎鲸宝宝                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11683" title="黑幕虎鲸宝宝"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11683/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11683" title="黑幕虎鲸宝宝">黑幕虎鲸宝宝</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">Team_제나</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11683" target="_blank">76话 </a>
+                                </p>
+                                <div class="desc"> 【VIP漫画（请先购买VIP），网站上不...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11683" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11729" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="抱紧主角大腿的生存指南" style="width:100%; display: block;">
+                        <span class="num num-10">10</span>抱紧主角大腿的生存指南                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11729" title="抱紧主角大腿的生存指南"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11729/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11729" title="抱紧主角大腿的生存指南">抱紧主角大腿的生存指南</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11729" target="_blank">42话 </a>
+                                </p>
+                                <div class="desc"> 【VIP漫画（请先购买VIP），网站上不...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11729" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11715" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="请跪下，大公大人！" style="width:100%; display: block;">
+                        <span class="num num-11">11</span>请跪下，大公大人！                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11715" title="请跪下，大公大人！"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11715/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11715" title="请跪下，大公大人！">请跪下，大公大人！</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11715" target="_blank">58话 </a>
+                                </p>
+                                <div class="desc"> 每个人都想揍那个让人生气的上司，但付诸行...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11715" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11437" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="姐姐，这辈子我才是王后" style="width:100%; display: block;">
+                        <span class="num num-12">12</span>姐姐，这辈子我才是王后                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11437" title="姐姐，这辈子我才是王后"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11437/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11437" title="姐姐，这辈子我才是王后">姐姐，这辈子我才是王后</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11437" target="_blank">230话 </a>
+                                </p>
+                                <div class="desc"> 未婚妻，姐姐，父母，在被一切抛弃的那一天...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11437" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11743" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="制造丑闻的那个人回来了" style="width:100%; display: block;">
+                        <span class="num num-13">13</span>制造丑闻的那个人回来了                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11743" title="制造丑闻的那个人回来了"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11743/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11743" title="制造丑闻的那个人回来了">制造丑闻的那个人回来了</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">동쪽</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11743" target="_blank">36话 </a>
+                                </p>
+                                <div class="desc"> &ldquo;叔父您明明很清楚啊。我不是&lsquo;制造出丑闻...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11743" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11747" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="我要终结这场附身" style="width:100%; display: block;">
+                        <span class="num num-14">14</span>我要终结这场附身                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11747" title="我要终结这场附身"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11747/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11747" title="我要终结这场附身">我要终结这场附身</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">쌈빵이,신솔라</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11747" target="_blank">13话 </a>
+                                </p>
+                                <div class="desc"> 【VIP漫画（请先购买VIP），网站上不...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11747" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11735" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="被你夺走的王冠" style="width:100%; display: block;">
+                        <span class="num num-15">15</span>被你夺走的王冠                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11735" title="被你夺走的王冠"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11735/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11735" title="被你夺走的王冠">被你夺走的王冠</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11735" target="_blank">48话 </a>
+                                </p>
+                                <div class="desc"> 【VIP漫画（请先购买VIP），网站上不...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11735" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                            </li>
+                        <li>
+                <div class="title"> 人气榜</div>
+                                <div class="clearfix">
+                    <div class="mh-item horizontal">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11111/cover.jpg/0)">
+                            <span class="num num-1">1</span>
+                        </p>
+                                                <div class="mh-item-detali">
+                            <h2 class="title">
+                                <a href="/book/mh11111" title="一世安然">一世安然</a>
+                            </h2>
+                            <p class="zl">
+                                <span>作者：</span>
+                                <span>
+                                    <a href="#" target="_blank" style="color:#666;">一鱼文化</a>
+                                </span>
+                            </p>
+                            <div class="bottom">
+                                <p class="chapter" style="width:181px;">
+                                    <span>总计</span>
+                                    <a href="#" target="_blank">10话</a>
+                                </p>
+                                <div class="desc"> 第一次遇见顾北辰，他眼泪的冰冷狠戾及身上的热度让我终身难忘。第二次遇见...</div>
+
+                                <p class="mh-label">
+                                                                        <a href="/booklist?tag=恋爱"><span>恋爱</span></a>
+                                                                    </p>
+
+                                <p>
+                                    <a class="btn" href="book/mh11111" title="一世安然">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11350" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="噢，亲爱的宿敌" style="width:100%; display: block;">
+                        <span class="num num-2">2</span>噢，亲爱的宿敌                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11350" title="噢，亲爱的宿敌"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11350/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11350" title="噢，亲爱的宿敌">噢，亲爱的宿敌</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11350" target="_blank">28话 </a>
+                                </p>
+                                <div class="desc"> 在处理了眼中钉的宿敌，认为得到一切的瞬间...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11350" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11428" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="我是反派，死了也没关系吗？" style="width:100%; display: block;">
+                        <span class="num num-3">3</span>我是反派，死了也没关系吗？                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11428" title="我是反派，死了也没关系吗？"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11428/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11428" title="我是反派，死了也没关系吗？">我是反派，死了也没关系吗？</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11428" target="_blank">62话 </a>
+                                </p>
+                                <div class="desc"> &quot;生病的妹妹死了，我也没了用处。&quot;这么想...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11428" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11489" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="谢绝当鹊桥" style="width:100%; display: block;">
+                        <span class="num num-4">4</span>谢绝当鹊桥                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11489" title="谢绝当鹊桥"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11489/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11489" title="谢绝当鹊桥">谢绝当鹊桥</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">마리씨</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11489" target="_blank">110话 </a>
+                                </p>
+                                <div class="desc"> 【VIP漫画（请先购买VIP），网站上不...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11489" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11694" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="向我求饶吧" style="width:100%; display: block;">
+                        <span class="num num-5">5</span>向我求饶吧                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11694" title="向我求饶吧"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11694/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11694" title="向我求饶吧">向我求饶吧</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11694" target="_blank">91话 </a>
+                                </p>
+                                <div class="desc"> 利文王国西部司令部国内情报科&ldquo;莱昂&middot;温斯...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11694" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11463" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="和皇帝一起堕落" style="width:100%; display: block;">
+                        <span class="num num-6">6</span>和皇帝一起堕落                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11463" title="和皇帝一起堕落"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11463/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11463" title="和皇帝一起堕落">和皇帝一起堕落</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">웹툰</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11463" target="_blank">209话 </a>
+                                </p>
+                                <div class="desc"> &ldquo;和我一起堕落，我帮你实现愿望。&rdquo;如果当...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11463" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh4625" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="我的女友麻绫喜欢超文明遗物" style="width:100%; display: block;">
+                        <span class="num num-7">7</span>我的女友麻绫喜欢超文明遗物                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh4625" title="我的女友麻绫喜欢超文明遗物"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh4625" title="我的女友麻绫喜欢超文明遗物">我的女友麻绫喜欢超文明遗物</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">栗原和明</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh4625" target="_blank">1话 </a>
+                                </p>
+                                <div class="desc"> 我的女友麻绫喜欢超文明遗物漫画 ，乍看、...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh4625" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11602" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="假圣女等待着退场" style="width:100%; display: block;">
+                        <span class="num num-8">8</span>假圣女等待着退场                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11602" title="假圣女等待着退场"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11602/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11602" title="假圣女等待着退场">假圣女等待着退场</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11602" target="_blank">90话 </a>
+                                </p>
+                                <div class="desc"> 死前，我穿越成为了读过的浪漫小说中的堕落...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11602" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11295" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="请哭吧，皇太子" style="width:100%; display: block;">
+                        <span class="num num-9">9</span>请哭吧，皇太子                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11295" title="请哭吧，皇太子"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11295/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11295" title="请哭吧，皇太子">请哭吧，皇太子</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11295" target="_blank">42话 </a>
+                                </p>
+                                <div class="desc"> 成为传闻不好的皇太子的妃子的候选人，大公...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11295" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11666" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="上流社会" style="width:100%; display: block;">
+                        <span class="num num-10">10</span>上流社会                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11666" title="上流社会"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11666/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11666" title="上流社会">上流社会</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11666" target="_blank">108话 </a>
+                                </p>
+                                <div class="desc"> &ldquo;请把我卖了吧。我会成为桑德纳最昂贵的淑...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11666" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                            </li>
+                        <li>
+                <div class="title"> 完结榜</div>
+                                <div class="clearfix">
+                    <div class="mh-item horizontal">
+                                                <p class="mh-cover" style="background-image: url(https://pic.woimh.com/book/11721/cover.jpg/0)">
+                            <span class="num num-1">1</span>
+                        </p>
+                                                <div class="mh-item-detali">
+                            <h2 class="title">
+                                <a href="/book/mh11721" title="不道德绯闻">不道德绯闻</a>
+                            </h2>
+                            <p class="zl">
+                                <span>作者：</span>
+                                <span>
+                                    <a href="#" target="_blank" style="color:#666;">동그라미</a>
+                                </span>
+                            </p>
+                            <div class="bottom">
+                                <p class="chapter" style="width:181px;">
+                                    <span>总计</span>
+                                    <a href="#" target="_blank">82话</a>
+                                </p>
+                                <div class="desc"> 为了向夺走了自己一切的丈夫报仇，洛蕾娜选择了死亡。可她却奇迹地回到了过...</div>
+
+                                <p class="mh-label">
+                                                                        <a href="/booklist?tag=恋爱"><span>恋爱</span></a>
+                                                                        <a href="/booklist?tag=日常"><span>日常</span></a>
+                                                                        <a href="/booklist?tag=少女"><span>少女</span></a>
+                                                                    </p>
+
+                                <p>
+                                    <a class="btn" href="book/mh11721" title="不道德绯闻">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11705" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="变成了拯救反派的松鼠" style="width:100%; display: block;">
+                        <span class="num num-4">4</span>变成了拯救反派的松鼠                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11705" title="变成了拯救反派的松鼠"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11705/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11705" title="变成了拯救反派的松鼠">变成了拯救反派的松鼠</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11705" target="_blank">75话 </a>
+                                </p>
+                                <div class="desc"> 我，是松鼠吗？ 为什么，怎么会，为什么？...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11705" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11704" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="致背德的其他人" style="width:100%; display: block;">
+                        <span class="num num-5">5</span>致背德的其他人                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11704" title="致背德的其他人"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11704/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11704" title="致背德的其他人">致背德的其他人</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11704" target="_blank">72话 </a>
+                                </p>
+                                <div class="desc"> 反社会人格障碍检察官朴治京X莽撞冷淡女姜...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11704" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11689" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="还没结婚离什么婚啊,陛下" style="width:100%; display: block;">
+                        <span class="num num-6">6</span>还没结婚离什么婚啊,陛下                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11689" title="还没结婚离什么婚啊,陛下"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11689/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11689" title="还没结婚离什么婚啊,陛下">还没结婚离什么婚啊,陛下</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11689" target="_blank">80话 </a>
+                                </p>
+                                <div class="desc"> 半个大陆的领土战争结束已经过去了十年。一...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11689" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11674" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="丈夫有一个就够了" style="width:100%; display: block;">
+                        <span class="num num-7">7</span>丈夫有一个就够了                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11674" title="丈夫有一个就够了"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11674/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11674" title="丈夫有一个就够了">丈夫有一个就够了</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11674" target="_blank">118话 </a>
+                                </p>
+                                <div class="desc"> 《以为所有人都爱我生活会很有趣》平凡的公...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11674" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11664" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="我亲爱的压迫者" style="width:100%; display: block;">
+                        <span class="num num-8">8</span>我亲爱的压迫者                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11664" title="我亲爱的压迫者"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11664/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11664" title="我亲爱的压迫者">我亲爱的压迫者</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11664" target="_blank">76话 </a>
+                                </p>
+                                <div class="desc"> 她是帕达尼亚王家的血统，也是军部大将的独...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11664" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11647" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="救援方程式" style="width:100%; display: block;">
+                        <span class="num num-9">9</span>救援方程式                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11647" title="救援方程式"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11647/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11647" title="救援方程式">救援方程式</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11647" target="_blank">91话 </a>
+                                </p>
+                                <div class="desc"> 我应该救我的丈夫吗？ 诺丁汉伯爵因战争的...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11647" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11641" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="成为颓废文男主的妈妈" style="width:100%; display: block;">
+                        <span class="num num-10">10</span>成为颓废文男主的妈妈                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11641" title="成为颓废文男主的妈妈"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11641/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11641" title="成为颓废文男主的妈妈">成为颓废文男主的妈妈</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11641" target="_blank">80话 </a>
+                                </p>
+                                <div class="desc"> 睁开双眼，我成了冷血无情的颓废文小说男主...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11641" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11623" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="成为苏尔坦珍爱的猫咪" style="width:100%; display: block;">
+                        <span class="num num-11">11</span>成为苏尔坦珍爱的猫咪                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11623" title="成为苏尔坦珍爱的猫咪"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11623/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11623" title="成为苏尔坦珍爱的猫咪">成为苏尔坦珍爱的猫咪</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">뱟꼬</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11623" target="_blank">75话 </a>
+                                </p>
+                                <div class="desc"> 突然死亡的我，重生在了一个存在着苏尔坦和...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11623" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11615" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="嫁给了野兽公爵" style="width:100%; display: block;">
+                        <span class="num num-12">12</span>嫁给了野兽公爵                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11615" title="嫁给了野兽公爵"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11615/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11615" title="嫁给了野兽公爵">嫁给了野兽公爵</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11615" target="_blank">90话 </a>
+                                </p>
+                                <div class="desc"> 拥有广阔领地和巨额财富的斯塔顿大公爵向我...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11615" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11612" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="如若遮住神的眼眸亲吻" style="width:100%; display: block;">
+                        <span class="num num-13">13</span>如若遮住神的眼眸亲吻                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11612" title="如若遮住神的眼眸亲吻"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11612/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11612" title="如若遮住神的眼眸亲吻">如若遮住神的眼眸亲吻</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">스르륵코믹</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11612" target="_blank">86话 </a>
+                                </p>
+                                <div class="desc"> 可以看到所接触之人未来的受到祝福的神女，...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11612" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11611" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="你的毁灭被神祝福" style="width:100%; display: block;">
+                        <span class="num num-14">14</span>你的毁灭被神祝福                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11611" title="你的毁灭被神祝福"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11611/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11611" title="你的毁灭被神祝福">你的毁灭被神祝福</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11611" target="_blank">55话 </a>
+                                </p>
+                                <div class="desc"> &quot;如果你知道这个秘密还爱我吗？&ldquo; 
+...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11611" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11606" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="傲慢时代" style="width:100%; display: block;">
+                        <span class="num num-15">15</span>傲慢时代                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11606" title="傲慢时代"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11606/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11606" title="傲慢时代">傲慢时代</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11606" target="_blank">93话 </a>
+                                </p>
+                                <div class="desc"> 在长达28年的战争中取得胜利的佩尔瓦兹领...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11606" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                                <div class="mh-itme-top">
+                    <a href="/book/mh11604" onmouseover="pop(this)" onmouseout="hide(this)"
+                       title="小说版守护女主的哥哥" style="width:100%; display: block;">
+                        <span class="num num-16">16</span>小说版守护女主的哥哥                    </a>
+                    <div class="mh-tip-wrap" style="z-index: 10; display: none; opacity: 1; margin-left: 0px;">
+                        <div class="mh-item-tip">
+                            <a href="/book/mh11604" title="小说版守护女主的哥哥"
+                               style="height:auto;padding-left: 0;">
+                                                                <p class="mh-cover tip"
+                                   style="background-image: url(https://pic.woimh.com/book/11604/cover.jpg/0)"></p>
+                                                            </a>
+                            <div class="mh-item-tip-detali">
+                                <h2 class="title">
+                                    <a href="/book/mh11604" title="小说版守护女主的哥哥">小说版守护女主的哥哥</a>
+                                    <span class="mh-star star-4">
+
+                                    </span>
+                                </h2>
+                                <p class="author">
+                                    <span>作者：</span>
+                                    <span>
+                                        <a href="#" target="_blank">未知</a>
+                                    </span>
+                                </p>
+                                <p class="chapter" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span>总计</span>
+                                    <a href="book/mh11604" target="_blank">149话 </a>
+                                </p>
+                                <div class="desc"> 【小说内容从第61话开始，对应的漫画章节...</div>
+                                <p>
+                                    <a class="btn" href="/book/mh11604" target="_blank">查看详情</a>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                                            </li>
+                    </ul>
+    </div>
+</section>
+<ul class="index-right-float bottom" style="display: block;">
+
+    <li><a href="javascript:slide();" class="index-right-float-top"></a></li>
+</ul>
+<script>
+    function pop(obj) {
+        $(obj).siblings('.mh-tip-wrap').show(100);
+    }
+
+    function hide(obj) {
+        $(obj).siblings('.mh-tip-wrap').hide(100);
+    }
+</script>
+
+<div class="footer mt16 cf">
+    <div class="footer-wrap">
+        <div class="footer-cont container">
+            <p>我爱漫画为纯属个人爱好收集，我们收集旨在传播优秀的漫画作品。如果你们不乐意我们的行为，请及时联系我们，我们将尽快处理。
+            </p>
+            <p>Copyright © 2023-2024 <em>/</em> https://www.woimh.com <em>/</em> All Rights Reserved <em>/</em>
+            </p>
+        </div>
+    </div>
+</div>
+<div class="alertTop_1" style="display: none;">
+    <p id="alertTop_1"></p>
+</div>
+<script src="/static/js/user-booklist.js"></script>
+</body>
+
+</html>

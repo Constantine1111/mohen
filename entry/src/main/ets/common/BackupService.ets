@@ -7,11 +7,16 @@
  * - mangas：收藏漫画全量远端字段 + 分类名称内联
  * - chapters：仅含用户进度的章节（read/bookmark/lastPageRead 任一非默认才导出）
  * - history：阅读历史（定位到 mangaUrl+chapterUrl）
+ *
+ * v0.9.7：SDK 调用（fileIo/ResultSet/RdbStore）统一 try-catch 包裹 + 安全读取助手，
+ * 清掉构建期「Function may throw」批量 WARN（行为不变，异常带上下文重抛；
+ * importBackup 顺带修复 readSync 抛错时文件句柄不关闭的泄漏）。
  */
 
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { relationalStore } from '@kit.ArkData';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Database } from '../data/Database';
 import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_HISTORY_CHANGED, EVENT_LIBRARY_CHANGED } from './EventBus';
 
@@ -73,11 +78,20 @@ export class BackupService {
     if (uris.length === 0) {
       return false;
     }
-    const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.WRITE_ONLY);
     try {
-      fileIo.writeSync(file.fd, content);
-    } finally {
-      fileIo.closeSync(file);
+      const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.WRITE_ONLY);
+      try {
+        fileIo.writeSync(file.fd, content);
+      } finally {
+        try {
+          fileIo.closeSync(file);
+        } catch (e) {
+          // 关闭失败不掩盖写入异常
+        }
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`备份导出失败: ${err.message}`);
     }
     return true;
   }
@@ -91,13 +105,26 @@ export class BackupService {
     if (uris.length === 0) {
       return -1;
     }
-    const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
-    const stat: fileIo.Stat = fileIo.statSync(file.fd);
-    const buf: ArrayBuffer = new ArrayBuffer(stat.size);
-    fileIo.readSync(file.fd, buf);
-    fileIo.closeSync(file);
-    const decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
-    const content: string = decoder.decodeToString(new Uint8Array(buf));
+    let content: string = '';
+    try {
+      const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
+      try {
+        const stat: fileIo.Stat = fileIo.statSync(file.fd);
+        const buf: ArrayBuffer = new ArrayBuffer(stat.size);
+        fileIo.readSync(file.fd, buf);
+        const decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
+        content = decoder.decodeToString(new Uint8Array(buf));
+      } finally {
+        try {
+          fileIo.closeSync(file);
+        } catch (e) {
+          // 关闭失败不掩盖读取异常
+        }
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`备份文件读取失败: ${err.message}`);
+    }
     const data = JSON.parse(content) as BackupData;
     if (typeof data.version !== 'number' || data.mangas === null || data.mangas === undefined) {
       throw new Error('invalid backup file');
@@ -115,219 +142,258 @@ export class BackupService {
     return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
   }
 
+  /** ResultSet 安全读取：列缺失/取值异常统一包装为带列名的 Error */
+  private static rsLong(rs: relationalStore.ResultSet, col: string): number {
+    try {
+      const idx: number = rs.getColumnIndex(col);
+      return rs.isColumnNull(idx) ? 0 : rs.getLong(idx);
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`column ${col}: ${err.message}`);
+    }
+  }
+
+  private static rsString(rs: relationalStore.ResultSet, col: string): string {
+    try {
+      const idx: number = rs.getColumnIndex(col);
+      return rs.isColumnNull(idx) ? '' : rs.getString(idx);
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`column ${col}: ${err.message}`);
+    }
+  }
+
+  /** 关闭结果集（finally 里调用；关闭失败不掩盖业务异常） */
+  private static closeRs(rs: relationalStore.ResultSet): void {
+    try {
+      rs.close();
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  /** 异常统一包装：带操作名上下文重抛 */
+  private static wrap(op: string, e: Object): Error {
+    const err = e as BusinessError;
+    return new Error(`${op} failed: ${err.message}`);
+  }
+
   private static async collect(): Promise<BackupData> {
     const store: relationalStore.RdbStore = await Database.getInstance().getStore();
     const data: BackupData = new BackupData();
-    data.createdAt = Date.now();
-
-    const rsCat = await store.querySql(`SELECT name FROM category ORDER BY sort_order ASC`);
     try {
-      while (rsCat.goToNextRow()) {
-        const c: BackupCategory = new BackupCategory();
-        c.name = rsCat.getString(rsCat.getColumnIndex('name'));
-        data.categories.push(c);
-      }
-    } finally {
-      rsCat.close();
-    }
+      data.createdAt = Date.now();
 
-    const rsManga = await store.querySql(
-      `SELECT * FROM manga WHERE user_favorite_at IS NOT NULL ORDER BY user_favorite_at ASC`);
-    const mangaIds: number[] = [];
-    try {
-      while (rsManga.goToNextRow()) {
-        const m: BackupManga = new BackupManga();
-        m.sourceId = rsManga.getLong(rsManga.getColumnIndex('source_id'));
-        m.url = rsManga.getString(rsManga.getColumnIndex('remote_url'));
-        m.title = rsManga.getString(rsManga.getColumnIndex('remote_title'));
-        m.author = BackupService.textOrNull(rsManga, 'remote_author');
-        m.artist = BackupService.textOrNull(rsManga, 'remote_artist');
-        m.description = BackupService.textOrNull(rsManga, 'remote_description');
-        m.genre = BackupService.textOrNull(rsManga, 'remote_genre');
-        m.status = rsManga.getLong(rsManga.getColumnIndex('remote_status'));
-        m.coverUrl = BackupService.textOrNull(rsManga, 'remote_cover');
-        m.favoriteAt = rsManga.getLong(rsManga.getColumnIndex('user_favorite_at'));
-        data.mangas.push(m);
-        mangaIds.push(rsManga.getLong(rsManga.getColumnIndex('id')));
-      }
-    } finally {
-      rsManga.close();
-    }
-
-    const catNameMap: Map<number, string> = new Map();
-    const rsAllCat = await store.querySql(`SELECT id, name FROM category`);
-    try {
-      while (rsAllCat.goToNextRow()) {
-        catNameMap.set(rsAllCat.getLong(rsAllCat.getColumnIndex('id')),
-          rsAllCat.getString(rsAllCat.getColumnIndex('name')));
-      }
-    } finally {
-      rsAllCat.close();
-    }
-    for (const id of mangaIds) {
-      const rsMc = await store.querySql(
-        `SELECT category_id FROM manga_category WHERE manga_id = ?`, [id]);
-      const names: string[] = [];
+      const rsCat = await store.querySql(`SELECT name FROM category ORDER BY sort_order ASC`);
       try {
-        while (rsMc.goToNextRow()) {
-          const cid: number = rsMc.getLong(rsMc.getColumnIndex('category_id'));
-          const name: string | undefined = catNameMap.get(cid);
-          if (name !== undefined) {
-            names.push(name);
-          }
+        while (rsCat.goToNextRow()) {
+          const c: BackupCategory = new BackupCategory();
+          c.name = BackupService.rsString(rsCat, 'name');
+          data.categories.push(c);
         }
       } finally {
-        rsMc.close();
+        BackupService.closeRs(rsCat);
       }
-      data.mangas[mangaIds.indexOf(id)].categories = names;
-    }
 
-    const rsCh = await store.querySql(
-      `SELECT c.remote_url AS chapter_url, c.user_read, c.user_bookmark, c.user_last_page_read,
-         m.remote_url AS manga_url, m.source_id
-       FROM chapter c JOIN manga m ON c.manga_id = m.id
-       WHERE c.user_read = 1 OR c.user_bookmark = 1 OR c.user_last_page_read > 0`);
-    try {
-      while (rsCh.goToNextRow()) {
-        const c: BackupChapter = new BackupChapter();
-        c.mangaUrl = rsCh.getString(rsCh.getColumnIndex('manga_url'));
-        c.sourceId = rsCh.getLong(rsCh.getColumnIndex('source_id'));
-        c.url = rsCh.getString(rsCh.getColumnIndex('chapter_url'));
-        c.read = rsCh.getLong(rsCh.getColumnIndex('user_read')) !== 0;
-        c.bookmark = rsCh.getLong(rsCh.getColumnIndex('user_bookmark')) !== 0;
-        c.lastPageRead = rsCh.getLong(rsCh.getColumnIndex('user_last_page_read'));
-        data.chapters.push(c);
+      const rsManga = await store.querySql(
+        `SELECT * FROM manga WHERE user_favorite_at IS NOT NULL ORDER BY user_favorite_at ASC`);
+      const mangaIds: number[] = [];
+      try {
+        while (rsManga.goToNextRow()) {
+          const m: BackupManga = new BackupManga();
+          m.sourceId = BackupService.rsLong(rsManga, 'source_id');
+          m.url = BackupService.rsString(rsManga, 'remote_url');
+          m.title = BackupService.rsString(rsManga, 'remote_title');
+          m.author = BackupService.rsString(rsManga, 'remote_author');
+          m.artist = BackupService.rsString(rsManga, 'remote_artist');
+          m.description = BackupService.rsString(rsManga, 'remote_description');
+          m.genre = BackupService.rsString(rsManga, 'remote_genre');
+          m.status = BackupService.rsLong(rsManga, 'remote_status');
+          m.coverUrl = BackupService.rsString(rsManga, 'remote_cover');
+          m.favoriteAt = BackupService.rsLong(rsManga, 'user_favorite_at');
+          data.mangas.push(m);
+          mangaIds.push(BackupService.rsLong(rsManga, 'id'));
+        }
+      } finally {
+        BackupService.closeRs(rsManga);
       }
-    } finally {
-      rsCh.close();
-    }
 
-    const rsH = await store.querySql(
-      `SELECT m.remote_url AS manga_url, m.source_id, c.remote_url AS chapter_url,
-         h.read_at, h.read_duration
-       FROM history h JOIN manga m ON h.manga_id = m.id JOIN chapter c ON h.chapter_id = c.id`);
-    try {
-      while (rsH.goToNextRow()) {
-        const h: BackupHistory = new BackupHistory();
-        h.mangaUrl = rsH.getString(rsH.getColumnIndex('manga_url'));
-        h.sourceId = rsH.getLong(rsH.getColumnIndex('source_id'));
-        h.chapterUrl = rsH.getString(rsH.getColumnIndex('chapter_url'));
-        h.readAt = rsH.getLong(rsH.getColumnIndex('read_at'));
-        h.readDuration = rsH.getLong(rsH.getColumnIndex('read_duration'));
-        data.history.push(h);
+      const catNameMap: Map<number, string> = new Map<number, string>();
+      const rsAllCat = await store.querySql(`SELECT id, name FROM category`);
+      try {
+        while (rsAllCat.goToNextRow()) {
+          catNameMap.set(BackupService.rsLong(rsAllCat, 'id'),
+            BackupService.rsString(rsAllCat, 'name'));
+        }
+      } finally {
+        BackupService.closeRs(rsAllCat);
       }
-    } finally {
-      rsH.close();
-    }
-    return data;
-  }
+      for (const id of mangaIds) {
+        const rsMc = await store.querySql(
+          `SELECT category_id FROM manga_category WHERE manga_id = ?`, [id]);
+        const names: string[] = [];
+        try {
+          while (rsMc.goToNextRow()) {
+            const cid: number = BackupService.rsLong(rsMc, 'category_id');
+            const name: string | undefined = catNameMap.get(cid);
+            if (name !== undefined) {
+              names.push(name);
+            }
+          }
+        } finally {
+          BackupService.closeRs(rsMc);
+        }
+        data.mangas[mangaIds.indexOf(id)].categories = names;
+      }
 
-  private static textOrNull(rs: relationalStore.ResultSet, column: string): string {
-    const idx: number = rs.getColumnIndex(column);
-    return rs.isColumnNull(idx) ? '' : rs.getString(idx);
+      const rsCh = await store.querySql(
+        `SELECT c.remote_url AS chapter_url, c.user_read, c.user_bookmark, c.user_last_page_read,
+           m.remote_url AS manga_url, m.source_id
+         FROM chapter c JOIN manga m ON c.manga_id = m.id
+         WHERE c.user_read = 1 OR c.user_bookmark = 1 OR c.user_last_page_read > 0`);
+      try {
+        while (rsCh.goToNextRow()) {
+          const c: BackupChapter = new BackupChapter();
+          c.mangaUrl = BackupService.rsString(rsCh, 'manga_url');
+          c.sourceId = BackupService.rsLong(rsCh, 'source_id');
+          c.url = BackupService.rsString(rsCh, 'chapter_url');
+          c.read = BackupService.rsLong(rsCh, 'user_read') !== 0;
+          c.bookmark = BackupService.rsLong(rsCh, 'user_bookmark') !== 0;
+          c.lastPageRead = BackupService.rsLong(rsCh, 'user_last_page_read');
+          data.chapters.push(c);
+        }
+      } finally {
+        BackupService.closeRs(rsCh);
+      }
+
+      const rsH = await store.querySql(
+        `SELECT m.remote_url AS manga_url, m.source_id, c.remote_url AS chapter_url,
+           h.read_at, h.read_duration
+         FROM history h JOIN manga m ON h.manga_id = m.id JOIN chapter c ON h.chapter_id = c.id`);
+      try {
+        while (rsH.goToNextRow()) {
+          const h: BackupHistory = new BackupHistory();
+          h.mangaUrl = BackupService.rsString(rsH, 'manga_url');
+          h.sourceId = BackupService.rsLong(rsH, 'source_id');
+          h.chapterUrl = BackupService.rsString(rsH, 'chapter_url');
+          h.readAt = BackupService.rsLong(rsH, 'read_at');
+          h.readDuration = BackupService.rsLong(rsH, 'read_duration');
+          data.history.push(h);
+        }
+      } finally {
+        BackupService.closeRs(rsH);
+      }
+      return data;
+    } catch (e) {
+      throw BackupService.wrap('collect', e);
+    }
   }
 
   private static async restore(data: BackupData): Promise<number> {
     const store: relationalStore.RdbStore = await Database.getInstance().getStore();
     const now: number = Date.now();
-    /** 分类名称 -> 本地 id（缺则建） */
-    const catIdByName: Map<string, number> = new Map();
-    const rsCat = await store.querySql(`SELECT id, name FROM category`);
     try {
-      while (rsCat.goToNextRow()) {
-        catIdByName.set(rsCat.getString(rsCat.getColumnIndex('name')),
-          rsCat.getLong(rsCat.getColumnIndex('id')));
-      }
-    } finally {
-      rsCat.close();
-    }
-    for (const backupCat of data.categories) {
-      if (catIdByName.has(backupCat.name)) {
-        continue;
-      }
-      const rsMax = await store.querySql(`SELECT max(sort_order) AS mo FROM category`);
-      let next: number = 0;
+      /** 分类名称 -> 本地 id（缺则建） */
+      const catIdByName: Map<string, number> = new Map<string, number>();
+      const rsCat = await store.querySql(`SELECT id, name FROM category`);
       try {
-        if (rsMax.goToNextRow()) {
-          next = rsMax.getLong(rsMax.getColumnIndex('mo')) + 1;
+        while (rsCat.goToNextRow()) {
+          catIdByName.set(BackupService.rsString(rsCat, 'name'),
+            BackupService.rsLong(rsCat, 'id'));
         }
       } finally {
-        rsMax.close();
+        BackupService.closeRs(rsCat);
       }
-      await store.executeSql(
-        `INSERT INTO category(name, sort_order, flags) VALUES(?, ?, 0)`, [backupCat.name, next]);
-      const rsNew = await store.querySql(
-        `SELECT id FROM category WHERE name = ? AND sort_order = ? LIMIT 1`, [backupCat.name, next]);
-      try {
-        if (rsNew.goToNextRow()) {
-          catIdByName.set(backupCat.name, rsNew.getLong(rsNew.getColumnIndex('id')));
-        }
-      } finally {
-        rsNew.close();
-      }
-    }
-
-    let restored: number = 0;
-    for (const bm of data.mangas) {
-      await store.executeSql(
-        `INSERT INTO manga(source_id, remote_url, remote_title, remote_author, remote_artist,
-           remote_description, remote_genre, remote_status, remote_cover, remote_update_strategy,
-           user_notes, user_favorite_at, state_initialized, state_chapter_last_update)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, 1, ?)
-         ON CONFLICT(source_id, remote_url) DO UPDATE SET
-           user_favorite_at = CASE WHEN manga.user_favorite_at IS NULL
-             THEN excluded.user_favorite_at ELSE manga.user_favorite_at END`,
-        [bm.sourceId, bm.url, bm.title, bm.author, bm.artist, bm.description, bm.genre,
-          bm.status, bm.coverUrl, bm.favoriteAt > 0 ? bm.favoriteAt : now, now]);
-      const rsM = await store.querySql(
-        `SELECT id FROM manga WHERE source_id = ? AND remote_url = ? LIMIT 1`, [bm.sourceId, bm.url]);
-      let mangaId: number = 0;
-      try {
-        if (rsM.goToNextRow()) {
-          mangaId = rsM.getLong(rsM.getColumnIndex('id'));
-        }
-      } finally {
-        rsM.close();
-      }
-      if (mangaId === 0) {
-        continue;
-      }
-      restored += 1;
-      await store.executeSql(`DELETE FROM manga_category WHERE manga_id = ?`, [mangaId]);
-      for (const catName of bm.categories) {
-        const cid: number | undefined = catIdByName.get(catName);
-        if (cid === undefined) {
+      for (const backupCat of data.categories) {
+        if (catIdByName.has(backupCat.name)) {
           continue;
         }
+        const rsMax = await store.querySql(`SELECT max(sort_order) AS mo FROM category`);
+        let next: number = 0;
+        try {
+          if (rsMax.goToNextRow()) {
+            next = BackupService.rsLong(rsMax, 'mo') + 1;
+          }
+        } finally {
+          BackupService.closeRs(rsMax);
+        }
         await store.executeSql(
-          `INSERT OR IGNORE INTO manga_category(manga_id, category_id) VALUES(?, ?)`,
-          [mangaId, cid]);
+          `INSERT INTO category(name, sort_order, flags) VALUES(?, ?, 0)`, [backupCat.name, next]);
+        const rsNew = await store.querySql(
+          `SELECT id FROM category WHERE name = ? AND sort_order = ? LIMIT 1`, [backupCat.name, next]);
+        try {
+          if (rsNew.goToNextRow()) {
+            catIdByName.set(backupCat.name, BackupService.rsLong(rsNew, 'id'));
+          }
+        } finally {
+          BackupService.closeRs(rsNew);
+        }
       }
-    }
 
-    for (const bc of data.chapters) {
-      await store.executeSql(
-        `UPDATE chapter SET
-           user_read = CASE WHEN ? = 1 THEN 1 ELSE user_read END,
-           user_bookmark = CASE WHEN ? = 1 THEN 1 ELSE user_bookmark END,
-           user_last_page_read = max(user_last_page_read, ?)
-         WHERE manga_id = (SELECT id FROM manga WHERE source_id = ? AND remote_url = ?)
-           AND remote_url = ?`,
-        [bc.read ? 1 : 0, bc.bookmark ? 1 : 0, bc.lastPageRead, bc.sourceId, bc.mangaUrl, bc.url]);
-    }
+      let restored: number = 0;
+      for (const bm of data.mangas) {
+        await store.executeSql(
+          `INSERT INTO manga(source_id, remote_url, remote_title, remote_author, remote_artist,
+             remote_description, remote_genre, remote_status, remote_cover, remote_update_strategy,
+             user_notes, user_favorite_at, state_initialized, state_chapter_last_update)
+          VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, 1, ?)
+          ON CONFLICT(source_id, remote_url) DO UPDATE SET
+            user_favorite_at = CASE WHEN manga.user_favorite_at IS NULL
+              THEN excluded.user_favorite_at ELSE manga.user_favorite_at END`,
+          [bm.sourceId, bm.url, bm.title, bm.author, bm.artist, bm.description, bm.genre,
+            bm.status, bm.coverUrl, bm.favoriteAt > 0 ? bm.favoriteAt : now, now]);
+        const rsM = await store.querySql(
+          `SELECT id FROM manga WHERE source_id = ? AND remote_url = ? LIMIT 1`, [bm.sourceId, bm.url]);
+        let mangaId: number = 0;
+        try {
+          if (rsM.goToNextRow()) {
+            mangaId = BackupService.rsLong(rsM, 'id');
+          }
+        } finally {
+          BackupService.closeRs(rsM);
+        }
+        if (mangaId === 0) {
+          continue;
+        }
+        restored += 1;
+        await store.executeSql(`DELETE FROM manga_category WHERE manga_id = ?`, [mangaId]);
+        for (const catName of bm.categories) {
+          const cid: number | undefined = catIdByName.get(catName);
+          if (cid === undefined) {
+            continue;
+          }
+          await store.executeSql(
+            `INSERT OR IGNORE INTO manga_category(manga_id, category_id) VALUES(?, ?)`,
+            [mangaId, cid]);
+        }
+      }
 
-    for (const bh of data.history) {
-      await store.executeSql(
-        `INSERT INTO history(manga_id, chapter_id, read_at, read_duration)
-         SELECT m.id, c.id, ?, ?
-         FROM manga m JOIN chapter c ON c.manga_id = m.id
-         WHERE m.source_id = ? AND m.remote_url = ? AND c.remote_url = ?
-         LIMIT 1
-         ON CONFLICT(chapter_id) DO UPDATE SET
-           read_at = excluded.read_at,
-           read_duration = max(history.read_duration, excluded.read_duration)`,
-        [bh.readAt, bh.readDuration, bh.sourceId, bh.mangaUrl, bh.chapterUrl]);
+      for (const bc of data.chapters) {
+        await store.executeSql(
+          `UPDATE chapter SET
+             user_read = CASE WHEN ? = 1 THEN 1 ELSE user_read END,
+             user_bookmark = CASE WHEN ? = 1 THEN 1 ELSE user_bookmark END,
+             user_last_page_read = max(user_last_page_read, ?)
+           WHERE manga_id = (SELECT id FROM manga WHERE source_id = ? AND remote_url = ?)
+             AND remote_url = ?`,
+          [bc.read ? 1 : 0, bc.bookmark ? 1 : 0, bc.lastPageRead, bc.sourceId, bc.mangaUrl, bc.url]);
+      }
+
+      for (const bh of data.history) {
+        await store.executeSql(
+          `INSERT INTO history(manga_id, chapter_id, read_at, read_duration)
+           SELECT m.id, c.id, ?, ?
+           FROM manga m JOIN chapter c ON c.manga_id = m.id
+           WHERE m.source_id = ? AND m.remote_url = ? AND c.remote_url = ?
+           LIMIT 1
+           ON CONFLICT(chapter_id) DO UPDATE SET
+             read_at = excluded.read_at,
+             read_duration = max(history.read_duration, excluded.read_duration)`,
+          [bh.readAt, bh.readDuration, bh.sourceId, bh.mangaUrl, bh.chapterUrl]);
+      }
+      return restored;
+    } catch (e) {
+      throw BackupService.wrap('restore', e);
     }
-    return restored;
   }
 }

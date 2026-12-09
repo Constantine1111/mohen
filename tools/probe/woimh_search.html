@@ -1,0 +1,231 @@
+                <!DOCTYPE html>
+<html>
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+<title>我爱漫画-搜索</title>
+
+    <link rel="shortcut icon" href="/static/images/favicon.ico">
+    <link href="/static/css/style.css" rel="stylesheet" type="text/css">
+    <link href="/static/css/userinfo-vendor.css" rel="stylesheet" type="text/css">
+    <link href="/static/css/dm5_style.css" rel="stylesheet" type="text/css">
+    
+    <script src="/static/js/jquery.min.js"></script>
+    <script src="/static/js/index.js"></script>
+<script>
+var _czc = _czc || [];
+(function () {
+	var um = document.createElement("script");
+	um.src = "https://v1.cnzz.com/z.js?id=1281365233&async=1";
+	var s = document.getElementsByTagName("script")[0];
+	s.parentNode.insertBefore(um, s);
+})();
+</script>
+
+</head>
+
+<body class="white">
+<!-- 页面头部 -->
+<header class="header container-fluid " style="left: 0px;">
+    <div class="container">
+        <!-- 左侧logo -->
+        <a href="/">
+            <img class="header-logo" src="/static/images/header-logo.png">
+        </a>
+        <!-- 左侧菜单标题 -->
+        <ul class="header-title">
+            <li><a href="/">首页</a></li>
+            <li><a href="/booklist?last=1">最新</a></li>
+            <li><a href="/booklist?end=0">连载</a></li>
+            <li><a href="/booklist?end=1">完结</a></li>
+            <li><a href="/rank">排行</a></li>
+            <li><a href="/booklist"><i class="icon icon-cat" style="font-size:19px;vertical-align: sub;"></i></a></li>
+        </ul>
+        <script>
+            var url = location.href;
+            if (url.indexOf('booklist') > -1) {
+				if (url.indexOf('last=1') > -1) {
+                    $('.header-title li a').eq(1).addClass('active');
+                } else if (url.indexOf('end=0') > -1) {
+                    $('.header-title li a').eq(2).addClass('active');
+                } else if (url.indexOf('end=1') > -1) {
+                    $('.header-title li a').eq(3).addClass('active');
+                } else {
+                    $('.header-title li a').eq(5).addClass('active');
+                }
+            }  else if (url.indexOf('rank') > -1) {
+                $('.header-title li a').eq(4).addClass('active');
+            }  else {
+                $('.header-title li a').eq(0).addClass('active');
+            }
+        </script>
+        <!-- 搜索栏 -->
+        <div class="header-search">
+            <input id="txtKeywords" type="text" value="">
+            <a id="btnSearch">搜索</a>
+            <script>
+                $('#btnSearch').click(function () {
+                    var keyword = $('#txtKeywords').val();
+                    window.location.href = '/search?keyword=' + keyword;
+                })
+            </script>
+        </div>
+        <ul class="header-bar">
+            <li class="vip">
+                <a href="/vip">
+                    <div class="header-vip"></div>
+                    <p>VIP</p>
+                </a>
+            </li>
+            <li class="hover">
+                <a href="/history" target="_blank">
+                    <i class="icon icon-clock"></i>
+                    <p>历史</p>
+                </a>
+            </li>
+            <li class="hover">
+                <a href="/bookshelf" data-isload="0" target="_blank">
+                    <i class="icon icon-fav"></i>
+                    <p>收藏</p>
+                    <span class="red-sign"></span>
+                </a>
+            </li>
+        </ul>
+        <div class="header_login hover">
+                        <a href="/login" class="js_header_login_btn">
+                            <img data-isload="0" class="header-avatar" src="/static/images/mrtx.gif">
+            </a>
+        </div>
+    </div>
+</header>
+
+<section class="box container pb40 overflow-Show" style="min-height:400px;">
+    <div>共找<strong id="counts">5</strong>个相关内容</div>
+    <div class="box-body">
+        <ul class="mh-list col7">
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh1986" title="日没蔷薇">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh1986" title="日没蔷薇" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                日没蔷薇                            </a>
+                        </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>更新时间:</span>
+                            <a href="/book/mh1986">2019-11-11</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh4302" title="海贼王blue deep 资料设定集">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh4302" title="海贼王blue deep 资料设定集" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                海贼王blue deep 资料设定集                            </a>
+                        </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>更新时间:</span>
+                            <a href="/book/mh4302">2019-11-11</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh4322" title="海贼王yellow_资料设定集">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh4322" title="海贼王yellow_资料设定集" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                海贼王yellow_资料设定集                            </a>
+                        </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>更新时间:</span>
+                            <a href="/book/mh4322">2019-11-11</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh4923" title="树之魂 &mdash;植物猎人&mdash;">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh4923" title="树之魂 &mdash;植物猎人&mdash;" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                树之魂 &mdash;植物猎人&mdash;                            </a>
+                        </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>更新时间:</span>
+                            <a href="/book/mh4923">2019-11-11</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                        <li>
+                <div class="mh-item">
+                    <a href="/book/mh8819" title="乌龙派出所">
+                                                <p class="mh-cover" style="background-image: url(https://img.woimh.com/zwfm.jpg)"></p>
+                                            </a>
+                    <div class="mh-item-detali">
+                        <h2 class="title">
+                            <a href="/book/mh8819" title="乌龙派出所" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                乌龙派出所                            </a>
+                        </h2>
+                        <p class="zl">
+                            <span>评分:</span>
+                            <span class="mh-star-line star-5"></span>
+                        </p>
+                        <p class="chapter" style="width: 181px;">
+                            <span>更新时间:</span>
+                            <a href="/book/mh8819">2019-11-11</a>
+                        </p>
+                    </div>
+                </div>
+            </li>
+                    </ul>
+    </div>
+</section>
+
+<div class="footer mt16 cf">
+    <div class="footer-wrap">
+        <div class="footer-cont container">
+            <p>我爱漫画为纯属个人爱好收集，我们收集旨在传播优秀的漫画作品。如果你们不乐意我们的行为，请及时联系我们，我们将尽快处理。
+            </p>
+            <p>Copyright © 2023-2024 <em>/</em> https://www.woimh.com <em>/</em> All Rights Reserved <em>/</em>
+            </p>
+        </div>
+    </div>
+</div>
+<div class="alertTop_1" style="display: none;">
+    <p id="alertTop_1"></p>
+</div>
+<script src="/static/js/user-booklist.js"></script>
+</body>
+
+</html>

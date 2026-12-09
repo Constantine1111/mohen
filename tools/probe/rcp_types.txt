@@ -1,0 +1,366 @@
+========== DnsConfiguration ==========
+export interface DnsConfiguration {
+        /**
+         * DNS rule. The default value is **undefined**. Other options are as follows:
+         *
+         * **DnsServers**: A specified DNS server is preferentially used to resolve the host name.
+         *
+         * **StaticDnsRules**: If the host name is matched, a specified address is used preferentially.
+         *
+         * **DynamicDnsRule**: The address returned in the function is used preferentially.
+         *
+         * **Note**: If multiple static or dynamic DNS rules are configured for the same domain name, only the last IP
+         * address takes effect by default. Since version 6.0.0(20), you can make multiple IP addresses effective at the
+         * same time by setting **happyEyeballOnDnsRule** to **true**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        dnsRules?: DnsServers | StaticDnsRules | DynamicDnsRule;
+        /**
+         * DNS over HTTPS. The default value is **undefined**.
+         *
+         * If this parameter is set, DNS-resolved addresses will be used by priority.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        dnsOverHttps?: DnsOverHttpsConfiguration;
+        /**
+         * Indicates whether to enable Happy Eyeballs connection racing.
+         *
+         * When the network path to a specific address or address family (IPv4 or IPv6) is blocked, unreachable, or suffers
+         * from poor network quality, the Happy Eyeballs connection racing mechanism helps establish a connection more
+         * quickly. The options are as follows:
+         *
+         * **true**: Enable Happy Eyeballs connection racing when DNS rules are configured (defined by the **dnsRules**
+         * parameters).
+         *
+         * **false**: Disable Happy Eyeballs connection racing when DNS rules are configured (defined by the **dnsRules**
+         * parameters).
+         *
+         * The default value is **false**.
+         *
+         * **Note**: This parameter takes effect only when **dnsRules** is set. If **dnsRules** is not set, the Happy
+         * Eyeballs connection racing is enabled by default and cannot be disabled.
+         *
+         * @default false
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 6.0.0(20)
+         */
+        happyEyeballOnDnsRule?: boolean;
+    }
+========== DnsOverHttpsConfiguration ==========
+export interface DnsOverHttpsConfiguration {
+        /**
+         * URL or string used to specify the DoH endpoint.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        url: URLOrString;
+        /**
+         * Indicates whether to skip SSL/TLS certificate verification for a DoH endpoint. The options are **true** (yes) and
+         * **false** (no). The default value is **false**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        skipCertificatesValidation?: boolean;
+    }
+========== StaticDnsRule ==========
+export interface StaticDnsRule {
+        /**
+         * Host name to which the static DNS rule is applied.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        host: string;
+        /**
+         * Port number to which the static DNS rule is applied. The value ranges from 0 to 65535.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        port: number;
+        /**
+         * Array of IP addresses to associate with the specified host name and port number.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        ipAddresses: IpAddress[];
+    }
+========== StaticDnsRules ==========
+export type StaticDnsRules = StaticDnsRule[];
+========== DnsServers ==========
+export type DnsServers = IpAndPort[];
+========== SessionConfiguration ==========
+export interface SessionConfiguration {
+        /**
+         * Request/Response interceptor.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 5.0.0(12)
+         */
+        interceptors?: Interceptor[];
+        /**
+         * Settings of HTTP requests associated with the session, including transfer, proxy, DNS, connection, and security
+         * settings.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        requestConfiguration?: Configuration;
+        /**
+         * Base URL in a session. You can define a common base URL for multiple requests in a session. If a request URL is
+         * not an absolute URL, the base URL is appended before the request URL. For example, in the URL
+         * `https://example.com?name=value`, `https://example.com` is the base URL and `?name=value` is the request URL.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        baseAddress?: URLOrString;
+        /**
+         * Custom headers of HTTP requests sent in a session. You can customize headers based on your service needs.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        headers?: RequestHeaders;
+        /**
+         * Custom cookies that you can include in HTTP requests associated with a session based on your service needs.
+         * Cookies must be manually configured to record user behavior.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        cookies?: RequestCookies;
+        /**
+         * Listener that you can use to listen on cancellation and closing events of a specified session, so you can handle
+         * session-related events for your app.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        sessionListener?: SessionListener;
+        /**
+         * Connection settings, including the total number of concurrent TCP connections allowed in a session and the
+         * maximum number of concurrent TCP connections allowed to a single host.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 5.0.0(12)
+         */
+        connectionConfiguration?: ConnectionConfiguration;
+        /**
+         * Cache settings. This configuration is used to control the cache verification policy in a session, affecting how
+         * the server or proxy responds to requests.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 6.0.0(20)
+         */
+        cacheControl?: CacheControl;
+        /**
+         * Cookie repository. All requests within a session share the same cookie repository. If this parameter is
+         * configured, requests within this [session]{@link rcp.Session} will actually be handled by
+         * [DefaultSession]{@link rcp.DefaultSession}.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 6.1.0(23)
+         */
+        cookieRepository?: CookieRepository;
+        /**
+         * Session path preferences. The default value is **auto**, indicating the default path. The session path preference
+         * cannot conflict with the request path preference. If this parameter is not set to **auto** and the
+         * [pathPreference]{@link rcp.PathPreference} of the request in the session is also not set to **auto**, error
+         * [1007900401](docroot://remote-communication-kit/reference/errorcode-remote-communication.md#1007900401-api-parameter-error)
+         * will be reported when the request is initiated.
+         *
+         * @default 'auto'
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 26.0.0
+         */
+        sessionPathPreference?: SessionPathPreference;
+    }
+========== RequestConfiguration ==========
+MISSING RequestConfiguration
+========== Request ==========
+MISSING Request
+========== RequestHeaders ==========
+export type RequestHeaders = {
+        [k: string]: string | string[] | undefined;
+        'authorization'?: string;
+        'accept'?: ContentType | ContentType[];
+        'accept-charset'?: string | string[];
+        'accept-encoding'?: ContentCoding | ContentCoding[];
+        'accept-language'?: string | string[];
+        'cache-control'?: string | string[];
+        'cookie'?: string | string[];
+        'range'?: string | string[];
+        'upgrade'?: string | string[];
+        'user-agent'?: string;
+        'content-type'?: ContentType;
+    }
+========== Response ==========
+export interface Response {
+        /**
+         * HTTP request content to which the response is returned.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        readonly request: Request;
+        /**
+         * Result code of an HTTP request. If the callback function is successfully executed, the result code defined in
+         * **ResponseCode** is returned. Otherwise, an error code is returned in the **error** field in **AsyncCallback**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        readonly statusCode: number;
+        /**
+         * Response headers.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        readonly headers: ResponseHeaders;
+        /**
+         * Valid URL to which a request is redirected. The default value is **undefined**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        readonly effectiveUrl?: URL;
+        /**
+         * The response content aligns with **Content-type** in the response header. The response content must be of the
+         * same data type returned by the server. The default maximum download byte limit is 50 MB. If the size exceeds 50
+         * MB, to mitigate memory overflow, you need to stream the data using [OnDataReceive]{@link rcp.OnDataReceive}.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        readonly body?: ArrayBuffer;
+        /**
+         * Path for downloading content. When downloading to a file object or using a file descriptor, no callback
+         * information is set by default.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 5.0.0(12)
+         */
+        readonly downloadedTo?: DownloadedTo;
+        /**
+         * Debugging information associated with a response. The default value is **undefined**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        readonly debugInfo?: DebugInfo[];
+        /**
+         * Timer information in each phase of HTTP request processing. The default value is **undefined**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        readonly timeInfo?: TimeInfo;
+        /**
+         * Cookie array in a response.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        readonly cookies?: ResponseCookie[];
+        /**
+         * HTTP version.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 5.0.0(12)
+         */
+        readonly httpVersion?: HttpVersion;
+        /**
+         * **reasonPhrase** of an HTTP status line, which provides a descriptive message associated with a numerical status
+         * code.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 5.0.0(12)
+         */
+        readonly reasonPhrase?: string;
+        /**
+         * Cache information, including the cache duration and original HTTP request ID. This attribute has a value only
+         * when an HTTP response is obtained from the cache. Otherwise, the value is **undefined**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 6.0.0(20)
+         */
+        readonly cacheInfo?: CacheInfo;
+        /**
+         * Converts a response body into a character string. If the conversion fails, null is returned.
+         *
+         * @returns { string | null } UTF-8 character string (if the HTTP response body is not in UTF-8 format) or null
+         *     value.
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        toString(): string | null;
+        /**
+         * Returns the default JSON deserialization result. For details about how to customize the JSON deserialization
+         * mode, please refer to
+         * [JSON Parsing and Generation](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-json).
+         *
+         * @returns { object | null } JSON character string containing **toString()** (if no exception occurs) or null value
+         *     (if the body is not in JSON format).
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        toJSON(): object | null;
+        /**
+         * Parses the string returned by the [toString]{@link rcp.Response.toString()} method based on the JSON-based
+         * parsing settings and returns the parsing result. For details, please refer to
+         * [JSON Parsing and Generation](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-json).
+         *
+         * @param { json.ParseOptions } param - Parsing settings. The mode for processing BigInt is supported.
+         * @returns { object | null } Result of parsing the string converted by the
+         *     [toString()]{@link rcp.Response.toString()} method. If an exception occurs during the parsing, **null** is
+         *     returned. The **toJSON** method is used to process the body. If the body is not in JSON format, **null** is
+         *     also returned.
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 6.1.0(23)
+         */
+        toJSON(param: json.ParseOptions): object | null;
+    }
+========== RequestContent ==========
+export type RequestContent = RawDataContent | Form | MultipartForm | GetDataCallback | UploadFromFile | UploadFromStream | INetworkInputQueue;

@@ -1,0 +1,104 @@
+CTOR: constructor(fileOrPath: Path | LocalFile | ReadFile);
+
+CTOR:    * @syscap SystemCapability.Collaboration.RemoteCommunic
+
+CTOR:  uploaded. For details, please refer to
+         * [A
+
+CTOR: @syscap SystemCapability.Collaboration.RemoteCommunic
+
+CTOR:  uploaded. For details, please refer to
+         * [A
+
+CTOR: @syscap SystemCapability.Collaboration.RemoteCommunic
+
+CTOR:  uploaded. For details, please refer to
+         * [A
+
+REQ CTOR ctx: ll be |          *     converted into the HTTP Range header. |          * @param { Configuration } [configuration] - HTTP request configuration. For details, please refer to |          *     [Configuration]{@link rcp.Configuration}. |          * @syscap SystemCapability.Collaboration.RemoteCommunication |          * @stagemodelonly |          * @since 4.1.0(11) |          */ |         constructor(url: URLOrString, method?: HttpMethod, headers?: RequestHeaders, content?: RequestContent, cookies?: RequestCookies, transferRange?: TransferRange | TransferRange[], configuration?: Configuration); |     } |     /** |      * Callback triggered when data is sent. This callback is used to obtain the data to be sent, with the maximum number |      * of bytes allowed as the input parameter. This API uses a promise to return the result. |      * |      * @param { number } maxSize - Maximum number of 
+
+===== HttpMethod =====
+
+MISSING export enum HttpMethod \{
+
+===== TransferConfiguration =====
+
+export interface TransferConfiguration {
+        /**
+         * Indicates whether to enable automatic redirection for HTTP requests. The options are **true** (yes) and **false**
+         * (no). The default value is **true**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        autoRedirect?: boolean;
+        /**
+         * Maximum number of redirections. This parameter takes effect only when **autoRedirect** is set to **true**.
+         *
+         * Value range: 1 to 2147483647
+         *
+         * Default value: **50**
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 5.0.0(12)
+         */
+        maxAutoRedirects?: number;
+        /**
+         * HTTP request timeout settings for connection and data transmission. If this parameter is not set, the default
+         * value is used.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        timeout?: Timeout;
+        /**
+         * Indicates whether a connection supports HTTP/3. The options are **true** (yes) and **false** (no).
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        assumesHTTP3Capable?: boolean;
+        /**
+         * Request path preferences. The configuration is only for system reference and the final path is determined by the
+         * device system. The options are **'auto'** and **'cellular'**. The default value is **'auto'**.
+         *
+         * @default 'auto'
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        pathPreference?: PathPreference;
+        /**
+         * Service type. The default value is **undefined**.
+         *
+ 
+
+===== createSession =====
+
+export function createSession(sessionConfiguration?: SessionConfiguration): Session;
+    /**
+     * Defines a session listener.
+     *
+     * @syscap SystemCapability.Collaboration.RemoteCommunication
+     * @stagemodelonly
+     * @since 4.1.0(11)
+     */
+    export interface SessionListener {
+        /**
+         * Callback triggered when a session is canceled. The default value is **undefined**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+         * @since 4.1.0(11)
+         */
+        onCanceled?: OnCanceled;
+        /**
+         * Callback triggered when a session is closed. The default value is **undefined**.
+         *
+         * @syscap SystemCapability.Collaboration.RemoteCommunication
+         * @stagemodelonly
+      
