@@ -47,6 +47,12 @@ export struct MangaDetailPage {
   @State sourceName: string = '';
   /** 源内标签（remote_genre 解析；JSON 数组为主，逗号分隔文本兜底） */
   @State tags: string[] = [];
+  /** 「开始阅读」按钮文案：首个未读章名（续读）/ 从头开始 / 开始阅读 */
+  @State readBtnLabel: string = '开始阅读';
+  /** 章节网络加载失败且无本地缓存（内联重试态） */
+  @State chapterError: boolean = false;
+  /** 按压缩放反馈：当前按下的章节 id（-1 = 无） */
+  @State pressedChapterId: number = -1;
   private mangaId: number = 0;
   private pathStack: NavPathStack = new NavPathStack();
   private chapterList: Chapter[] = [];
@@ -81,6 +87,7 @@ export struct MangaDetailPage {
       /** 离线优先：先渲染 DB 缓存章节立即出内容，网络刷新放后台 */
       this.chapterList = await getChaptersByMangaId(this.mangaId);
       this.applyChapterSort();
+      this.refreshReadButton();
       this.loaded = true;
       if (src !== null) {
         await this.refreshFromNetwork(src);
@@ -97,6 +104,7 @@ export struct MangaDetailPage {
 
   /** 网络刷新：详情元数据 + 章节增量同步；失败时保留 DB 缓存章节，toast 带真实原因 */
   private async refreshFromNetwork(src: CatalogueSource): Promise<void> {
+    this.chapterError = false;
     try {
       if (!this.manga.initialized) {
         const detailed = await src.fetchMangaDetails(mangaToSManga(this.manga));
@@ -114,12 +122,45 @@ export struct MangaDetailPage {
       }
       this.chapterList = await getChaptersByMangaId(this.mangaId);
       this.applyChapterSort();
+      this.refreshReadButton();
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(0x0000, 'MohenDetail', `refresh manga ${this.mangaId} failed: ${err.message}`);
       const reason: string = err.message.length > 40 ? `${err.message.substring(0, 40)}…` : err.message;
-      showToast(this.getUIContext(),
-        this.chapterList.length > 0 ? `章节刷新失败：${reason}` : `章节加载失败：${reason}`);
+      if (this.chapterList.length === 0) {
+        /** 无任何可读章节：展示内联重试而非孤 toast */
+        this.chapterError = true;
+      } else {
+        showToast(this.getUIContext(), `章节刷新失败：${reason}`);
+      }
+    }
+  }
+
+  /** 章节加载失败重试（内联按钮入口） */
+  private retryChapterLoad(): void {
+    const src: CatalogueSource | null = SourceManager.getSourceById(this.manga.sourceId);
+    if (src === null) {
+      showToast(this.getUIContext(), '源已卸载');
+      return;
+    }
+    this.refreshFromNetwork(src);
+  }
+
+  /** 按钮文案定位：首个未读章（续读）/ 全读完（从头开始）/ 无章节（开始阅读）；章名超长截断 */
+  private async refreshReadButton(): Promise<void> {
+    try {
+      const target: Chapter | null = await getFirstUnreadChapter(this.mangaId);
+      if (target !== null) {
+        const name: string = target.name.length > 14
+          ? `${target.name.substring(0, 14)}…` : target.name;
+        this.readBtnLabel = `续读：${name}`;
+      } else if (this.chapterList.length > 0) {
+        this.readBtnLabel = '从头开始';
+      } else {
+        this.readBtnLabel = '开始阅读';
+      }
+    } catch (e) {
+      this.readBtnLabel = '开始阅读';
     }
   }
 
@@ -321,6 +362,7 @@ export struct MangaDetailPage {
     try {
       this.chapterList = await getChaptersByMangaId(this.mangaId);
       this.applyChapterSort();
+      this.refreshReadButton();
     } catch (e) {
     }
   }
@@ -560,10 +602,10 @@ export struct MangaDetailPage {
           this.toggleFavorite();
         })
 
-      Button('开始阅读')
+      Button(this.readBtnLabel)
         .layoutWeight(1)
         .height(40)
-        .fontSize(14)
+        .fontSize(13)
         .buttonStyle(ButtonStyleMode.EMPHASIZED)
         .backgroundColor($r('app.color.accent'))
         .onClick(() => {
@@ -596,49 +638,89 @@ export struct MangaDetailPage {
 
   @Builder
   chapterListBuilder() {
-    List({ space: 0 }) {
-      ForEach(this.displayChapters, (c: Chapter) => {
-        ListItem() {
-          Row() {
-            Column({ space: 3 }) {
-              Text(c.name)
-                .fontSize(14)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(c.read
-                  ? $r('app.color.text_secondary') : $r('app.color.text_primary'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(c.dateUpload > 0 ? formatDate(c.dateUpload) : '')
+    if (this.chapterError && this.displayChapters.length === 0) {
+      /** 章节加载失败且无缓存：内联说明 + 重试（同玻璃容器风格） */
+      Column({ space: 12 }) {
+        Text('章节加载失败')
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+        Text('网络异常或源暂时不可用')
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+        Button('重试')
+          .height(34)
+          .fontSize(13)
+          .padding({ left: 22, right: 22 })
+          .backgroundColor($r('app.color.accent'))
+          .onClick(() => {
+            this.retryChapterLoad();
+          })
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.Center)
+      .backgroundColor($r('app.color.surface_translucent'))
+      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+      .borderRadius({ topLeft: 20, topRight: 20 })
+      .border({ width: 0.5, color: $r('app.color.surface_border') })
+    } else {
+      List({ space: 0 }) {
+        ForEach(this.displayChapters, (c: Chapter) => {
+          ListItem() {
+            Row() {
+              Column({ space: 3 }) {
+                Text(c.name)
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(c.read
+                    ? $r('app.color.text_secondary') : $r('app.color.text_primary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text(c.dateUpload > 0 ? formatDate(c.dateUpload) : '')
+                  .fontSize(11)
+                  .fontColor($r('app.color.text_secondary'))
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              Text(c.read ? '已读' : '')
                 .fontSize(11)
                 .fontColor($r('app.color.text_secondary'))
             }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-
-            Text(c.read ? '已读' : '')
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+            .scale({
+              x: this.pressedChapterId === c.id ? 0.98 : 1,
+              y: this.pressedChapterId === c.id ? 0.98 : 1
+            })
+            .animation({ duration: 120, curve: Curve.FastOutLinearIn })
+            .onTouch((event: TouchEvent) => {
+              if (event.type === TouchType.Down) {
+                this.pressedChapterId = c.id;
+              } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                this.pressedChapterId = -1;
+              }
+            })
+            .onClick(() => {
+              this.openReaderAtChapter(c);
+            })
           }
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-          .onClick(() => {
-            this.openReaderAtChapter(c);
-          })
-        }
-      }, (c: Chapter) => `ch-${c.id}`)
+        }, (c: Chapter) => `ch-${c.id}`)
+      }
+      .layoutWeight(1)
+      .backgroundColor($r('app.color.surface_translucent'))
+      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+      .borderRadius({ topLeft: 20, topRight: 20 })
+      .border({ width: 0.5, color: $r('app.color.surface_border') })
+      .clip(true)
+      .divider({
+        strokeWidth: 1,
+        color: $r('app.color.divider'),
+        startMargin: 16,
+        endMargin: 16
+      })
     }
-    .layoutWeight(1)
-    .backgroundColor($r('app.color.surface_translucent'))
-    .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-    .borderRadius({ topLeft: 20, topRight: 20 })
-    .border({ width: 0.5, color: $r('app.color.surface_border') })
-    .clip(true)
-    .divider({
-      strokeWidth: 1,
-      color: $r('app.color.divider'),
-      startMargin: 16,
-      endMargin: 16
-    })
   }
 }
 

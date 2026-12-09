@@ -51,6 +51,8 @@ export struct ReaderScreen {
   @State loading: boolean = true;
   @State hasPrev: boolean = false;
   @State hasNext: boolean = false;
+  /** 下一章名（webtoon 底部衔接卡展示） */
+  @State nextChapterName: string = '';
   /** webtoon 纵向滚动 / paged 横向翻页 / vertical 垂直翻页 */
   @StorageLink('readerMode') readerMode: string = 'webtoon';
   /** auto 跟随系统 / portrait 竖屏 / landscape 横屏（阅读期间锁屏方向，退出恢复） */
@@ -274,6 +276,7 @@ export struct ReaderScreen {
     this.nextChapter = await getAdjacentChapter(this.chapter.mangaId, this.chapter.order, 1);
     this.hasPrev = this.prevChapter !== null;
     this.hasNext = this.nextChapter !== null;
+    this.nextChapterName = this.nextChapter !== null ? this.nextChapter.name : '';
   }
 
   private onPageChanged(index: number): void {
@@ -338,6 +341,13 @@ export struct ReaderScreen {
     if (this.nextChapter !== null) {
       this.loadChapter(this.nextChapter.id);
     }
+  }
+
+  /** 下一章按钮文案（章名超长截断，防 Button 溢出） */
+  private nextBtnLabel(): string {
+    const n: string = this.nextChapterName;
+    const short: string = n.length > 16 ? `${n.substring(0, 16)}…` : n;
+    return `下一章：${short}`;
   }
 
   build() {
@@ -437,6 +447,36 @@ export struct ReaderScreen {
             } })
         }
       }, (p: ReaderPage) => `rp-${this.chapter.id}-${p.index}`)
+
+      /** 到底衔接卡：直达下一章 / 完结提示（对齐 Mihon webtoon 结尾体验） */
+      ListItem() {
+        Column({ space: 12 }) {
+          if (this.hasNext) {
+            Text('本话完')
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#CCFFFFFF')
+            Button(this.nextBtnLabel())
+              .height(40)
+              .fontSize(13)
+              .constraintSize({ maxWidth: '86%' })
+              .backgroundColor('#33FFFFFF')
+              .fontColor(Color.White)
+              .padding({ left: 24, right: 24 })
+              .onClick(() => {
+                this.goNextChapter();
+              })
+          } else {
+            Text('已是最后一话')
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#CCFFFFFF')
+          }
+        }
+        .width('100%')
+        .padding({ top: 40, bottom: 60 })
+        .justifyContent(FlexAlign.Center)
+      }
     }
     .width(this.contentWidth)
     .height('100%')
@@ -523,6 +563,9 @@ export struct ReaderScreen {
       .width('100%')
       .padding({ left: 16, right: 16, top: 14, bottom: 14 })
       .backgroundColor('#CC000000')
+      .transition(TransitionEffect.translate({ y: -60 })
+        .combine(TransitionEffect.OPACITY)
+        .animation({ duration: 220, curve: Curve.Friction }))
 
       /** 点击菜单栏之外的空白区收起菜单，回到全屏阅读（Mihon 行为） */
       Blank()
@@ -679,6 +722,9 @@ export struct ReaderScreen {
       .width('100%')
       .padding({ left: 16, right: 16, top: 14, bottom: 24 })
       .backgroundColor('#CC000000')
+      .transition(TransitionEffect.translate({ y: 60 })
+        .combine(TransitionEffect.OPACITY)
+        .animation({ duration: 220, curve: Curve.Friction }))
     }
     .width('100%')
     .height('100%')

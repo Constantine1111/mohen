@@ -1,14 +1,26 @@
 /**
  * 墨痕 Mohen - 漫画封面卡片（书架/探索网格共用）
+ * 交互细节：按压缩放反馈（0.96）、封面加载完成淡入、长按回调（书架长按菜单）。
+ * badgeAccent = true 时角标用 accent 底色（未读角标场景）。
  */
 
 @Component
 export struct MangaCard {
-  @Prop cardTitle: string = '';
-  @Prop coverUrl: string = '';
+  @Prop @Watch('onCoverChanged') cardTitle: string = '';
+  @Prop @Watch('onCoverChanged') coverUrl: string = '';
   @Prop badgeText: string = '';
+  /** true = accent 底色角标（未读数），false = 半透明黑底（状态/章节数） */
+  @Prop badgeAccent: boolean = false;
+  @State pressed: boolean = false;
+  @State imgLoaded: boolean = false;
   onCardClick: () => void = () => {
   };
+  onCardLongPress: () => void = () => {
+  };
+
+  private onCoverChanged(): void {
+    this.imgLoaded = false;
+  }
 
   build() {
     Column({ space: 6 }) {
@@ -20,6 +32,14 @@ export struct MangaCard {
             .objectFit(ImageFit.Cover)
             .borderRadius(12)
             .backgroundColor($r('app.color.divider'))
+            .opacity(this.imgLoaded ? 1 : 0)
+            .animation({ duration: 250, curve: Curve.FastOutSlowIn })
+            .onComplete(() => {
+              this.imgLoaded = true;
+            })
+            .onError(() => {
+              this.imgLoaded = true;
+            })
             .shadow({
               radius: 12,
               color: $r('app.color.shadow_soft'),
@@ -44,8 +64,8 @@ export struct MangaCard {
         if (this.badgeText !== '') {
           Text(this.badgeText)
             .fontSize(10)
-            .fontColor(Color.White)
-            .backgroundColor($r('app.color.badge_bg'))
+            .fontColor(this.badgeAccent ? Color.White : Color.White)
+            .backgroundColor(this.badgeAccent ? $r('app.color.accent') : $r('app.color.badge_bg'))
             .borderRadius(6)
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
             .margin(6)
@@ -61,8 +81,21 @@ export struct MangaCard {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+    .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
+    .animation({ duration: 120, curve: Curve.FastOutLinearIn })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.pressed = true;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.pressed = false;
+      }
+    })
     .onClick(() => {
       this.onCardClick();
     })
+    .gesture(LongPressGesture()
+      .onAction(() => {
+        this.onCardLongPress();
+      }))
   }
 }

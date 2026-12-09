@@ -9,6 +9,8 @@ export const EVENT_HISTORY_CHANGED: string = 'history_changed';
 export const EVENT_CATEGORY_CHANGED: string = 'category_changed';
 export const EVENT_SOURCE_CHANGED: string = 'source_changed';
 export const EVENT_DEBUG_LOG: string = 'debug_log';
+/** 请求主框架切换 Dock tab（如书架空态「去探索」直达浏览页） */
+export const EVENT_SWITCH_TAB: string = 'switch_tab';
 
 export class LocalEventBus {
   private static listeners: Map<string, Array<() => void>> =

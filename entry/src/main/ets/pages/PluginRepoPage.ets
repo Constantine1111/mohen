@@ -6,6 +6,8 @@
  *  - 一键安装/更新：下载 .js → PluginManager.installFromRepo
  *    （同仓库同 id 原位更新；本地导入同名插件自动认领绑定，id 不变收藏不脱链）
  *  - 版本对比：installed version < 仓库 version → 显示「更新」
+ *  - 一键更新（2026-12-09）：扫描全部仓库可更新插件逐个下载安装，
+ *    失败不中断（汇总 toast + statusText 明细），行级「更新」互斥复用 installingKey
  */
 
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -32,6 +34,10 @@ struct PluginRepoPage {
   @State installedLocalNames: Set<string> = new Set();
   @State refreshing: boolean = false;
   @State installingKey: string = '';
+  @State updatingAll: boolean = false;
+  @State updateDone: number = 0;
+  @State updateTotal: number = 0;
+  @State pendingUpdates: number = 0;
   @State urlInput: string = '';
   @State statusText: string = '';
   private pathStack: NavPathStack = new NavPathStack();
@@ -58,6 +64,15 @@ struct PluginRepoPage {
     }
     this.installedRepoMap = repoMap;
     this.installedLocalNames = localNames;
+    let pending: number = 0;
+    for (const index of this.indexes) {
+      for (const p of index.plugins) {
+        if (this.statusOf(p) === InstallStatus.CAN_UPDATE) {
+          pending += 1;
+        }
+      }
+    }
+    this.pendingUpdates = pending;
   }
 
   private statusOf(p: RepoPluginEntry): InstallStatus {
@@ -170,6 +185,52 @@ struct PluginRepoPage {
     }
   }
 
+  /** 一键更新：扫描全部仓库中已安装且有新版的插件，逐个下载安装（失败不中断，最后汇总） */
+  private async updateAll(): Promise<void> {
+    if (this.updatingAll || this.installingKey !== '') {
+      return;
+    }
+    const targets: RepoPluginEntry[] = [];
+    for (const index of this.indexes) {
+      for (const p of index.plugins) {
+        if (this.statusOf(p) === InstallStatus.CAN_UPDATE) {
+          targets.push(p);
+        }
+      }
+    }
+    if (targets.length === 0) {
+      showToast(this.getUIContext(), '所有插件均已是最新版本');
+      return;
+    }
+    this.updatingAll = true;
+    this.updateDone = 0;
+    this.updateTotal = targets.length;
+    let okCount: number = 0;
+    const fails: string[] = [];
+    for (const p of targets) {
+      this.installingKey = `${p.repoUrl}|${p.id}`;
+      try {
+        const code: string = await PluginRepoService.fetchPluginCode(p.baseUrl, p.file);
+        await PluginManager.installFromRepo(p.repoUrl, p, code);
+        okCount += 1;
+      } catch (e) {
+        const err = e as BusinessError;
+        fails.push(`${p.name}: ${err.message ?? '未知错误'}`);
+      }
+      this.updateDone += 1;
+    }
+    this.installingKey = '';
+    this.updatingAll = false;
+    if (okCount > 0) {
+      SourceManager.invalidate();
+      LocalEventBus.emit(EVENT_SOURCE_CHANGED);
+      this.loadStatuses();
+    }
+    const failSuffix: string = fails.length > 0 ? `，失败 ${fails.length} 个` : '';
+    showToast(this.getUIContext(), `一键更新完成：已更新 ${okCount} 个${failSuffix}`);
+    this.statusText = fails.length > 0 ? `更新失败：${fails.join('；')}` : '';
+  }
+
   @Builder
   private PluginRow(p: RepoPluginEntry) {
     Row({ space: 10 }) {
@@ -243,18 +304,30 @@ struct PluginRepoPage {
         Scroll() {
           Column() {
             // 仓库地址管理
-            Row() {
+            Row({ space: 8 }) {
               Text('插件仓库地址')
                 .fontSize(14)
                 .fontColor($r('app.color.text_secondary'))
                 .layoutWeight(1)
+              Button(this.updatingAll
+                ? `更新中 ${this.updateDone}/${this.updateTotal}`
+                : (this.pendingUpdates > 0 ? `一键更新(${this.pendingUpdates})` : '一键更新'))
+                .fontSize(13)
+                .height(32)
+                .backgroundColor($r('app.color.surface_translucent'))
+                .fontColor($r('app.color.accent'))
+                .border({ width: 0.5, color: $r('app.color.surface_border') })
+                .enabled(!this.updatingAll && !this.refreshing && this.pendingUpdates > 0)
+                .onClick(() => {
+                  this.updateAll();
+                })
               Button(this.refreshing ? '刷新中…' : '刷新')
                 .fontSize(13)
                 .height(32)
                 .backgroundColor($r('app.color.surface_translucent'))
                 .fontColor($r('app.color.accent'))
                 .border({ width: 0.5, color: $r('app.color.surface_border') })
-                .enabled(!this.refreshing)
+                .enabled(!this.refreshing && !this.updatingAll)
                 .onClick(() => {
                   this.refreshAll();
                 })

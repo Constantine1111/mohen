@@ -548,3 +548,19 @@ export async function getAdjacentChapter(mangaId: number, currentOrder: number,
   }
 }
 
+/** 各漫画未读章节数（书架未读角标）：mangaId -> 未读数 */
+export async function getUnreadCounts(): Promise<Map<number, number>> {
+  const store = await Database.getInstance().getStore();
+  const rs = await store.querySql(
+    `SELECT manga_id, count(*) AS cnt FROM chapter WHERE user_read = 0 GROUP BY manga_id`);
+  const out: Map<number, number> = new Map<number, number>();
+  try {
+    while (rs.goToNextRow()) {
+      out.set(rs.getLong(rs.getColumnIndex('manga_id')), rs.getLong(rs.getColumnIndex('cnt')));
+    }
+  } finally {
+    rs.close();
+  }
+  return out;
+}
+

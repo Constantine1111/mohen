@@ -283,13 +283,13 @@ export struct BrowsePage {
         .fontWeight(this.currentTab === index ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.currentTab === index
           ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-      if (this.currentTab === index) {
-        Divider()
-          .strokeWidth(2)
-          .width(24)
-          .color($r('app.color.accent'))
-          .borderRadius(1)
-      }
+      /** 下划线常驻渲染：选中宽度 24、未选中 0，宽度动画渐变（避免 if 硬切） */
+      Divider()
+        .strokeWidth(2)
+        .width(this.currentTab === index ? 24 : 0)
+        .color($r('app.color.accent'))
+        .borderRadius(1)
+        .animation({ duration: 200, curve: Curve.Friction })
     }
     .padding({ left: 12, right: 12, top: 6, bottom: 6 })
     .onClick(() => {

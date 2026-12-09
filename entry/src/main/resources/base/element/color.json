@@ -61,6 +61,10 @@
       "value": "#3D5AFE"
     },
     {
+      "name": "accent_soft",
+      "value": "#1A3D5AFE"
+    },
+    {
       "name": "badge_bg",
       "value": "#99000000"
     },

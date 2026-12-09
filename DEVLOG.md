@@ -584,6 +584,39 @@ entry/src/main/ets/
 - mohen-plugins `index.json` 加回 woimh（我爱漫画，meta id 200005，v2）条目；HEAD=`ab52057` **已推 Gitee**
 - 设备端恢复路径：插件仓库刷新 → woimh 插件行「安装」（文件从未删，仅索引条目恢复）
 
+### ✅ 已完成（2026-12-09，插件仓库一键更新 + 三批次 App 体验优化）
+**A. 插件仓库一键更新（PluginRepoPage）**
+- `updateAll()`：扫描全部仓库 CAN_UPDATE 插件逐个下载安装（失败不中断），完成后 toast 汇总 + statusText 明细（`已更新 x 个 / 失败 y 个`）；与单插件安装互斥（复用 installingKey）；成功后 SourceManager.invalidate + emit EVENT_SOURCE_CHANGED
+- 头部按钮态：`一键更新(N)` / 更新中 `x/y`（updatingAll/updatingTrue 计数）
+
+**B. 操作流线（点按层级缩短）**
+- 历史页：点击行 **直达阅读器续读**（history.chapter_id push reader，原点击进详情降为长按手势）；行按压 scale 0.97 反馈
+- 书架页：卡片 **长按菜单**（bindMenu + MenuElement[]：继续阅读=首未读章直达/查看详情/移出书架 AlertDialog 确认）；空态「去探索」按钮 emit `EVENT_SWITCH_TAB`（新事件，Index 监听切到探索页）
+- 详情页：开始阅读按钮文案定位 **`续读：{首个未读章名}`**（refreshReadButton，章名 14 字截断）/ 从头开始 / 开始阅读；章节网络加载失败且无缓存 → 内联错误 + 重试（chapterError 态，替代孤 toast）
+- 阅读器 webtoon：List 尾部 **下一章衔接卡**（「本话完 + 下一章：{name}」按钮直达 / 「已是最后一话」）；nextChapterName @State 在 refreshNeighbors 赋值
+- 源浏览页：搜索框 **Enter 提交**（EnterKeyType.Search + onSubmit）+ 非空 **✕ 清除**（清词不自动重载，对齐 Mihon）；ForEach key 从 `url-coverFiles.size`（每张封面落盘全网格重建）改为 `url-{该行封面解析结果}`（仅本行重建）
+
+**C. UI 细节**
+- **未读角标**：MangaRepository 新增 `getUnreadCounts()`（`user_read=0 GROUP BY manga_id`）→ 书架 MangaCard badge 显示 `N 未读`（accent_soft→accent 底色 badgeAccent），全读显示 `N 话`
+- **骨架屏**：新组件 `components/Skeleton.ets`（SkeletonBlock：呼吸动画 opacity 0.45↔1，UIContext.animateTo iterations -1 PlayMode.Alternate；useAspect 封面比例形态）——History 6 行/书架与源浏览 9 宫格占位
+- 源浏览页：首屏失败内联重试（loadError 态）；翻页 footer（LoadingProgress 加载中 / 「已经到底啦」）；热门/最新 chips 颜色字重动画
+- SourcePrefsSheet 遮罩 rgba 硬编码 → `$r('app.color.scrim')` 令牌
+
+**D. 动画体系（令牌/曲线统一）**
+- **Dock 指示器**（Index）：accent_soft 胶囊 25% 宽随 currentTab 滑动（`.translate({ x: 'N%' })` Friction 260ms；**坑：translate 百分比相对自身宽度**，指示器须与 items 行同 padding 的层内才能精确对齐等分）；label 颜色 FastOutSlowIn 渐变
+- MangaCard 重写：按压 scale 0.96、封面淡入（@Prop @Watch onCoverChanged 重置 imgLoaded + onComplete/onError）、badgeAccent
+- GlassModal 出入场（组件内 transition）：面板 scale 0.92+OPACITY Friction 240ms、遮罩 OPACITY 200ms——所有条件渲染挂载处自动获得
+- 阅读器菜单：顶栏 translate y -60 / 底栏 +60 + OPACITY Friction 220ms 滑入滑出（transition 挂在菜单 if 分支内的两栏上）
+- Browse 子 tab 下划线：if 硬切 → 常驻渲染宽度 0↔24 动画（Friction 200ms）
+- 列表/网格入场：GridItem/ListItem OPACITY 250ms transition
+- 新令牌：accent_soft（base `#1A3D5AFE` / dark `#2E7C8CFF`）、dark 补 danger `#FF6B6E`
+
+**E. 坑与结论**
+- **Button 无 maxLines/textOverflow 属性**（arkts_check 直接拦截 `Property 'maxLines' does not exist on type 'ButtonAttribute'`）——长文案按钮须代码侧截断字符串（续读/下一章标签 substring+…）
+- `.onLongPress` 非通用事件 → 统一 `.gesture(LongPressGesture().onAction())` 或 GridItem `.bindMenu`
+- MenuElement 为全局类型无需 import；bindMenu 菜单数组须显式 `const items: MenuElement[]`
+- 发布：arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）

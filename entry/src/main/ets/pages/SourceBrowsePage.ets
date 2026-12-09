@@ -8,6 +8,7 @@
 import { common } from '@kit.AbilityKit';
 import { ImageFetcher } from '../common/ImageFetcher';
 import { MangaCard } from '../components/MangaCard';
+import { SkeletonBlock } from '../components/Skeleton';
 import { pageGlowColors } from '../components/Glass';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { RecentSourceStore } from '../common/RecentSourceStore';
@@ -135,6 +136,8 @@ struct SourceBrowsePage {
   @State filterSheetVisible: boolean = false;
   /** 已应用筛选（对齐 Mihon：应用筛选 = 进入 Search listing；切热门/最新即退出） */
   @State filterApplied: boolean = false;
+  /** 首屏加载失败（内联重试展示用） */
+  @State loadError: boolean = false;
   /** 响应式网格列模板（sm 3 / md 6 / lg 8） */
   @State gridColumns: string = '1fr 1fr 1fr';
   private pathStack: NavPathStack = new NavPathStack();
@@ -237,6 +240,7 @@ struct SourceBrowsePage {
     }
     this.loading = true;
     this.page = 1;
+    this.loadError = false;
     this.coverFiles = new Map();
     this.fetchPage(1)
       .then((result: MangasPage) => {
@@ -247,6 +251,7 @@ struct SourceBrowsePage {
       .catch(() => {
         this.mangaList = [];
         this.hasNextPage = false;
+        this.loadError = true;
         showToast(this.getUIContext(), '加载失败，请检查网络');
       })
       .finally(() => {
@@ -279,6 +284,11 @@ struct SourceBrowsePage {
       .finally(() => {
         this.loading = false;
       });
+  }
+
+  /** 清空搜索词（不自动重载，对齐 Mihon：改动需重新搜索才生效） */
+  private clearSearch(): void {
+    this.searchQuery = '';
   }
 
   private openManga(s: SManga): void {
@@ -321,10 +331,9 @@ struct SourceBrowsePage {
         this.searchBarBuilder()
         this.tabBarBuilder()
         if (this.loading && this.mangaList.length === 0) {
-          LoadingProgress()
-            .width(36)
-            .height(36)
-            .margin({ top: 100 })
+          this.skeletonBuilder()
+        } else if (this.loadError && this.mangaList.length === 0) {
+          this.errorBuilder()
         } else {
           if (this.mangaList.length === 0) {
             this.emptyBuilder()
@@ -341,16 +350,19 @@ struct SourceBrowsePage {
                     }
                   })
                 }
-              }, (m: SManga) => `${m.url}-${this.coverFiles.size}`)
+                .transition(TransitionEffect.OPACITY
+                  .animation({ duration: 250, curve: Curve.FastOutSlowIn }))
+              }, (m: SManga) => `${m.url}-${this.coverFiles.get(m.thumbnailUrl) ?? ''}`)
             }
             .columnsTemplate(this.gridColumns)
             .columnsGap(12)
             .rowsGap(16)
-            .padding({ left: 16, right: 16, bottom: 16 })
+            .padding({ left: 16, right: 16 })
             .layoutWeight(1)
             .onReachEnd(() => {
               this.loadNextPage();
             })
+            this.footerBuilder()
           }
         }
       }
@@ -371,16 +383,38 @@ struct SourceBrowsePage {
   @Builder
   searchBarBuilder() {
     Row({ space: 8 }) {
-      TextInput({ placeholder: '搜索本源漫画', text: this.searchQuery })
-        .onChange((v: string) => {
-          this.searchQuery = v;
-        })
-        .layoutWeight(1)
-        .height(40)
-        .backgroundColor($r('app.color.surface_translucent'))
-        .borderRadius(20)
-        .border({ width: 0.5, color: $r('app.color.surface_border') })
-        .padding({ left: 16, right: 16 })
+      Row({ space: 0 }) {
+        TextInput({ placeholder: '搜索本源漫画', text: this.searchQuery })
+          .onChange((v: string) => {
+            this.searchQuery = v;
+          })
+          .layoutWeight(1)
+          .height(40)
+          .backgroundColor(Color.Transparent)
+          .borderRadius(20)
+          .padding({ left: 16, right: 8 })
+          .enterKeyType(EnterKeyType.Search)
+          .onSubmit(() => {
+            this.resetAndLoad();
+          })
+
+        if (this.searchQuery !== '') {
+          Text('✕')
+            .fontSize(14)
+            .fontColor($r('app.color.text_secondary'))
+            .width(32)
+            .height(32)
+            .textAlign(TextAlign.Center)
+            .onClick(() => {
+              this.clearSearch();
+            })
+        }
+      }
+      .layoutWeight(1)
+      .height(40)
+      .backgroundColor($r('app.color.surface_translucent'))
+      .borderRadius(20)
+      .border({ width: 0.5, color: $r('app.color.surface_border') })
 
       Button('搜索')
         .height(40)
@@ -405,6 +439,7 @@ struct SourceBrowsePage {
         .padding({ left: 14, right: 14, top: 6, bottom: 6 })
         .borderRadius(14)
         .backgroundColor(this.mode === 0 ? $r('app.color.chip_bg') : Color.Transparent)
+        .animation({ duration: 180, curve: Curve.FastOutSlowIn })
         .onClick(() => {
           if (this.mode !== 0) {
             this.mode = 0;
@@ -419,6 +454,7 @@ struct SourceBrowsePage {
         .padding({ left: 14, right: 14, top: 6, bottom: 6 })
         .borderRadius(14)
         .backgroundColor(this.mode === 1 ? $r('app.color.chip_bg') : Color.Transparent)
+        .animation({ duration: 180, curve: Curve.FastOutSlowIn })
         .onClick(() => {
           if (this.mode !== 1) {
             this.mode = 1;
@@ -510,6 +546,75 @@ struct SourceBrowsePage {
     }
     .width('100%')
     .margin({ top: 100 })
+  }
+
+  /** 首屏加载骨架：网格占位 */
+  @Builder
+  skeletonBuilder() {
+    Grid() {
+      ForEach([0, 1, 2, 3, 4, 5, 6, 7, 8], (idx: number) => {
+        GridItem() {
+          Column({ space: 6 }) {
+            SkeletonBlock({ skWidth: '100%', skRadius: 12, useAspect: true })
+            SkeletonBlock({ skWidth: '80%', skHeight: 12, skRadius: 6 })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+        }
+      }, (idx: number) => `skel-sb-${idx}`)
+    }
+    .columnsTemplate(this.gridColumns)
+    .columnsGap(12)
+    .rowsGap(16)
+    .padding({ left: 16, right: 16 })
+    .layoutWeight(1)
+  }
+
+  /** 首屏失败内联态：说明 + 重试（替代孤 toast） */
+  @Builder
+  errorBuilder() {
+    Column({ space: 14 }) {
+      Text('加载失败')
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary'))
+      Text('网络异常或源暂时不可用')
+        .fontSize(13)
+        .fontColor($r('app.color.text_secondary'))
+      Button('重试')
+        .height(36)
+        .fontSize(14)
+        .padding({ left: 24, right: 24 })
+        .backgroundColor($r('app.color.accent'))
+        .onClick(() => {
+          this.resetAndLoad();
+        })
+    }
+    .width('100%')
+    .margin({ top: 100 })
+  }
+
+  /** 翻页 footer：加载中转圈；无下一页提示到底 */
+  @Builder
+  footerBuilder() {
+    Row({ space: 8 }) {
+      if (this.loading) {
+        LoadingProgress()
+          .width(20)
+          .height(20)
+          .color($r('app.color.accent'))
+        Text('加载中...')
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+      } else if (!this.hasNextPage) {
+        Text('已经到底啦')
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+      }
+    }
+    .width('100%')
+    .height(40)
+    .justifyContent(FlexAlign.Center)
   }
 }
 

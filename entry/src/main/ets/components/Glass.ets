@@ -1,6 +1,7 @@
 /**
  * 墨痕 Mohen - 玻璃拟态共享组件（鸿蒙悬浮透明化风格）
  * GlassModal: 全屏遮罩 + 居中磨砂弹窗（替代原 Color.White 实底弹层，深色模式同步修复）
+ * 出入场动画：遮罩淡入淡出 + 面板缩放(spring 感 Friction 曲线)淡入淡出。
  */
 
 /** 三段式光感渐变背景（顶部 accent 染色光晕 → 上部亮 → 底部沉）
@@ -39,6 +40,9 @@ export struct GlassModal {
         offsetX: 0,
         offsetY: 10
       })
+      .transition(TransitionEffect.scale({ x: 0.92, y: 0.92 })
+        .combine(TransitionEffect.OPACITY)
+        .animation({ duration: 240, curve: Curve.Friction }))
       .onClick(() => {
       })
     }
@@ -46,6 +50,7 @@ export struct GlassModal {
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .backgroundColor($r('app.color.scrim'))
+    .transition(TransitionEffect.OPACITY.animation({ duration: 200, curve: Curve.FastOutSlowIn }))
     .onClick(() => {
       this.onClose();
     })

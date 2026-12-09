@@ -1,6 +1,8 @@
 /**
  * 墨痕 Mohen - 历史页
  * 对应 Mihon 的 HistoryScreen。阅读器完成后由其写入 history 表。
+ * 操作流线（2026-12-09）：点击行直达阅读器续读（用 history.chapter_id），
+ * 长按行进详情页（原点击行为降级为长按，路径缩短一级）。
  */
 
 import { formatDateTime } from '../common/DateUtils';
@@ -9,6 +11,7 @@ import { LocalEventBus, EVENT_HISTORY_CHANGED } from '../common/EventBus';
 import { getHistory } from '../data/MangaRepository';
 import { HistoryItem } from '../model/MangaModels';
 import { SourceManager } from '../source/SourceManager';
+import { SkeletonBlock } from '../components/Skeleton';
 
 @Component
 export struct HistoryPage {
@@ -17,6 +20,8 @@ export struct HistoryPage {
   @State loading: boolean = true;
   /** 源要求带头下载时的封面本地路径（远程 URL -> file://） */
   @State coverFiles: Map<string, string> = new Map();
+  /** 按压缩放反馈：当前按下的行 historyId（-1 = 无） */
+  @State pressedHistoryId: number = -1;
   private historyListener: () => void = (): void => {
     this.loadHistory();
   };
@@ -65,10 +70,7 @@ export struct HistoryPage {
     Column() {
       this.headerBuilder()
       if (this.loading) {
-        LoadingProgress()
-          .width(36)
-          .height(36)
-          .margin({ top: 120 })
+        this.skeletonBuilder()
       } else {
         if (this.historyList.length === 0) {
           this.emptyBuilder()
@@ -127,9 +129,28 @@ export struct HistoryPage {
                   offsetX: 0,
                   offsetY: 4
                 })
-                .onClick(() => {
-                  this.navPathStack.pushPathByName('mangaDetail', item.mangaId);
+                .scale({
+                  x: this.pressedHistoryId === item.historyId ? 0.97 : 1,
+                  y: this.pressedHistoryId === item.historyId ? 0.97 : 1
                 })
+                .animation({ duration: 120, curve: Curve.FastOutLinearIn })
+                .onTouch((event: TouchEvent) => {
+                  if (event.type === TouchType.Down) {
+                    this.pressedHistoryId = item.historyId;
+                  } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                    this.pressedHistoryId = -1;
+                  }
+                })
+                .onClick(() => {
+                  /** 直达续读：history 表存有 chapter_id */
+                  this.navPathStack.pushPathByName('reader', item.chapterId);
+                })
+                .gesture(LongPressGesture()
+                  .onAction(() => {
+                    this.navPathStack.pushPathByName('mangaDetail', item.mangaId);
+                  }))
+                .transition(TransitionEffect.OPACITY
+                  .animation({ duration: 250, curve: Curve.FastOutSlowIn }))
               }
               .padding({ left: 16, right: 16 })
             }, (item: HistoryItem) => `his-${item.historyId}`)
@@ -156,6 +177,29 @@ export struct HistoryPage {
     }
     .width('100%')
     .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+  }
+
+  /** 加载骨架：6 行占位（封面块 + 两行文本块） */
+  @Builder
+  skeletonBuilder() {
+    Column({ space: 10 }) {
+      ForEach([0, 1, 2, 3, 4, 5], (idx: number) => {
+        Row({ space: 12 }) {
+          SkeletonBlock({ skWidth: 44, skHeight: 60, skRadius: 8 })
+          Column({ space: 8 }) {
+            SkeletonBlock({ skWidth: '60%', skHeight: 14, skRadius: 7 })
+            SkeletonBlock({ skWidth: '40%', skHeight: 12, skRadius: 6 })
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+        }
+        .width('100%')
+        .padding(12)
+      }, (idx: number) => `skel-his-${idx}`)
+    }
+    .width('100%')
+    .constraintSize({ maxWidth: 720 })
+    .padding({ left: 16, right: 16 })
   }
 
   @Builder

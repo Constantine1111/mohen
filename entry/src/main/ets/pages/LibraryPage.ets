@@ -1,13 +1,26 @@
 /**
  * 墨痕 Mohen - 书架页（收藏的漫画，按分类过滤）
  * 对应 Mihon 的 LibraryScreen（分类 tabs + 收藏网格）。
+ * 操作流线（2026-12-09）：
+ *  - 卡片长按菜单：继续阅读（直达阅读器）/ 查看详情 / 移出书架（免进详情页操作）
+ *  - 未读角标：badge 显示「N 未读」（accent 底色），全部已读显示总章数
+ *  - 空态「去探索」按钮经 EVENT_SWITCH_TAB 直达浏览页
  */
 
-import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_LIBRARY_CHANGED } from '../common/EventBus';
+import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_LIBRARY_CHANGED, EVENT_SWITCH_TAB } from '../common/EventBus';
 import { ImageFetcher } from '../common/ImageFetcher';
-import { getCategories, getFavoriteManga, insertCategory } from '../data/MangaRepository';
-import { Category, Manga } from '../model/MangaModels';
+import {
+  getCategories,
+  getChaptersByMangaId,
+  getFavoriteManga,
+  getFirstUnreadChapter,
+  getUnreadCounts,
+  insertCategory,
+  setMangaFavorite
+} from '../data/MangaRepository';
+import { Category, Chapter, Manga } from '../model/MangaModels';
 import { MangaCard } from '../components/MangaCard';
+import { SkeletonBlock } from '../components/Skeleton';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { SourceManager } from '../source/SourceManager';
 import { showToast } from '../common/Toast';
@@ -76,6 +89,8 @@ export struct LibraryPage {
   /** 0 = 全部分类 */
   @State currentCategoryId: number = 0;
   @State loading: boolean = true;
+  /** 各漫画未读章节数（badge 用） */
+  @State unreadMap: Map<number, number> = new Map();
   /** 源要求带头下载时的封面本地路径（远程 URL -> file://） */
   @State coverFiles: Map<string, string> = new Map();
   /** 响应式网格列模板（sm 3 / md 6 / lg 8，随窗口尺寸切换） */
@@ -134,6 +149,7 @@ export struct LibraryPage {
   async loadLibrary(): Promise<void> {
     try {
       this.mangaList = await getFavoriteManga(this.currentCategoryId);
+      this.unreadMap = await getUnreadCounts();
       this.resolveCovers();
     } catch (e) {
       this.mangaList = [];
@@ -149,6 +165,81 @@ export struct LibraryPage {
     this.currentCategoryId = id;
     this.loading = true;
     this.loadLibrary();
+  }
+
+  /** 长按菜单项：继续阅读 / 查看详情 / 移出书架 */
+  private menuItemsFor(m: Manga): MenuElement[] {
+    const items: MenuElement[] = [
+      {
+        value: '继续阅读',
+        action: (): void => {
+          this.continueReading(m.id);
+        }
+      },
+      {
+        value: '查看详情',
+        action: (): void => {
+          this.navPathStack.pushPathByName('mangaDetail', m.id);
+        }
+      },
+      {
+        value: '移出书架',
+        action: (): void => {
+          this.confirmRemoveFavorite(m);
+        }
+      }
+    ];
+    return items;
+  }
+
+  /** 直达阅读：第一个未读章节；全读完从头再来 */
+  private async continueReading(mangaId: number): Promise<void> {
+    try {
+      let target: Chapter | null = await getFirstUnreadChapter(mangaId);
+      if (target === null) {
+        const all: Chapter[] = await getChaptersByMangaId(mangaId);
+        if (all.length > 0) {
+          target = all[0];
+        }
+      }
+      if (target !== null) {
+        this.navPathStack.pushPathByName('reader', target.id);
+      } else {
+        showToast(this.getUIContext(), '暂无章节');
+      }
+    } catch (e) {
+      showToast(this.getUIContext(), '打开失败');
+    }
+  }
+
+  /** 移出书架确认（长按菜单入口，免进详情页） */
+  private confirmRemoveFavorite(m: Manga): void {
+    AlertDialog.show({
+      title: '移出书架',
+      message: `确定把《${m.title}》移出书架吗？阅读历史保留。`,
+      primaryButton: {
+        value: '取消',
+        action: (): void => {
+        }
+      },
+      secondaryButton: {
+        value: '移出',
+        fontColor: $r('app.color.danger'),
+        action: (): void => {
+          this.removeFavorite(m.id);
+        }
+      }
+    });
+  }
+
+  private async removeFavorite(mangaId: number): Promise<void> {
+    try {
+      await setMangaFavorite(mangaId, false);
+      LocalEventBus.emit(EVENT_LIBRARY_CHANGED);
+      LocalEventBus.emit(EVENT_CATEGORY_CHANGED);
+    } catch (e) {
+      showToast(this.getUIContext(), '操作失败');
+    }
   }
 
   /** 收藏条目的源声明了图片请求头时，封面需带头下载到本地再显示 */
@@ -176,10 +267,7 @@ export struct LibraryPage {
       this.headerBuilder()
       this.categoryBarBuilder()
       if (this.loading) {
-        LoadingProgress()
-          .width(36)
-          .height(36)
-          .margin({ top: 120 })
+        this.skeletonBuilder()
       } else {
         if (this.mangaList.length === 0) {
           this.emptyBuilder()
@@ -190,12 +278,16 @@ export struct LibraryPage {
                 MangaCard({
                   cardTitle: m.title,
                   coverUrl: this.coverFiles.get(m.coverUrl) ?? m.coverUrl,
-                  badgeText: m.chapterCount > 0 ? `${m.chapterCount} 话` : '',
+                  badgeText: this.badgeTextOf(m),
+                  badgeAccent: (this.unreadMap.get(m.id) ?? 0) > 0,
                   onCardClick: (): void => {
                     this.navPathStack.pushPathByName('mangaDetail', m.id);
                   }
                 })
               }
+              .bindMenu(this.menuItemsFor(m))
+              .transition(TransitionEffect.OPACITY
+                .animation({ duration: 250, curve: Curve.FastOutSlowIn }))
             }, (m: Manga) => `manga-${m.id}`)
           }
           .columnsTemplate(this.gridColumns)
@@ -208,6 +300,15 @@ export struct LibraryPage {
     }
     .width('100%')
     .height('100%')
+  }
+
+  /** badge：有未读 → 「N 未读」（accent 底）；无未读 → 总章数 */
+  private badgeTextOf(m: Manga): string {
+    const unread: number = this.unreadMap.get(m.id) ?? 0;
+    if (unread > 0) {
+      return `${unread} 未读`;
+    }
+    return m.chapterCount > 0 ? `${m.chapterCount} 话` : '';
   }
 
   @Builder
@@ -233,6 +334,7 @@ export struct LibraryPage {
           .borderRadius(14)
           .backgroundColor(this.currentCategoryId === 0 ? $r('app.color.accent') : $r('app.color.chip_bg'))
           .fontColor(this.currentCategoryId === 0 ? Color.White : $r('app.color.text_secondary'))
+          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
           .onClick(() => {
             this.selectCategory(0);
           })
@@ -243,6 +345,7 @@ export struct LibraryPage {
             .borderRadius(14)
             .backgroundColor(this.currentCategoryId === c.id ? $r('app.color.accent') : $r('app.color.chip_bg'))
             .fontColor(this.currentCategoryId === c.id ? Color.White : $r('app.color.text_secondary'))
+            .animation({ duration: 180, curve: Curve.FastOutSlowIn })
             .onClick(() => {
               this.selectCategory(c.id);
             })
@@ -266,9 +369,31 @@ export struct LibraryPage {
     .padding({ bottom: 12 })
   }
 
+  /** 加载骨架：网格占位（封面块 + 标题行） */
+  @Builder
+  skeletonBuilder() {
+    Grid() {
+      ForEach([0, 1, 2, 3, 4, 5, 6, 7, 8], (idx: number) => {
+        GridItem() {
+          Column({ space: 6 }) {
+            SkeletonBlock({ skWidth: '100%', skRadius: 12, useAspect: true })
+            SkeletonBlock({ skWidth: '80%', skHeight: 12, skRadius: 6 })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+        }
+      }, (idx: number) => `skel-lib-${idx}`)
+    }
+    .columnsTemplate(this.gridColumns)
+    .columnsGap(12)
+    .rowsGap(16)
+    .padding({ left: 16, right: 16, bottom: 16 })
+    .layoutWeight(1)
+  }
+
   @Builder
   emptyBuilder() {
-    Column({ space: 10 }) {
+    Column({ space: 14 }) {
       Text('书架空空如也')
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
@@ -276,8 +401,16 @@ export struct LibraryPage {
       Text('去「探索」页发现喜欢的漫画并加入书架吧')
         .fontSize(13)
         .fontColor($r('app.color.text_secondary'))
+      Button('去探索')
+        .height(38)
+        .fontSize(14)
+        .padding({ left: 28, right: 28 })
+        .backgroundColor($r('app.color.accent'))
+        .onClick(() => {
+          LocalEventBus.emit(EVENT_SWITCH_TAB);
+        })
     }
     .width('100%')
-    .margin({ top: 140 })
+    .margin({ top: 120 })
   }
 }

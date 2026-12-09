@@ -188,7 +188,7 @@ export struct SourcePrefsSheet {
       .width('100%')
       .height('100%')
       .justifyContent(FlexAlign.Center)
-      .backgroundColor('rgba(0, 0, 0, 0.45)')
+      .backgroundColor($r('app.color.scrim'))
       .onClick(() => {
         this.close();
       })
