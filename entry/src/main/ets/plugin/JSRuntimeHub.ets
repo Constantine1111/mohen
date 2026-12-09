@@ -21,6 +21,7 @@ import { rcp } from '@kit.RemoteCommunicationKit';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { util } from '@kit.ArkTS';
 import { WebNavChannel, WebNavResult } from './WebNavChannel';
 import { DebugLogHub } from '../common/DebugLogHub';
 import { PluginPrefsStore, PrefsValue } from './PluginPrefsStore';
@@ -89,7 +90,12 @@ interface HttpCallOpts {
   resolve?: HttpResolveRule;
 }
 
-/** 注册到 window.mohenBridge 的桥对象（javaScriptProxy，主线程回调） */
+/** 注册到 window.mohenBridge 的桥对象（javaScriptProxy，主线程回调）。
+ *  安全模型（v0.9.6）：prefs 通道不信任 JS 传入的任何插件标识——
+ *  - prefsGet/prefsSet 第二参为 loadPlugin 时原生铸发的随机 token，
+ *    桥层经 token→pid 映射定归属；token 不匹配一律拒绝。
+ *  - 恶意插件即便直接调 mohenBridge，也只能凭自己的 token 读写自己的偏好，
+ *    无法跨插件读取凭证（如哔咔账密）。 */
 export class MohenPluginBridge {
   public httpGet(callId: string, url: string, headersJson: string, optsJson: string): void {
     JSRuntimeHub.onBridgeHttp(callId, 'GET', url, '', headersJson, optsJson);
@@ -99,12 +105,12 @@ export class MohenPluginBridge {
     JSRuntimeHub.onBridgeHttp(callId, 'POST', url, body, headersJson, optsJson);
   }
 
-  public prefsGet(callId: string, pluginKey: string, key: string, defJson: string): void {
-    JSRuntimeHub.onBridgePrefsGet(callId, pluginKey, key, defJson);
+  public prefsGet(callId: string, token: string, key: string, defJson: string): void {
+    JSRuntimeHub.onBridgePrefsGet(callId, token, key, defJson);
   }
 
-  public prefsSet(callId: string, pluginKey: string, key: string, valueJson: string): void {
-    JSRuntimeHub.onBridgePrefsSet(callId, pluginKey, key, valueJson);
+  public prefsSet(callId: string, token: string, key: string, valueJson: string): void {
+    JSRuntimeHub.onBridgePrefsSet(callId, token, key, valueJson);
   }
 
   public onResult(callId: string, payload: string): void {
@@ -134,6 +140,22 @@ export class JSRuntimeHub {
   private static imageRcpSessions: Map<string, rcp.Session> = new Map();
   /** 动态 DNS 回调已打日志的主机（防刷屏） */
   private static dnsCbLogged: Set<string> = new Set();
+  /** 插件访问 token → pid（loadPlugin 铸发；prefs 归属唯一凭证） */
+  private static tokenToPid: Map<string, string> = JSRuntimeHub.initTokenMap();
+  /** pid → 当前有效 token（invoke 附带鉴权；插件重载即换发） */
+  private static pidToToken: Map<string, string> = new Map();
+
+  /** '__global__' 固定映射：旧式全局 mochen 兜底引用，仅可访问空全局作用域 */
+  private static initTokenMap(): Map<string, string> {
+    const m: Map<string, string> = new Map();
+    m.set('__global__', '__global__');
+    return m;
+  }
+
+  /** 铸发随机 token（util 随机 UUID，128bit 熵） */
+  private static mintToken(): string {
+    return `t${util.generateRandomUUID()}`;
+  }
 
   /** PluginManager.init 调用：注入 app 上下文（mochen.prefs 持久化用） */
   public static setAppContext(ctx: common.Context): void {
@@ -168,12 +190,17 @@ export class JSRuntimeHub {
     hilog.info(0x0000, RT_TAG, 'runtime ready');
   }
 
-  /** 把插件脚本注入沙箱（脚本内顶层定义 source 对象） */
+  /** 把插件脚本注入沙箱（脚本内顶层定义 source 对象）。
+   *  安全（v0.9.6）：铸发随机 token 随脚本下发——JS 侧闭包捕获后仅用于
+   *  prefs 桥调用，桥层按 token 定插件归属；同 pid 重复装载换发新 token。 */
   public static async loadPlugin(pluginKey: string, code: string): Promise<void> {
     await JSRuntimeHub.waitWebReady();
+    const token: string = JSRuntimeHub.mintToken();
+    JSRuntimeHub.tokenToPid.set(token, pluginKey);
+    JSRuntimeHub.pidToToken.set(pluginKey, token);
     DebugLogHub.log('I', 'plugin', `装载插件 ${pluginKey} (${code.length}B)`);
     const script: string =
-      `__mohenHost.loadPlugin(${JSON.stringify(pluginKey)}, ${JSON.stringify(code)});`;
+      `__mohenHost.loadPlugin(${JSON.stringify(pluginKey)}, ${JSON.stringify(code)}, ${JSON.stringify(token)});`;
     await JSRuntimeHub.submit(script);
   }
 
@@ -187,7 +214,8 @@ export class JSRuntimeHub {
     hilog.info(0x0000, 'MohenInvoke', `invoke -> ${method} (after ready ${Date.now() - t0}ms)`);
     DebugLogHub.log('D', 'invoke', `→ ${pluginKey}.${method}`);
     JSRuntimeHub.callSeq += 1;
-    const callId: string = `c${JSRuntimeHub.callSeq}`;
+    /** callId 带随机后缀：防恶意插件枚举顺序 id 后伪造 onResult 污染调用结果 */
+    const callId: string = `c${JSRuntimeHub.callSeq}_${util.generateRandomUUID().substring(0, 8)}`;
     const resultPromise: Promise<string> = new Promise<string>(
       (resolve: (value: string) => void, reject: (err: Error) => void) => {
         const timer: number = setTimeout(() => {
@@ -208,8 +236,12 @@ export class JSRuntimeHub {
         };
         JSRuntimeHub.calls.set(callId, call);
       });
+    /** invoke 附带该插件当前有效 token：JS 侧注册表若被恶意插件调包（loadPlugin
+     *  伪造 pid 装入自己的实现），token 校验失败即拒绝调用——内容也无法伪造 */
+    const token: string | undefined = JSRuntimeHub.pidToToken.get(pluginKey);
+    const invokeToken: string = token !== undefined ? token : '';
     const script: string = `__mohenHost.invoke(${JSON.stringify(callId)}, ${JSON.stringify(pluginKey)}, ` +
-      `${JSON.stringify(method)}, ${JSON.stringify(JSON.stringify(args))});`;
+      `${JSON.stringify(method)}, ${JSON.stringify(JSON.stringify(args))}, ${JSON.stringify(invokeToken)});`;
     try {
       await JSRuntimeHub.submit(script);
     } catch (e) {
@@ -290,11 +322,18 @@ export class JSRuntimeHub {
       });
   }
 
-  /** mochenBridge.prefsGet 入口：读插件偏好，经 onHttpResult 通道回值 */
-  public static onBridgePrefsGet(callId: string, pluginKey: string, key: string, defJson: string): void {
+  /** mochenBridge.prefsGet 入口：token → pid 定归属（不信任 JS 传的任何插件标识），
+   *  经 onHttpResult 通道回值 */
+  public static onBridgePrefsGet(callId: string, token: string, key: string, defJson: string): void {
     const ctx: common.Context | null = JSRuntimeHub.appContext;
     if (ctx === null) {
       JSRuntimeHub.respondBridgeError(callId, '应用上下文未初始化');
+      return;
+    }
+    const pid: string | undefined = JSRuntimeHub.tokenToPid.get(token);
+    if (pid === undefined) {
+      DebugLogHub.log('W', 'plugin', `prefsGet 拒绝：token 无效 (key=${key})`);
+      JSRuntimeHub.respondBridgeError(callId, 'unauthorized');
       return;
     }
     let def: PrefsValue = '';
@@ -307,7 +346,7 @@ export class JSRuntimeHub {
       def = '';
     }
     try {
-      const value: PrefsValue = PluginPrefsStore.get(ctx, pluginKey, key, def);
+      const value: PrefsValue = PluginPrefsStore.get(ctx, pid, key, def);
       JSRuntimeHub.respondBridgeOk(callId, value);
     } catch (e) {
       const err = e as BusinessError;
@@ -315,11 +354,17 @@ export class JSRuntimeHub {
     }
   }
 
-  /** mochenBridge.prefsSet 入口：写插件偏好（透盘） */
-  public static onBridgePrefsSet(callId: string, pluginKey: string, key: string, valueJson: string): void {
+  /** mochenBridge.prefsSet 入口：token → pid 定归属后写插件偏好（透盘） */
+  public static onBridgePrefsSet(callId: string, token: string, key: string, valueJson: string): void {
     const ctx: common.Context | null = JSRuntimeHub.appContext;
     if (ctx === null) {
       JSRuntimeHub.respondBridgeError(callId, '应用上下文未初始化');
+      return;
+    }
+    const pid: string | undefined = JSRuntimeHub.tokenToPid.get(token);
+    if (pid === undefined) {
+      DebugLogHub.log('W', 'plugin', `prefsSet 拒绝：token 无效 (key=${key})`);
+      JSRuntimeHub.respondBridgeError(callId, 'unauthorized');
       return;
     }
     try {
@@ -329,7 +374,7 @@ export class JSRuntimeHub {
         return;
       }
       const value: PrefsValue = parsed;
-      PluginPrefsStore.set(ctx, pluginKey, key, value);
+      PluginPrefsStore.set(ctx, pid, key, value);
       JSRuntimeHub.respondBridgeOk(callId, value);
     } catch (e) {
       const err = e as BusinessError;

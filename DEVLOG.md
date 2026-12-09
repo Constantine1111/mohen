@@ -617,6 +617,42 @@ entry/src/main/ets/
 - MenuElement 为全局类型无需 import；bindMenu 菜单数组须显式 `const items: MenuElement[]`
 - 发布：arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS
 
+### ✅ 已完成（2026-12-09，v0.9.6 安全加固三件套——凭证历史清理 / 沙箱 token 绑定 / 插件分发完整性）
+
+**背景**：三项安全问题排查与修复（溯源 → 方案 → 全链路模拟器验证）。
+
+**问题 1：DEVLOG 历史明文哔咔测试账密（已彻底清除）**
+- 隐患：DEVLOG.md 旧版本（历史提交）含哔咔登录账密明文，`git log -p` 即可还原
+- 修复：正文占位符化（"已脱敏，凭据线下保存"）+ `git filter-branch --tree-filter sed` 重写全部 30 个提交 + 删 `refs/original` + `git reflog expire --expire=now --all` + `git gc --prune=now`；`git log --all -S` / `git grep $(git rev-list --all)` 双重验证为空
+- **代价：全部历史提交哈希已变**（主仓无 remote，本地重写安全）
+
+**问题 2：插件沙箱跨插件凭证读取（token 绑定，核心修复）**
+- 隐患：`mohenBridge` 为全局 javaScriptProxy，prefsGet/prefsSet 信任 JS 传入的 pluginKey——恶意插件可传他人 pid 直读其偏好（哔咔账密）
+- 修复（runtime.html + JSRuntimeHub.ets）：
+  - **token 铸发**：`loadPlugin` 时原生生成随机 UUID token（`util.generateRandomUUID()`），随脚本注入 `__mohenHost.loadPlugin(pid, code, token)`；JS 侧 `makeMochen(pid, token)` 闭包捕获，prefs 桥调用**只传 token 不传 pid**
+  - **桥层 token→pid 解析**：原生 `tokenToPid` Map 定归属，无效 token → `unauthorized` 拒绝；完全不信任 JS 传入的任何插件标识
+  - **invoke 鉴权**：原生每次 invoke 附该 pid 当前 token（`pidToToken` Map），JS 侧比对 `tokenByPid`——防恶意插件经 `__mohenHost.loadPlugin` 调包注册表
+  - **桥引用启动期捕获** + `Object.freeze(mohenBridge)` / `Object.freeze(__mohenHost)` + `Object.defineProperty(writable:false, configurable:false)`——防包装/窥探/替换
+  - **`FunctionCtor = Function` 启动期捕获**：防恶意插件替换全局 Function 后包装 factory 窃取他插 token
+  - **callId 随机化**（`c{seq}_{uuid8}`）：防枚举顺序 id 伪造 onResult 污染调用结果
+  - 兜底：旧式全局 `window.mochen` 用固定 token `'__global__'`，原生仅映射空全局作用域
+- 残余风险：同 realm 全局污染无法彻底隔离（真隔离需每插件独立 WebView，后置）
+
+**问题 3：插件分发完整性（https + SHA-256 校验）**
+- 隐患：index.json 无哈希/签名，`fetchPluginCode` 下载即执行——仓库被投毒/中间人替换 = 任意代码执行
+- 修复（PluginRepoService.ets + PluginRepoPage.ets + mohen-plugins）：
+  - 仓库地址**强制 https**（addRepo 无协议自动补 https://、明文 http 拒绝；fetchIndex/fetchPluginCode 下载前再校验）
+  - index.json 每插件条目新增 **sha256** 字段（10 条全部补齐，`0520a78` 已推 Gitee）
+  - 安装/更新下载后 **SHA-256 逐字节校验**（cryptoFramework createMd('SHA256')）；索引缺 sha256 或校验不匹配一律拒绝安装
+- 兼容性：旧 App（<0.9.6）忽略 sha256 字段照常工作；新 App 拒绝无哈希索引条目（严格模式）
+
+**验证（模拟器 Mate 90 Pro 全链路）**：
+- 修复过程发现并解决一处回归：runtime.html 函数名拼写不一致（`makeMochen` 定义 vs `makeMohen` 调用）导致沙箱 boot 失败（`Uncaught ReferenceError`）——已统一
+- 仓库添加（https 强制+sha256 解析）→ 在线安装漫画1234（13182B 下载，SHA-256 匹配 `b84d73f8…`）→ token 装载（`plugin loaded`）→ invoke 鉴权通过（meta/reqHeaders ok）→ 图源页在架显示 ✓
+- 工具链：`uitest uiInput click/inputText`（坐标以 `uitest dumpLayout` bounds 为准）、`snapshot_display` + 多模态识别替代肉眼走查
+
+**版本**：0.9.6(1000906)；mohen-plugins HEAD=`0520a78` 已推 Gitee。
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）

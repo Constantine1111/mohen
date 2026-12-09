@@ -10,6 +10,25 @@
   var plugins = {};
   var pendingHttp = {};
   var seq = 0;
+  /** 启动期捕获 Function 构造器：防恶意插件替换全局 Function 包装 factory 窃取其他插件的 mochen/token */
+  var FunctionCtor = Function;
+
+  /**
+   * 桥方法启动时捕获绑定引用（安全加固）：
+   * mohenBridge 是全局注入对象，恶意插件可尝试改写其属性以包装/窥探其他
+   * 插件的桥调用。运行时内部通道一律使用此处捕获的引用，后续对全局
+   * mohenBridge 属性的任何篡改都不影响合法插件的调用；同时尝试冻结全局桥。
+   */
+  var bridgeHttpGet = mohenBridge.httpGet.bind(mohenBridge);
+  var bridgeHttpPost = mohenBridge.httpPost.bind(mohenBridge);
+  var bridgePrefsGet = mohenBridge.prefsGet.bind(mohenBridge);
+  var bridgePrefsSet = mohenBridge.prefsSet.bind(mohenBridge);
+  var bridgeOnResult = mohenBridge.onResult.bind(mohenBridge);
+  var bridgeLog = mohenBridge.log.bind(mohenBridge);
+  try {
+    Object.freeze(mohenBridge);
+  } catch (e) {
+  }
 
   function env(payload) {
     return JSON.stringify(payload);
@@ -21,26 +40,29 @@
   }
 
   /**
-   * 按插件构造宿主 API（v0.8）：
+   * 按插件构造宿主 API（v0.8；v0.9.6 安全加固）：
    *  - http.get(url, headers?, opts?) / http.post(url, body, headers?, opts?)
    *    opts = { resolve: { host, ip, port } } 时走原生 rcp 静态 DNS 直连
    *    （域名 SNI + 固定 IP，哔咔类分流站点专用），默认走 netstack（含 cookie jar）。
    *  - prefs.get(key, def?) / prefs.set(key, value)：插件偏好，原生侧按 pid
    *    隔离持久化（{filesDir}/plugin/prefs/{pid}.json），UI「源设置」共用同份数据。
    *  - log(msg)
-   * pid 在闭包内捕获，异步续体（await 之后）也不受并发 invoke 串扰。
+   * 安全模型：prefs 访问凭证是 loadPlugin 时原生注入的随机 token（闭包捕获），
+   * 桥层只认 token→pid 映射，完全不信任 JS 传入的任何 pid/pluginKey——
+   * 恶意插件无法借 mohenBridge.prefsGet 直接读取其他插件（如哔咔账密）的偏好。
+   * pid 参数仅作插件注册表键；token 才是偏好归属的唯一凭证。
    */
-  function makeMochen(pid) {
+  function makeMochen(pid, token) {
     function bridgeHttp(method, url, body, headers, opts) {
       return new Promise(function (resolve, reject) {
         var id = nextId('http');
         pendingHttp[id] = { resolve: resolve, reject: reject };
         try {
           if (method === 'POST') {
-            mohenBridge.httpPost(id, url, body == null ? '' : String(body),
+            bridgeHttpPost(id, url, body == null ? '' : String(body),
               JSON.stringify(headers || {}), JSON.stringify(opts || {}));
           } else {
-            mohenBridge.httpGet(id, url,
+            bridgeHttpGet(id, url,
               JSON.stringify(headers || {}), JSON.stringify(opts || {}));
           }
         } catch (e) {
@@ -65,7 +87,7 @@
             var id = nextId('prefs');
             pendingHttp[id] = { resolve: resolve, reject: reject };
             try {
-              mohenBridge.prefsGet(id, pid, String(key),
+              bridgePrefsGet(id, token, String(key),
                 JSON.stringify(def === undefined ? null : def));
             } catch (e) {
               delete pendingHttp[id];
@@ -78,7 +100,7 @@
             var id = nextId('prefs');
             pendingHttp[id] = { resolve: resolve, reject: reject };
             try {
-              mohenBridge.prefsSet(id, pid, String(key),
+              bridgePrefsSet(id, token, String(key),
                 JSON.stringify(value === undefined ? null : value));
             } catch (e) {
               delete pendingHttp[id];
@@ -89,15 +111,18 @@
       },
       log: function (msg) {
         try {
-          mohenBridge.log('[' + pid + '] ' + String(msg));
+          bridgeLog('[' + pid + '] ' + String(msg));
         } catch (e) {
         }
       }
     };
   }
 
-  /** 兼容兜底：未走 loadPlugin 注入的旧式全局引用 */
-  window.mochen = makeMochen('__global__');
+  /** 兼容兜底：未走 loadPlugin 注入的旧式全局引用（token 固定 __global__，原生侧仅映射到空全局作用域） */
+  window.mochen = makeMochen('__global__', '__global__');
+
+  /** pid -> 装载时下发的 token（invoke 鉴权用） */
+  var tokenByPid = {};
 
   /** 原生注入的宿主入口（runJavaScript 调用） */
   window.__mohenHost = {
@@ -120,37 +145,44 @@
         entry.reject(new Error((payload && payload.error) || 'bridge call failed'));
       }
     },
-    loadPlugin: function (pid, code) {
+    loadPlugin: function (pid, code, token) {
       try {
-        var factory = new Function('mochen', String(code) +
+        var factory = new FunctionCtor('mochen', String(code) +
           '\n;return (typeof source !== "undefined" && source !== null) ? source : null;');
-        var inst = factory(makeMochen(pid));
+        var inst = factory(makeMochen(pid, token));
         if (!inst) {
-          mohenBridge.log('plugin load failed (no source object): ' + pid);
+          bridgeLog('plugin load failed (no source object): ' + pid);
           return;
         }
         plugins[pid] = inst;
-        mohenBridge.log('plugin loaded: ' + pid);
+        tokenByPid[pid] = token;
+        bridgeLog('plugin loaded: ' + pid);
       } catch (e) {
-        mohenBridge.log('plugin load error: ' + pid + ' ' + String(e));
+        bridgeLog('plugin load error: ' + pid + ' ' + String(e));
       }
     },
-    invoke: function (callId, pid, method, argsJson) {
+    invoke: function (callId, pid, method, argsJson, token) {
+      /** 调用鉴权：原生 invoke 附带该插件装载时下发的 token；不匹配（注册表被
+          恶意插件调包/换实现）一律拒绝——插件凭 token 归属，不凭注册表键。 */
+      if (tokenByPid[pid] !== token) {
+        bridgeOnResult(callId, env({ ok: false, error: 'invoke unauthorized: ' + pid }));
+        return;
+      }
       var plugin = plugins[pid];
       if (!plugin) {
-        mohenBridge.onResult(callId, env({ ok: false, error: 'plugin not loaded: ' + pid }));
+        bridgeOnResult(callId, env({ ok: false, error: 'plugin not loaded: ' + pid }));
         return;
       }
       var fn = plugin[method];
       if (typeof fn !== 'function') {
-        mohenBridge.onResult(callId, env({ ok: false, error: 'method not found: ' + method }));
+        bridgeOnResult(callId, env({ ok: false, error: 'method not found: ' + method }));
         return;
       }
       var args = [];
       try {
         args = JSON.parse(argsJson || '[]');
       } catch (e) {
-        mohenBridge.onResult(callId, env({ ok: false, error: 'bad invoke args' }));
+        bridgeOnResult(callId, env({ ok: false, error: 'bad invoke args' }));
         return;
       }
       Promise.resolve()
@@ -158,15 +190,22 @@
           return fn.apply(plugin, args);
         })
         .then(function (r) {
-          mohenBridge.onResult(callId, env({ ok: true, data: (r === undefined ? null : r) }));
+          bridgeOnResult(callId, env({ ok: true, data: (r === undefined ? null : r) }));
         })
         .catch(function (e) {
-          mohenBridge.onResult(callId, env({ ok: false, error: String((e && e.message) || e) }));
+          bridgeOnResult(callId, env({ ok: false, error: String((e && e.message) || e) }));
         });
     }
   };
   try {
-    mohenBridge.log('mochen runtime booted');
+    Object.freeze(window.__mohenHost);
+    Object.defineProperty(window, '__mohenHost', {
+      value: window.__mohenHost, writable: false, configurable: false
+    });
+  } catch (e) {
+  }
+  try {
+    bridgeLog('mochen runtime booted');
   } catch (e) {
   }
 })();

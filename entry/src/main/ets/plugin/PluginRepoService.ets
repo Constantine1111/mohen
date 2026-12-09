@@ -1,12 +1,12 @@
 /**
- * 墨痕 Mohen - 插件仓库服务（v0.7）
+ * 墨痕 Mohen - 插件仓库服务（v0.7；v0.9.6 完整性校验）
  * 拉取仓库 index.json 并解析为严格模型；下载插件 .js 文件。
- * 索引格式（对齐 keiyoushi index.min.json 的裁剪版）：
+ * 索引格式（对齐 keiyoushi index.min.json 的裁剪版 + sha256）：
  * {
  *   "name": "墨痕官方插件库",
  *   "plugins": [
  *     { "id": "mh1234", "name": "漫画1234", "version": 1, "lang": "zh",
- *       "file": "plugins/mh1234.js", "nsfw": false,
+ *       "file": "plugins/mh1234.js", "sha256": "<文件 SHA-256 hex>", "nsfw": false,
  *       "sources": [{ "name": "漫画1234", "lang": "zh" }] }
  *   ]
  * }
@@ -16,9 +16,14 @@
  *  - github.com/{owner}/{repo}[.git]：自动试 raw.githubusercontent.com 的 master、main
  *  - 其余（raw 目录 / 自建静态目录 / 代理前缀）：追加 /index.json
  * 候选地址按序探测，第一个成功的作为插件文件解析基准（baseUrl）。
+ * 安全（v0.9.6）：
+ *  - 仓库地址必须 https（明文 http 可被中间人替换插件代码 → 任意代码执行）
+ *  - 插件下载后按索引 sha256 校验文件完整性；索引缺 sha256 拒绝安装
  * 网络：复用 HttpHelper（自动重试）。
  */
 
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
+import { buffer, util } from '@kit.ArkTS';
 import { HttpHelper } from '../source/HttpHelper';
 
 /** 仓库索引中的单个插件条目 */
@@ -31,6 +36,8 @@ export class RepoPluginEntry {
   public version: number = 0;
   public lang: string = '';
   public file: string = '';
+  /** 插件文件 SHA-256（hex，小写）；空 = 索引未提供 → 安装拒绝 */
+  public sha256: string = '';
   public nsfw: boolean = false;
   public sourceNames: string[] = [];
 }
@@ -52,9 +59,14 @@ interface IndexCandidate {
 }
 
 export class PluginRepoService {
-  /** 拉取并解析仓库索引；候选地址按序探测，全部失败抛最后一个错误 */
+  /** 拉取并解析仓库索引；候选地址按序探测，全部失败抛最后一个错误。
+   *  安全：仓库地址必须 https——明文通道下 index 与插件均可被中间人替换。 */
   public static async fetchIndex(repoUrl: string): Promise<RepoIndex> {
-    const candidates: IndexCandidate[] = PluginRepoService.indexCandidates(repoUrl);
+    const trimmedRepo: string = repoUrl.trim();
+    if (trimmedRepo !== '' && !trimmedRepo.startsWith('https://')) {
+      throw new Error('仓库地址必须为 https');
+    }
+    const candidates: IndexCandidate[] = PluginRepoService.indexCandidates(trimmedRepo);
     if (candidates.length === 0) {
       throw new Error('仓库地址无效');
     }
@@ -77,13 +89,39 @@ export class PluginRepoService {
     throw lastErr ?? new Error('仓库拉取失败');
   }
 
-  /** 下载插件 .js 源码（baseUrl 为探测成功的基准地址） */
-  public static async fetchPluginCode(baseUrl: string, file: string): Promise<string> {
+  /** 下载插件 .js 源码（baseUrl 为探测成功的基准地址）。
+   *  安全（v0.9.6）：最终地址强制 https；下载内容按索引 sha256 逐字节校验，
+   *  索引未提供 sha256 或校验不通过一律拒绝（防投毒/中间人替换 → 任意代码执行）。 */
+  public static async fetchPluginCode(baseUrl: string, file: string, sha256: string): Promise<string> {
+    if (sha256.trim() === '') {
+      throw new Error('索引缺少完整性校验信息（sha256），已拒绝安装');
+    }
     const base: string = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
     const url: string = file.startsWith('/') ? `${base}${file.substring(1)}` : `${base}${file}`;
-    return HttpHelper.getString(url, {
+    if (!url.startsWith('https://')) {
+      throw new Error('插件下载地址必须为 https');
+    }
+    const code: string = await HttpHelper.getString(url, {
       'User-Agent': 'Mohen/0.7 (HarmonyOS)'
     });
+    const actual: string = await PluginRepoService.sha256Hex(code);
+    if (actual !== sha256.trim().toLowerCase()) {
+      throw new Error('插件完整性校验失败（sha256 不匹配），可能被篡改');
+    }
+    return code;
+  }
+
+  /** 文本 SHA-256（UTF-8 编码 → 小写 hex） */
+  public static async sha256Hex(data: string): Promise<string> {
+    const md: cryptoFramework.Md = cryptoFramework.createMd('SHA256');
+    const bytes: Uint8Array = new Uint8Array(buffer.from(data, 'utf-8').buffer);
+    await md.update({ data: bytes });
+    const digest: cryptoFramework.DataBlob = await md.digest();
+    let hex: string = '';
+    for (let i: number = 0; i < digest.data.length; i++) {
+      hex += (digest.data[i] & 0xff).toString(16).padStart(2, '0');
+    }
+    return hex;
   }
 
   /**
@@ -183,6 +221,8 @@ export class PluginRepoService {
       entry.id = id.trim();
       entry.name = pName.trim();
       entry.file = file.trim();
+      const sha: Object | undefined = rec['sha256'];
+      entry.sha256 = typeof sha === 'string' ? sha.trim().toLowerCase() : '';
       const version: Object | undefined = rec['version'];
       entry.version = typeof version === 'number' ? version : 0;
       const lang: Object | undefined = rec['lang'];

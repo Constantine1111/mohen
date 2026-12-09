@@ -119,9 +119,17 @@ struct PluginRepoPage {
   }
 
   private addRepo(): void {
-    const url: string = this.urlInput.trim();
+    let url: string = this.urlInput.trim();
     if (url === '') {
       showToast(this.getUIContext(), '请输入仓库地址');
+      return;
+    }
+    /** 无协议自动补 https（可直接粘贴仓库主页）；明文 http 拒绝（防中间人投毒插件） */
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      url = `https://${url}`;
+    }
+    if (!url.startsWith('https://')) {
+      showToast(this.getUIContext(), '仓库地址必须为 https');
       return;
     }
     try {
@@ -171,7 +179,7 @@ struct PluginRepoPage {
     }
     this.installingKey = key;
     try {
-      const code: string = await PluginRepoService.fetchPluginCode(p.baseUrl, p.file);
+      const code: string = await PluginRepoService.fetchPluginCode(p.baseUrl, p.file, p.sha256);
       const result: string = await PluginManager.installFromRepo(p.repoUrl, p, code);
       SourceManager.invalidate();
       LocalEventBus.emit(EVENT_SOURCE_CHANGED);
@@ -210,7 +218,7 @@ struct PluginRepoPage {
     for (const p of targets) {
       this.installingKey = `${p.repoUrl}|${p.id}`;
       try {
-        const code: string = await PluginRepoService.fetchPluginCode(p.baseUrl, p.file);
+        const code: string = await PluginRepoService.fetchPluginCode(p.baseUrl, p.file, p.sha256);
         await PluginManager.installFromRepo(p.repoUrl, p, code);
         okCount += 1;
       } catch (e) {
