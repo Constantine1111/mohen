@@ -2,12 +2,16 @@
  * 墨痕 Mohen - 备份/恢复服务
  * 对应 Mihon 的 BackupCreator/BackupRestorer（JSON 简化版，参考 TachiyomiOH BackupService）。
  *
- * 格式（JSON，version=1）：
+ * 格式（JSON，version=2）：
  * - categories：名称列表（恢复时按名称 upsert，跨设备可合并）
- * - mangas：收藏漫画全量远端字段 + 分类名称内联
+ * - mangas：收藏 + 有阅读状态（历史/章节进度）的漫画全量远端字段 + 分类名称内联
+ *   （v0.9.8 起补导「读了没收藏」的漫画：章节进度/历史恢复都依赖 manga 主行存在）
  * - chapters：仅含用户进度的章节（read/bookmark/lastPageRead 任一非默认才导出）
  * - history：阅读历史（定位到 mangaUrl+chapterUrl）
  *
+ * v0.9.8：恢复侧空库可落地——章节进度由 UPDATE 改为 upsert（行缺失时补占位章节，
+ * syncChapters 后续命中 ON CONFLICT 只刷远端元数据，用户进度原样保留）；
+ * 历史恢复前先保证 manga/chapter 行存在（旧版备份只导收藏，补最小主记录）。
  * v0.9.7：SDK 调用（fileIo/ResultSet/RdbStore）统一 try-catch 包裹 + 安全读取助手，
  * 清掉构建期「Function may throw」批量 WARN（行为不变，异常带上下文重抛；
  * importBackup 顺带修复 readSync 抛错时文件句柄不关闭的泄漏）。
@@ -20,7 +24,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Database } from '../data/Database';
 import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_HISTORY_CHANGED, EVENT_LIBRARY_CHANGED } from './EventBus';
 
-const BACKUP_VERSION: number = 1;
+const BACKUP_VERSION: number = 2;
 
 export class BackupCategory {
   name: string = '';
@@ -129,6 +133,16 @@ export class BackupService {
     if (typeof data.version !== 'number' || data.mangas === null || data.mangas === undefined) {
       throw new Error('invalid backup file');
     }
+    // 旧版备份可能缺 chapters/history/categories 字段：统一归一为空表再恢复
+    if (!Array.isArray(data.categories)) {
+      data.categories = [];
+    }
+    if (!Array.isArray(data.chapters)) {
+      data.chapters = [];
+    }
+    if (!Array.isArray(data.history)) {
+      data.history = [];
+    }
     const restored: number = await BackupService.restore(data);
     LocalEventBus.emit(EVENT_LIBRARY_CHANGED);
     LocalEventBus.emit(EVENT_CATEGORY_CHANGED);
@@ -196,7 +210,12 @@ export class BackupService {
       }
 
       const rsManga = await store.querySql(
-        `SELECT * FROM manga WHERE user_favorite_at IS NOT NULL ORDER BY user_favorite_at ASC`);
+        `SELECT * FROM manga
+         WHERE user_favorite_at IS NOT NULL
+            OR id IN (SELECT DISTINCT manga_id FROM history)
+            OR id IN (SELECT DISTINCT manga_id FROM chapter
+                      WHERE user_read = 1 OR user_bookmark = 1 OR user_last_page_read > 0)
+         ORDER BY user_favorite_at ASC`);
       const mangaIds: number[] = [];
       try {
         while (rsManga.goToNextRow()) {
@@ -250,7 +269,8 @@ export class BackupService {
         `SELECT c.remote_url AS chapter_url, c.user_read, c.user_bookmark, c.user_last_page_read,
            m.remote_url AS manga_url, m.source_id
          FROM chapter c JOIN manga m ON c.manga_id = m.id
-         WHERE c.user_read = 1 OR c.user_bookmark = 1 OR c.user_last_page_read > 0`);
+         WHERE c.user_read = 1 OR c.user_bookmark = 1 OR c.user_last_page_read > 0
+         ORDER BY c.manga_id, c.id`);
       try {
         while (rsCh.goToNextRow()) {
           const c: BackupChapter = new BackupChapter();
@@ -287,6 +307,25 @@ export class BackupService {
     } catch (e) {
       throw BackupService.wrap('collect', e);
     }
+  }
+
+  /**
+   * 章节进度/历史引用了 (sourceId, url)、但备份未含其主记录的漫画
+   * （v0.9.8 之前的备份只导收藏）补一条最小 BackupManga（占位标题 = url）。
+   * 不补则章节进度 upsert 的 SELECT 与历史恢复的 JOIN 双重落空。
+   */
+  private static addMissingManga(out: BackupManga[], known: Set<string>, seen: Set<string>,
+    sourceId: number, url: string): void {
+    const key: string = `${sourceId}|${url}`;
+    if (known.has(key) || seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    const m: BackupManga = new BackupManga();
+    m.sourceId = sourceId;
+    m.url = url;
+    m.title = url;
+    out.push(m);
   }
 
   private static async restore(data: BackupData): Promise<number> {
@@ -330,18 +369,34 @@ export class BackupService {
         }
       }
 
-      let restored: number = 0;
+      /** 章节/历史引用但备份缺失主记录的漫画：补最小记录（见 addMissingManga） */
+      const knownKeys: Set<string> = new Set<string>();
       for (const bm of data.mangas) {
+        knownKeys.add(`${bm.sourceId}|${bm.url}`);
+      }
+      const allMangas: BackupManga[] = data.mangas.slice();
+      const seenKeys: Set<string> = new Set<string>();
+      for (const bc of data.chapters) {
+        BackupService.addMissingManga(allMangas, knownKeys, seenKeys, bc.sourceId, bc.mangaUrl);
+      }
+      for (const bh of data.history) {
+        BackupService.addMissingManga(allMangas, knownKeys, seenKeys, bh.sourceId, bh.mangaUrl);
+      }
+
+      let restored: number = 0;
+      for (const bm of allMangas) {
+        // favoriteAt = 0 表示「读了没收藏」：落 NULL 而非 now，避免恢复后全书架
         await store.executeSql(
           `INSERT INTO manga(source_id, remote_url, remote_title, remote_author, remote_artist,
              remote_description, remote_genre, remote_status, remote_cover, remote_update_strategy,
              user_notes, user_favorite_at, state_initialized, state_chapter_last_update)
           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, 1, ?)
           ON CONFLICT(source_id, remote_url) DO UPDATE SET
-            user_favorite_at = CASE WHEN manga.user_favorite_at IS NULL
+            user_favorite_at = CASE WHEN excluded.user_favorite_at IS NOT NULL
+              AND manga.user_favorite_at IS NULL
               THEN excluded.user_favorite_at ELSE manga.user_favorite_at END`,
           [bm.sourceId, bm.url, bm.title, bm.author, bm.artist, bm.description, bm.genre,
-            bm.status, bm.coverUrl, bm.favoriteAt > 0 ? bm.favoriteAt : now, now]);
+            bm.status, bm.coverUrl, bm.favoriteAt > 0 ? bm.favoriteAt : null, now]);
         const rsM = await store.querySql(
           `SELECT id FROM manga WHERE source_id = ? AND remote_url = ? LIMIT 1`, [bm.sourceId, bm.url]);
         let mangaId: number = 0;
@@ -368,17 +423,34 @@ export class BackupService {
         }
       }
 
+      /**
+       * 章节进度 upsert（v0.9.8）：行缺失时补「占位章节」（remote_name 空、
+       * remote_order 按备份序号），空库恢复不再 0 行命中；行已存在时只并进度
+       * （read/bookmark 取或、lastPageRead 取 max），远端元数据与正式排序不动。
+       * 后续详情页 syncChapters 命中 ON CONFLICT 只刷远端字段，用户进度保留。
+       */
+      const placeholderOrder: Map<string, number> = new Map<string, number>();
       for (const bc of data.chapters) {
+        const orderKey: string = `${bc.sourceId}|${bc.mangaUrl}`;
+        const prevOrder: number | undefined = placeholderOrder.get(orderKey);
+        const nextOrder: number = prevOrder === undefined ? 0 : prevOrder + 1;
+        placeholderOrder.set(orderKey, nextOrder);
         await store.executeSql(
-          `UPDATE chapter SET
-             user_read = CASE WHEN ? = 1 THEN 1 ELSE user_read END,
-             user_bookmark = CASE WHEN ? = 1 THEN 1 ELSE user_bookmark END,
-             user_last_page_read = max(user_last_page_read, ?)
-           WHERE manga_id = (SELECT id FROM manga WHERE source_id = ? AND remote_url = ?)
-             AND remote_url = ?`,
-          [bc.read ? 1 : 0, bc.bookmark ? 1 : 0, bc.lastPageRead, bc.sourceId, bc.mangaUrl, bc.url]);
+          `INSERT INTO chapter(manga_id, remote_url, remote_name, remote_scanlator,
+             remote_chapter_number, remote_date_upload, remote_order,
+             user_read, user_bookmark, user_last_page_read, state_date_fetch)
+           SELECT m.id, ?, '', NULL, 0, NULL, ?, ?, ?, ?, 0
+           FROM manga m WHERE m.source_id = ? AND m.remote_url = ?
+           ON CONFLICT(manga_id, remote_url) DO UPDATE SET
+             user_read = CASE WHEN ? = 1 THEN 1 ELSE chapter.user_read END,
+             user_bookmark = CASE WHEN ? = 1 THEN 1 ELSE chapter.user_bookmark END,
+             user_last_page_read = max(chapter.user_last_page_read, ?)`,
+          [bc.url, nextOrder, bc.read ? 1 : 0, bc.bookmark ? 1 : 0, bc.lastPageRead,
+            bc.sourceId, bc.mangaUrl,
+            bc.read ? 1 : 0, bc.bookmark ? 1 : 0, bc.lastPageRead]);
       }
 
+      // 历史恢复：chapter 行已由上面的进度 upsert 保证存在（空库不再 JOIN 0 行）
       for (const bh of data.history) {
         await store.executeSql(
           `INSERT INTO history(manga_id, chapter_id, read_at, read_duration)

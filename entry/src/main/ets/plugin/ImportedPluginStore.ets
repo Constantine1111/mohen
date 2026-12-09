@@ -2,6 +2,7 @@
  * 墨痕 Mohen - 导入插件持久化（v0.6 插件导入）
  * 目录布局：{filesDir}/plugin/
  *   - registry.json：导入记录 [{ file, id, name }]
+ *   - id_high_water.json：已分配导入 id 高水位（v0.9.8）
  *   - {id}_{fileName}.js：插件脚本本体
  * 均为文本 JSON/JS，写入原子性靠先写后删（导入失败不留垃圾文件）。
  */
@@ -37,6 +38,11 @@ export class ImportedPluginRecord {
   }
 }
 
+/** id_high_water.json 的载体（仅为给 JSON.stringify 提供显式类型） */
+class IdHighWaterFile {
+  value: number = 0;
+}
+
 export class ImportedPluginStore {
   /** 插件目录（不存在则创建） */
   private static pluginDir(ctx: common.Context): string {
@@ -49,6 +55,46 @@ export class ImportedPluginStore {
 
   private static registryPath(ctx: common.Context): string {
     return `${ImportedPluginStore.pluginDir(ctx)}/registry.json`;
+  }
+
+  private static highWaterPath(ctx: common.Context): string {
+    return `${ImportedPluginStore.pluginDir(ctx)}/id_high_water.json`;
+  }
+
+  /**
+   * 已分配导入 id 高水位（v0.9.8）：删除插件只摘记录、绝不回退水位，
+   * 防止「删掉最大 id 插件后新导入拿到复用 id」把旧插件遗留的
+   * 收藏/进度（manga.source_id = 旧 id）串到新插件上（ADR-11 根因）。
+   * 文件缺失/损坏返回 0（nextImportedId 会用 registry/适配器现存 id 兜底）。
+   */
+  public static loadIdHighWater(ctx: common.Context): number {
+    const path: string = ImportedPluginStore.highWaterPath(ctx);
+    if (!fileIo.accessSync(path)) {
+      return 0;
+    }
+    try {
+      const raw: string = fileIo.readTextSync(path);
+      const obj: Record<string, Object> = JSON.parse(raw) as Record<string, Object>;
+      const v: Object | undefined = obj['value'];
+      return typeof v === 'number' ? v : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  /** 持久化高水位（分配即写入；写失败抛错由调用方处理） */
+  public static saveIdHighWater(ctx: common.Context, value: number): void {
+    const path: string = ImportedPluginStore.highWaterPath(ctx);
+    const obj: IdHighWaterFile = new IdHighWaterFile();
+    obj.value = value;
+    const raw: string = JSON.stringify(obj);
+    const f: fileIo.File = fileIo.openSync(
+      path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    try {
+      fileIo.writeSync(f.fd, raw);
+    } finally {
+      fileIo.closeSync(f);
+    }
   }
 
   /** 读取导入记录；损坏/缺失返回空表（不抛错，应用可启动） */

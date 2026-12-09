@@ -454,8 +454,10 @@ export async function getChaptersByMangaId(mangaId: number): Promise<Chapter[]> 
 
 /**
  * 图源章节列表同步入库（对应上游 syncChapters，事务式增量）：
- * 1. 新章节 INSERT；已存在章节 UPDATE 远端元数据（name/scanlator/number/date_upload），
- *    user_*（已读/书签/进度）与 remote_order（排序稳定性）原样保留；
+ * 1. 新章节 INSERT；已存在章节 UPDATE 远端元数据（name/scanlator/number/date_upload/order），
+ *    user_*（已读/书签/进度）原样保留；
+ *    remote_order 跟随最新抓取（v0.9.8）：备份恢复补的占位章节序号不可靠，
+ *    必须靠首次同步刷成正式序号，否则占位 0 基序与同步 0 基序混序破坏翻章；
  * 2. 上游已移除且本地未读的章节删除（已读章节保留，防站点临时抽风丢用户进度）；
  * 3. 全程单事务，500+ 章不逐条落盘。
  */
@@ -477,7 +479,8 @@ export async function syncChapters(mangaId: number, chapters: SChapter[]): Promi
            remote_name = excluded.remote_name,
            remote_scanlator = excluded.remote_scanlator,
            remote_chapter_number = excluded.remote_chapter_number,
-           remote_date_upload = excluded.remote_date_upload`,
+           remote_date_upload = excluded.remote_date_upload,
+           remote_order = excluded.remote_order`,
         [mangaId, c.url, c.name, c.scanlator, c.chapterNumber, c.dateUpload, i, now]);
     }
     const rs = await store.querySql(

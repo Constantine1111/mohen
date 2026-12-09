@@ -231,16 +231,30 @@ export class PluginManager {
 
   /**
    * 下一个导入插件 id（顺序分配，100201 起）。
+   * v0.9.8：分配基于持久化「已分配 id 高水位」（plugin/id_high_water.json）——
+   * 删除插件只摘适配器不回退水位，杜绝「删掉最大 id 插件后新导入（meta.id/name
+   * 均不同）拿到复用 id」把旧插件遗留的收藏/进度串到新插件上（ADR-11 根因）。
+   * registry/适配器现存 id 仍参与取 max：水位文件丢失或旧版本升级时不回退。
    * ⚠️ 本方法只服务「全新安装」；已装插件的更新必须复用 registry 里的原 id
    * （见 installFromRepo 原位更新路径），绝不允许经此换号——换号即断链。
    */
-  private static nextImportedId(): number {
+  private static nextImportedId(ctx: common.Context): number {
     let nextId: number = IMPORTED_ID_BASE;
+    const highWater: number = ImportedPluginStore.loadIdHighWater(ctx);
+    if (highWater + 1 > nextId) {
+      nextId = highWater + 1;
+    }
     for (const adapter of PluginManager.adapters) {
       if (adapter.getId() >= nextId) {
         nextId = adapter.getId() + 1;
       }
     }
+    for (const record of ImportedPluginStore.loadRecords(ctx)) {
+      if (record.id >= nextId) {
+        nextId = record.id + 1;
+      }
+    }
+    ImportedPluginStore.saveIdHighWater(ctx, nextId);
     return nextId;
   }
 
@@ -314,7 +328,7 @@ export class PluginManager {
       throw new Error('文件内容为空');
     }
     const check: SandboxCheck = await PluginManager.validateInSandbox(code);
-    const nextId: number = PluginManager.nextImportedId();
+    const nextId: number = PluginManager.nextImportedId(ctx);
     const storedFile: string = ImportedPluginStore.writeCode(ctx, nextId, fileName, code);
     const records: ImportedPluginRecord[] = ImportedPluginStore.loadRecords(ctx);
     records.push(new ImportedPluginRecord(storedFile, nextId, check.name, '', '', 0, check.metaId));
@@ -390,7 +404,7 @@ export class PluginManager {
         `仓库插件更新成功: ${check.name} v${plugin.version} (id=${target.id})`);
       return 'updated';
     }
-    const nextId: number = PluginManager.nextImportedId();
+    const nextId: number = PluginManager.nextImportedId(ctx);
     const storedFile: string = ImportedPluginStore.writeCode(ctx, nextId, plugin.file, code);
     records.push(new ImportedPluginRecord(storedFile, nextId, check.name,
       repoUrl, plugin.id, plugin.version, check.metaId));
@@ -401,7 +415,8 @@ export class PluginManager {
     return 'installed';
   }
 
-  /** 删除导入插件（registry 去项 + 删文件 + 摘除适配器；沙箱残留无害） */
+  /** 删除导入插件（registry 去项 + 删文件 + 摘除适配器；沙箱残留无害。
+   *  id 高水位不回退（见 nextImportedId）：防止新导入复用已删 id 串掉遗留数据） */
   public static removePlugin(id: number): boolean {
     const ctx: common.Context | null = PluginManager.appContext;
     if (ctx === null || !PluginManager.isImported(id)) {
@@ -426,6 +441,17 @@ export class PluginManager {
   /** 启动时装载导入插件（registry 逐条；单条失败不影响其余） */
   private static mountImported(ctx: common.Context): void {
     const records: ImportedPluginRecord[] = ImportedPluginStore.loadRecords(ctx);
+    // 水位回填：旧版本分配的 id（尚无水位文件）在插件仍装着时并入水位——
+    // 升级到本版本后启动一次即受复用保护（回填只增不减）
+    let backfill: number = ImportedPluginStore.loadIdHighWater(ctx);
+    for (const record of records) {
+      if (record.id > backfill) {
+        backfill = record.id;
+      }
+    }
+    if (backfill > 0) {
+      ImportedPluginStore.saveIdHighWater(ctx, backfill);
+    }
     for (const record of records) {
       let code: string;
       try {
