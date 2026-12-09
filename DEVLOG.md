@@ -571,6 +571,19 @@ entry/src/main/ets/
 - **发布**：arkts_check 干净（仅 6 条 SDK 误报）+ build SUCCESS + 模拟器（127.0.0.1:5557，本次串口非 5555）部署 Smoke PASS
 - **待真机验证**：Dock 四页切换与滑动联动、玻璃弹窗（阅读器设置/备份/关于/收藏分类）、光感渐变在深色模式表现、各列表玻璃卡滚动流畅度
 
+### ✅ 已完成（2026-12-09，全源实网自检 + woimh 恢复上架）
+**A. 全源实网自检（PC 侧 `check_all_sources.js`，链路对齐 App checkOne）**
+- 脚本：真实 runtime.html + 真实网络 https + 12 插件全覆盖（meta→列表→详情→章节→页图→首图地址+可达性探测；bika 注入登录 prefs；reqHeaders 合并探测头），存于 `C:\Users\11949\AppData\Local\Temp\deveco\probe\filter_v2_tests\`
+- **在架 9 源 9/9 全通**（mh1234/guazi/mh160/jiuling/zazhimi/kanman/bika/baozimh/dogemanga 全链路+首图 200/206）
+- **自检脚本两坑（PC 侧误报源）**：① harness 强制 https——bika init 是 `http://68.183.234.72/init`（80 口），被误打到 443 报 ECONNREFUSED；② harness 桥丢第 4 参 `optsJson`（`opts.resolve` 静态 DNS），bika 分流 2 路由失效。修复后 bika 全通（此前两次「哔咔分流不可达」均为脚本 bug 非源故障）
+- **适配器传参形态确认**（JSPluginSourceAdapter callRaw）：fetchMangaDetails/fetchChapterList 收完整 SManga 对象、fetchPageList 收 SChapter 对象、fetchPageImage 收 (chapter, page)——PC 复刻脚本须传对象非 url 字符串；runtime `env()` 只做一层 stringify，桥回包 `data` 已是对象勿再 JSON.parse
+- 已下架 3 源复查：**woimh 已恢复**（列表/详情/168 章/正章 5 页真图 `tu.petatt.cn` 首图 200；此前失败是章节倒序首取「番外」付费无图）；copymanga 仍死（TLS 证书链验证失败）；mangadex 仍死（API 返回 HTML）
+- baozimh 章节偶发 ECONNRESET 为瞬时抖动（重跑即过，与 12-08 桥测试结论一致）
+
+**B. woimh 恢复上架**
+- mohen-plugins `index.json` 加回 woimh（我爱漫画，meta id 200005，v2）条目；HEAD=`ab52057` **已推 Gitee**
+- 设备端恢复路径：插件仓库刷新 → woimh 插件行「安装」（文件从未删，仅索引条目恢复）
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）
