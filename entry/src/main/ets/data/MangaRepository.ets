@@ -432,6 +432,31 @@ export async function setMangaFavorite(id: number, favorite: boolean): Promise<v
   }
 }
 
+/**
+ * 书架已收藏键集合（`${sourceId}:${remoteUrl}`）：
+ * 全局搜索结果标记「已在书架」用（2.5），一次查询避免逐条 getMangaByUrlAndSource。
+ */
+export async function getFavoritedKeys(): Promise<Set<string>> {
+  try {
+    const store = await Database.getInstance().getStore();
+    const rs = await store.querySql(
+      `SELECT source_id, remote_url FROM manga WHERE user_favorite_at IS NOT NULL`);
+    const keys: Set<string> = new Set();
+    try {
+      while (rs.goToNextRow()) {
+        const sid: number = rsLong(rs, 'source_id');
+        const url: string = rsString(rs, 'remote_url');
+        keys.add(`${sid}:${url}`);
+      }
+    } finally {
+      closeRs(rs);
+    }
+    return keys;
+  } catch (e) {
+    throw dbWrap('getFavoritedKeys', e);
+  }
+}
+
 /** 章节列表（按 remote_order 升序） */
 export async function getChaptersByMangaId(mangaId: number): Promise<Chapter[]> {
   try {

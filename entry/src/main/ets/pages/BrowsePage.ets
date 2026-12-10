@@ -302,6 +302,28 @@ export struct BrowsePage {
   sourcesPanelBuilder() {
     Scroll() {
       Column() {
+        /** 2.2 全局搜索入口：一次关键词查所有已启用源 */
+        Row({ space: 10 }) {
+          Text('🔍')
+            .fontSize(16)
+          Text('搜索全部图源')
+            .fontSize(14)
+            .fontColor($r('app.color.text_secondary'))
+            .layoutWeight(1)
+          Text('搜索')
+            .fontSize(13)
+            .fontColor($r('app.color.accent'))
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+        .margin({ left: 16, right: 16, top: 12 })
+        .backgroundColor($r('app.color.surface_translucent'))
+        .borderRadius(16)
+        .border({ width: 0.5, color: $r('app.color.surface_border') })
+        .onClick(() => {
+          this.navPathStack.pushPathByName('globalSearch', '');
+        })
+
         ForEach(this.groups, (g: SourceGroup) => {
           Text(g.title)
             .fontSize(13)

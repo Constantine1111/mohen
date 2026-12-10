@@ -816,7 +816,17 @@ entry/src/main/ets/
 - **2.6 书架置顶续读卡**：`getLatestFavoriteHistory()`（history JOIN chapter JOIN manga，仅收藏 manga，read_at DESC LIMIT 1）+ EventBus（EVENT_HISTORY_CHANGED）驱动；置顶卡单击共用 continueReading 路径。实测：开 3875 → 返回书架 → 置顶卡即时变「3875 虫军覆灭」（事件刷新路径 ✓，冷启动查询 ✓）
 - **踩坑 #45**：置顶卡首版 `recentCardBuilder(this.recent)` 按值传参不刷新（@Builder 调用点固化），改为扁平 @State 原语 + 无参 @Builder 直读 `this.`（详见踩坑记录 #45）
 
+### ✅ 已完成（2026-12-10，v0.10.2 全局搜索 2.2/2.5）
+- **探索页顶层入口**（BrowsePage 图源子页顶部）：「搜索全部图源」→ push `globalSearch`（router_map 注册）
+- **GlobalSearchPage**：一次关键词并发查询所有**已启用**源 `fetchSearchManga(1, kw, {})`，结果按源分组展示；逐源完成就地更新（先完成先显示），源级状态独立（搜索中转圈 / N 个结果 / 无结果 / 搜索失败）
+- **刷新架构沿用队列页定稿**：@Observed `GlobalSearchGroup`（sourceId/status/results）+ @ObjectLink 组子组件；ForEach key `g-{sourceId}-{gen}`，gen 编入 key 防同页改词重搜时旧组组件复用绑定旧模型
+- **gen 竞态防护**：`searchOne` 捕获发起时的 gen，迟到的旧结果（gen 不匹配）直接丢弃，防止旧慢源覆盖新查询
+- **2.5 结果卡片直接收藏**：卡片带「+ 加入书架」→ `insertNetworkManga → setMangaFavorite` → toast 免弹、就地切「✓ 已在书架」→ 书架即时可见（不进详情、不弹分类）；已收藏项预标记（`getFavoritedKeys()` 一次查询书架 `${sourceId}:${url}` 键集，避免逐条查询）
+- **封面**：组视图内 ImageFetcher 按源解析（@Watch 感知 results 填充后触发）
+- **模拟器验收**：入口→搜索「武炼」三源并发（7 结果/无结果/30 结果）；包子组已收藏的武炼巅峰预标「✓ 已在书架」✓；点漫画1234 组「+ 加入书架」就地切换 + 书架出现该书 ✓；同页改词重搜 gen 防护 ✓
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
+
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）
 - **版本**：0.9.1(1000901) 已构建成功（`devecocli build` 产物最新，无需重build），真机已部署验证

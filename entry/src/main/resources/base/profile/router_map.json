@@ -34,6 +34,11 @@
       "buildFunction": "DownloadQueueBuilder",
       "name": "downloadQueue",
       "pageSourceFile": "src/main/ets/pages/DownloadQueuePage.ets"
+    },
+    {
+      "buildFunction": "GlobalSearchBuilder",
+      "name": "globalSearch",
+      "pageSourceFile": "src/main/ets/pages/GlobalSearchPage.ets"
     }
   ]
 }
