@@ -107,6 +107,11 @@ export class DownloadManager {
     }
   }
 
+  /** 下载根目录（本地源扫描用：filesDir/downloads） */
+  public static getRootDir(): string {
+    return DownloadManager.rootDir;
+  }
+
   /** 冷启动恢复：downloading→paused（保留 tmp）→ 清孤儿 tmp → queued 自动续跑 */
   private static async recoverOnColdStart(): Promise<void> {
     try {

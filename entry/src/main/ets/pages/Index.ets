@@ -10,6 +10,8 @@ import { ImageFetcher } from '../common/ImageFetcher';
 import { DownloadManager } from '../common/DownloadManager';
 import { JSPluginHost } from '../plugin/JSPluginHost';
 import { PluginManager } from '../plugin/PluginManager';
+import { LocalSource } from '../source/LocalSource';
+import { SourceManager } from '../source/SourceManager';
 import { pageGlowColors } from '../components/Glass';
 import { LocalEventBus, EVENT_SWITCH_TAB } from '../common/EventBus';
 import { BrowsePage } from './BrowsePage';
@@ -45,6 +47,8 @@ struct Index {
       ImageFetcher.init(ctx.cacheDir);
       DownloadManager.init(ctx);
       PluginManager.init(ctx);
+      /** 本地源注册（v0.10 Phase C：固定 id 900001；rootDir 惰性取自 DownloadManager） */
+      SourceManager.registerLocal(new LocalSource());
     }
     LocalEventBus.on(EVENT_SWITCH_TAB, this.switchTabListener);
   }

@@ -9,16 +9,32 @@ import { PluginManager } from '../plugin/PluginManager';
 
 export class SourceManager {
   private static sources: CatalogueSource[] | null = null;
+  /**
+   * 本地源（v0.10 Phase C，固定 id 900001，不参与插件 id 高水位）。
+   * 注册式注入而非直接 import：LocalSource 依赖 DownloadManager.getRootDir，
+   * DownloadManager 又依赖 SourceManager——直接 import 会成环。
+   */
+  private static localSource: CatalogueSource | null = null;
 
   /**
    * v0.6 全源插件化：原生源（MangaDex/拷贝/漫画160）不再注册，
-   * 源列表 = 插件源（用户导入）全部；原生实现保留在 source/ 下作参照。
+   * 源列表 = 本地源（若注册）+ 插件源（用户导入）全部。
    */
   public static getSources(): CatalogueSource[] {
     if (SourceManager.sources === null) {
-      SourceManager.sources = [...PluginManager.getSources()];
+      const list: CatalogueSource[] = [];
+      if (SourceManager.localSource !== null) {
+        list.push(SourceManager.localSource);
+      }
+      SourceManager.sources = list.concat(PluginManager.getSources());
     }
     return SourceManager.sources;
+  }
+
+  /** 注册本地源（Index 初始化时调用一次；重复调用覆盖旧实例并失效缓存） */
+  public static registerLocal(src: CatalogueSource): void {
+    SourceManager.localSource = src;
+    SourceManager.invalidate();
   }
 
   /** 插件导入/删除后调用：清缓存，下次 getSources 重建列表 */
