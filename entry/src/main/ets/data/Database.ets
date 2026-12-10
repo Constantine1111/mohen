@@ -144,7 +144,22 @@ export class Database {
       `CREATE TABLE IF NOT EXISTS source(
         id INTEGER PRIMARY KEY,
         enabled INTEGER NOT NULL DEFAULT 1
-      )`
+      )`,
+      `CREATE TABLE IF NOT EXISTS download(
+        id INTEGER PRIMARY KEY,
+        chapter_id INTEGER NOT NULL UNIQUE,
+        manga_id INTEGER NOT NULL,
+        state TEXT NOT NULL,
+        pages_total INTEGER NOT NULL DEFAULT 0,
+        pages_done INTEGER NOT NULL DEFAULT 0,
+        manga_dir TEXT NOT NULL DEFAULT '',
+        rel_path TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS download_state_index ON download(state)`,
+      `CREATE INDEX IF NOT EXISTS download_manga_index ON download(manga_id)`
     ];
     for (const sql of ddlList) {
       try {

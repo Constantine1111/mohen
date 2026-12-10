@@ -43,6 +43,7 @@
 **本地源规则草案**（深度消歧，参照 Mihon 本地源已验证约定；2026-12-07 补漏定稿）：
 - 根目录：子文件夹/CBZ/ZIP = **一部作品**（压缩包文件名即作品名）；仅散图无子目录 → 整根视为单章作品；散图与作品混放 → 散图忽略并提示
 - 作品目录：子文件夹/CBZ/ZIP = **一章**（去扩展名）；散图 = 合并为一个「散图」章
+- **临时目录排除（v0.10 补定稿）**：作品目录扫描时，以 `.` 开头**或**以 `.tmp` 结尾的子目录整体跳过——下载器临时目录命名 `.{chapterId}.tmp`（点前缀 + 后缀双保险），否则下载中的半成品会被本地源当成一章读进去
 - 章节目录：散图自然排序（0001 < 2 < 10）= 页，**不递归**
 - **图片白名单而非黑名单**：只收 jpg/jpeg/png/webp/gif/bmp/avif（大小写不敏感）为页；隐藏文件（`.` 开头）与 info.txt/Thumbs.db/.DS_Store 等一律不当页
 - **cover.\* 从页列表排除**（任何层级）：防「封面既当封面又当第一页」重复
@@ -58,6 +59,62 @@
 
 **造源工坊流程（定稿，人工点选为主、启发式辅助）**：
 输入 URL（+UA/头）→ 抓页 → DOM 树摊开（可折叠，节点显示 tag#id.class + 属性 + 命中预览）→ **人工点选映射角色（主流程）** → 基于点选自动找兄弟重复组扩展为选择器（启发式仅作点选后的自动补全）→ 生成带 TODO 的插件骨架 → 一键送调试器跑五链路逐步绿。
+
+**v0.10 下载管理 + 本地源设计定稿（2026-12-09，用户评审三轮收敛）**：
+
+**核心架构判断：下载缓存 ≠ 本地源——两个机制共用一套落盘格式**：
+- 下载缓存：source_id 保持在线源 id，离线读靠 DB `download` 表 chapter→rel_path 映射；
+- 本地源：**固定常量 id 900001**（独立于插件 id 体系——高水位只管导入插件 100201+，900001 不参与分配）；
+- 「下载器落盘即本地源可读」由目录约定的同构保证（验收用例 2 验证）。
+
+**通道与并发**：
+- 图片字节走 `ImageFetcher.fetchBytes`（新增公共入口，v0.10）：与阅读器**同一条通道**——源图片头 + rcp DynamicDns 分流（`fetchImageViaRcp`）兜底 netstack 带头下载；**不复用** ImageFetcher 实例与 cacheDir/imgcache 路径（cacheDir 系统可回收，不能放永久下载）；
+- 全局串行队列：同一时刻只下载一章（跨源也串行）；**章内页并发 3**；单页 3 次退避重试（对齐阅读器 processPage）。
+
+**tmp 三态与断点续传**（「中途失败整章回滚删 tmp」与「续传跳过已完成页」互斥，故分三态）：
+- 临时目录 `.{chapterId}.tmp`（点前缀 + `.tmp` 后缀双保险），位于作品目录内，对本地源不可见（扫描排除规则见上）；
+- **进行中**：tmp 保留，重试跳过已完成页——以 tmp 目录**实际文件**为准（扩展名按实际格式），DB pages_done 只是快速判断，两者不一致以文件为准；
+- **成功**：全部页落盘后原子 rename 为正式章节目录；
+- **用户取消**：删 DB 记录 + 删 tmp；**失败/暂停/进程被杀**：保留 tmp 供续传；
+- **冷启动规则**：DB state=downloading → 转 paused（保留 tmp）；孤儿 tmp（DB 无对应记录）→ 清理；queued 保留自动续跑。
+
+**落盘格式（= 本地源目录约定）**：
+```
+filesDir/downloads/{作品目录}/
+  ├─ {0001 章节名}/{0001.jpg, 0002.png, …}   # 页零填充、扩展名按实际字节嗅探
+  │              └─ ComicInfo.xml            # 章级（Series/Title/Number/Manga）
+  ├─ ComicInfo.xml                            # 作品级（Series/Writer/Summary/Manga=Unknown）
+  └─ cover.jpg                                # 封面尽力下载（失败不阻断）
+```
+- 作品目录名 = sanitize(标题)（文件系统非法字符过滤），磁盘冲突去重后缀「 (2)」；**DB 存 rel_path 不靠标题推导**（标题会变）；
+- 章节目录名 = `pad4(remote_order+1) 章节名`（目录名自然排序 = 章序）；
+- 队列状态全在 SQLite 不落盘任何 manifest；下载动作**顺手收藏**（书架空态防「下载了断网却找不到」）。
+
+**长时任务（DATA_TRANSFER，Phase A 就接入，不留 Phase B——否则 Phase A 测下载时一切后台就断，会被误判成实现 bug）**，官方四坑对策：
+- 申请：`startBackgroundRunning(context, ['dataTransfer'], wantAgent)`；module.json5 声明 `backgroundModes: ["dataTransfer"]` + `ohos.permission.KEEP_BACKGROUND_RUNNING`；
+- **实况窗 + 10 分钟刷新**：进度通知必须为实况窗（`ContentType.NOTIFICATION_CONTENT_SYSTEM_LIVE_VIEW`，typeCode=8）+ `downloadTemplate` 模板，id 用申请长时任务返回的 notificationId；每页 publish 一次进度——防「超 10 分钟无进度被系统取消」；
+- **划通知即取消**：`on('continuousTaskCancel')` → 队列整体转 paused（保留 tmp，用户可续）；
+- **队列空即释放**：`stopBackgroundRunning`；
+- 失败兜底：长时任务被系统取消时前台照常下载；后台挂起 → 页面请求失败 → 章节转 failed 保留 tmp，续传无损。
+
+**DB `download` 表**：`id / chapter_id UNIQUE / manga_id / state(queued|downloading|paused|failed|done) / pages_total / pages_done / manga_dir / rel_path / error / created_at / updated_at`；取消即删行。
+
+**验收用例（5 条闭环契约）**：
+1. 下载一章 → 断网 → 书架打开完整读完（Phase B 全链路）；
+2. 手工按契约放文件夹进 downloads → 本地源识别打开（Phase C）；
+3. 下载中取消 → 重下 → 已完成页不重抓（tmp 续传）；
+4. 下载中杀进程 → 冷启动 → 队列自动恢复且已完成页不重抓（DB 持久化 + tmp 保留）；
+5. 两个源的同名标题 → 目录不冲突、rel_path 各指各的（去重 + 不靠标题推导）。
+
+**Phase 划分**：A（download 表 + DownloadManager 核心 + 长时任务 + 详情页章节下载入口）→ B（下载队列页 UI + 阅读器离线读）→ C（本地源 900001 + 文件夹/CBZ 扫描）。
+
+**Phase A 实测验收（2026-12-10，模拟器 Mate 90 Pro，源=漫画1234/包子漫画）**：
+1. ✅ 用例①（半链路）：详情页点角标 → enqueue → 长时任务申请（notificationId 实号）→ 12 页落盘 `0001 …` 原子 rename → 角标「已下载」→ 长时任务即时释放；顺手收藏生效（书架出现作品）；
+2. ⏸ 用例②：Phase C 范围（本地源未实现），届时闭环；
+3. ✅ 用例③：下载中再点角标 → 弹窗确认取消 → 删行 + tmp 清理 + **118ms 内释放长时任务**；重下全新抓取正常；**修复实测暴露的 bug**：原实现重试循环不查 cancelFlag，取消后 worker 对已删 tmp 目录空转退避重试 ~2.7s 才释放长时任务——`downloadPageInto` 重试每轮前后 + 抓取后增加取消检查，取消即出；
+4. ✅ 用例④：连排 4 章 → 下载中 `aa force-stop` → 冷启动：queued 3 章自动续跑完成、被杀章 DB 转 paused 角标「已暂停」、点角标恢复续传完成（tmp 已有页跳过）；孤儿 tmp 清理逻辑随 init 执行；
+5. ✅ 用例⑤：装第二源搜同名标题 → 下载 → 作品目录自动去重 `我的微信连三界 (2)`，rel_path 各指各的；跨源串行队列正常。
+- 观察项：漫画160 源有反爬安全验证页（搜索被拦返回空），属插件/站点侧问题非下载器问题；实况窗进度通知在模拟器上正常发布（notificationId 递增实号）。
 
 ## 3. 架构设计
 
@@ -752,7 +809,7 @@ entry/src/main/ets/
 5. **MangaDex feed 翻页**：✅ v0.5 已完成（offset 循环拉全）
 6. **分类/收藏夹**：✅ v0.5 已完成（书架分类过滤 + 收藏选分类，见上节）
 7. **设置页落地**：✅ v0.5 已完成（图源管理页 + 阅读器默认设置 + 关于页；外观主题/下载管理仍占位）
-8. **下载离线阅读**：下载管理器 + 本地封面缓存（参考 TachiyomiOH ChapterDownloadService）
+8. **下载离线阅读**：✅ v0.10 排期定盘（2026-12-09 用户确认：先下载管理、后本地源，两者共用同一目录约定——下载器落盘即本地源可读；WebDAV 顺延）：下载管理器 + 本地封面缓存（参考 TachiyomiOH ChapterDownloadService）
 9. **备份/恢复**：✅ v0.5 已完成（JSON v1 导入导出，见上节）；`.tachibk`/Mihon protobuf+gz 兼容另评估
 10. **追踪器**（AniList/Bangumi 等，靠后）
 11. **插件仓库/在线安装更新**：✅ v0.7 已完成（Gitee 分发，仓库增删/在线安装/原位更新/本地插件认领，见 v0.7 节）；剩：仓库插件搜索过滤、多语言筛选

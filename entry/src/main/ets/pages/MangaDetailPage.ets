@@ -9,7 +9,10 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { formatDate } from '../common/DateUtils';
 import { ImageFetcher } from '../common/ImageFetcher';
-import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_HISTORY_CHANGED, EVENT_LIBRARY_CHANGED } from '../common/EventBus';
+import { DownloadManager } from '../common/DownloadManager';
+import { DownloadTask, DownloadState } from '../model/DownloadModels';
+import { getDownloadsByMangaId } from '../data/DownloadRepository';
+import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_HISTORY_CHANGED, EVENT_LIBRARY_CHANGED, EVENT_DOWNLOAD_CHANGED } from '../common/EventBus';
 import {
   ensureDefaultCategory,
   getCategories,
@@ -53,6 +56,8 @@ export struct MangaDetailPage {
   @State chapterError: boolean = false;
   /** 按压缩放反馈：当前按下的章节 id（-1 = 无） */
   @State pressedChapterId: number = -1;
+  /** 章节下载状态（chapterId -> DownloadTask；下载事件驱动刷新） */
+  @State downloadMap: Map<number, DownloadTask> = new Map();
   private mangaId: number = 0;
   private pathStack: NavPathStack = new NavPathStack();
   private chapterList: Chapter[] = [];
@@ -61,13 +66,18 @@ export struct MangaDetailPage {
   private historyListener: () => void = (): void => {
     this.reloadChaptersFromDb();
   };
+  private downloadListener: () => void = (): void => {
+    this.reloadDownloadStates();
+  };
 
   aboutToAppear(): void {
     LocalEventBus.on(EVENT_HISTORY_CHANGED, this.historyListener);
+    LocalEventBus.on(EVENT_DOWNLOAD_CHANGED, this.downloadListener);
   }
 
   aboutToDisappear(): void {
     LocalEventBus.off(EVENT_HISTORY_CHANGED, this.historyListener);
+    LocalEventBus.off(EVENT_DOWNLOAD_CHANGED, this.downloadListener);
   }
 
   private async loadDetail(): Promise<void> {
@@ -88,6 +98,7 @@ export struct MangaDetailPage {
       this.chapterList = await getChaptersByMangaId(this.mangaId);
       this.applyChapterSort();
       this.refreshReadButton();
+      this.reloadDownloadStates();
       this.loaded = true;
       if (src !== null) {
         await this.refreshFromNetwork(src);
@@ -365,6 +376,124 @@ export struct MangaDetailPage {
       this.refreshReadButton();
     } catch (e) {
     }
+  }
+
+  /** 下载状态刷新（下载事件驱动 + loadDetail 首次） */
+  private async reloadDownloadStates(): Promise<void> {
+    if (this.mangaId <= 0) {
+      return;
+    }
+    try {
+      const tasks: DownloadTask[] = await getDownloadsByMangaId(this.mangaId);
+      const map: Map<number, DownloadTask> = new Map();
+      for (const t of tasks) {
+        map.set(t.chapterId, t);
+      }
+      this.downloadMap = map;
+    } catch (e) {
+      // 下载状态加载失败不阻断页面
+    }
+  }
+
+  /** 章节行下载角标文案 */
+  private downloadBadgeLabel(c: Chapter): string {
+    const task: DownloadTask | undefined = this.downloadMap.get(c.id);
+    if (task === undefined) {
+      return '下载';
+    }
+    if (task.state === DownloadState.DOWNLOADING) {
+      return `${task.pagesDone}/${task.pagesTotal}`;
+    }
+    if (task.state === DownloadState.QUEUED) {
+      return '排队中';
+    }
+    if (task.state === DownloadState.PAUSED) {
+      return '已暂停';
+    }
+    if (task.state === DownloadState.FAILED) {
+      return '重试';
+    }
+    return '已下载';
+  }
+
+  private downloadBadgeColor(c: Chapter): ResourceColor {
+    const task: DownloadTask | undefined = this.downloadMap.get(c.id);
+    if (task !== undefined && task.state === DownloadState.FAILED) {
+      return $r('app.color.danger');
+    }
+    return $r('app.color.accent');
+  }
+
+  /** 章节下载角标点击：下载/取消/重试/删除分发 */
+  private onDownloadBadgeTap(c: Chapter): void {
+    const task: DownloadTask | undefined = this.downloadMap.get(c.id);
+    if (task === undefined) {
+      this.startDownload(c);
+      return;
+    }
+    const state: string = task.state;
+    if (state === DownloadState.DONE) {
+      AlertDialog.show({
+        title: '删除下载',
+        message: `仅删除已下载的文件，收藏与阅读进度保留。\n${c.name}`,
+        primaryButton: {
+          value: '取消',
+          action: (): void => {
+          }
+        },
+        secondaryButton: {
+          value: '删除',
+          fontColor: $r('app.color.danger'),
+          action: (): void => {
+            DownloadManager.removeDownloadedChapter(c.id)
+              .then(() => {
+                showToast(this.getUIContext(), '已删除下载文件');
+              })
+              .catch((e: BusinessError) => {
+                showToast(this.getUIContext(), `删除失败: ${e.message}`);
+              });
+          }
+        }
+      });
+      return;
+    }
+    if (state === DownloadState.QUEUED || state === DownloadState.DOWNLOADING) {
+      AlertDialog.show({
+        title: '取消下载',
+        message: `停止下载并清除已下载的临时文件。\n${c.name}`,
+        primaryButton: {
+          value: '继续下载',
+          action: (): void => {
+          }
+        },
+        secondaryButton: {
+          value: '取消下载',
+          fontColor: $r('app.color.danger'),
+          action: (): void => {
+            DownloadManager.cancelChapter(c.id)
+              .then(() => {
+                showToast(this.getUIContext(), '已取消');
+              })
+              .catch((e: BusinessError) => {
+                showToast(this.getUIContext(), `操作失败: ${e.message}`);
+              });
+          }
+        }
+      });
+      return;
+    }
+    /** paused / failed → 重新排队续传（tmp 已有页自动跳过） */
+    this.startDownload(c);
+  }
+
+  private startDownload(c: Chapter): void {
+    DownloadManager.enqueueChapter(c.id)
+      .then(() => {
+        showToast(this.getUIContext(), '已加入下载队列');
+      })
+      .catch((e: BusinessError) => {
+        showToast(this.getUIContext(), `下载失败: ${e.message}`);
+      });
   }
 
   build() {
@@ -687,6 +816,15 @@ export struct MangaDetailPage {
               Text(c.read ? '已读' : '')
                 .fontSize(11)
                 .fontColor($r('app.color.text_secondary'))
+
+              /** 下载角标：下载/进度/排队/暂停/重试/已下载，点击按状态分发 */
+              Text(this.downloadBadgeLabel(c))
+                .fontSize(11)
+                .fontColor(this.downloadBadgeColor(c))
+                .padding({ left: 10, right: 2, top: 6, bottom: 6 })
+                .onClick(() => {
+                  this.onDownloadBadgeTap(c);
+                })
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 10, bottom: 10 })

@@ -84,6 +84,20 @@ export class ImageFetcher {
     return task;
   }
 
+  /**
+   * 按源取图原始字节（v0.10 下载器入口）：
+   * 与阅读器 fetchForSource 同一通道——源图片头 + rcp 动态 DNS 分流，
+   * 保证 CF 源/防盗链/DNS 分流行为与阅读器完全一致；下载器自行决定落盘位置。
+   */
+  public static async fetchBytes(url: string, src: CatalogueSource): Promise<ArrayBuffer> {
+    const headers: Record<string, string> = src.getImageHeaders();
+    const rule: ImageResolveRule | null = await src.getImageResolve(ImageFetcher.hostOf(url));
+    if (rule !== null) {
+      return JSRuntimeHub.fetchImageViaRcp(url, headers, rule);
+    }
+    return ImageFetcher.downloadViaHttp(url, headers);
+  }
+
   private static async download(url: string, headers: Record<string, string>,
     rule: ImageResolveRule | null): Promise<string> {
     const filePath: string = `${ImageFetcher.cacheDir()}/${ImageFetcher.fileName(url)}`;

@@ -7,6 +7,7 @@
  */
 
 import { ImageFetcher } from '../common/ImageFetcher';
+import { DownloadManager } from '../common/DownloadManager';
 import { JSPluginHost } from '../plugin/JSPluginHost';
 import { PluginManager } from '../plugin/PluginManager';
 import { pageGlowColors } from '../components/Glass';
@@ -42,6 +43,7 @@ struct Index {
     const ctx = this.getUIContext().getHostContext();
     if (ctx !== undefined) {
       ImageFetcher.init(ctx.cacheDir);
+      DownloadManager.init(ctx);
       PluginManager.init(ctx);
     }
     LocalEventBus.on(EVENT_SWITCH_TAB, this.switchTabListener);
