@@ -43,6 +43,7 @@ import {
   deleteDownloadRecord,
   markInterruptedDownloadingPaused,
   pauseAllActiveDownloads,
+  resumeAllPausedDownloads,
   getAllDownloads
 } from '../data/DownloadRepository';
 
@@ -52,8 +53,8 @@ const DOMAIN: number = 0x0000;
 const PAGE_CONCURRENCY: number = 3;
 /** 单页下载尝试次数（对齐阅读器 processPage 的 3 次退避） */
 const PAGE_ATTEMPTS: number = 3;
-/** 图片白名单扩展名（本地源页白名单同款；续传跳页探测用） */
-const IMAGE_EXTS: string[] = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'];
+/** 图片白名单扩展名（本地源页白名单同款；续传跳页探测/离线读列表用） */
+export const IMAGE_EXTS: string[] = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'];
 
 /** 章内页游标（3 worker 共享：next 分发 / done 计数 / failed 首错） */
 class PageCursor {
@@ -206,6 +207,54 @@ export class DownloadManager {
     DownloadManager.removeDirIfEmpty(`${DownloadManager.rootDir}/${task.mangaDir}`);
     LocalEventBus.emit(EVENT_DOWNLOAD_CHANGED);
     hilog.info(DOMAIN, TAG, `remove downloaded chapter ${chapterId}`);
+  }
+
+  /** 暂停一章（队列页）：queued 直接转 paused；downloading 置取消标记（保留 tmp 可续） */
+  public static async pauseChapter(chapterId: number): Promise<void> {
+    const task: DownloadTask | null = await getDownloadByChapterId(chapterId);
+    if (task === null) {
+      return;
+    }
+    if (task.state !== DownloadState.QUEUED && task.state !== DownloadState.DOWNLOADING) {
+      return;
+    }
+    if (task.state === DownloadState.DOWNLOADING) {
+      DownloadManager.cancelFlags.add(chapterId);
+    }
+    await updateDownloadState(task.id, DownloadState.PAUSED, task.error);
+    LocalEventBus.emit(EVENT_DOWNLOAD_CHANGED);
+    hilog.info(DOMAIN, TAG, `pause chapter ${chapterId}`);
+  }
+
+  /** 全部暂停（队列页）：downloading 置标记 + queued/downloading → paused */
+  public static async pauseQueue(): Promise<void> {
+    const all: DownloadTask[] = await getAllDownloads();
+    for (const t of all) {
+      if (t.state === DownloadState.DOWNLOADING) {
+        DownloadManager.cancelFlags.add(t.chapterId);
+      }
+    }
+    await pauseAllActiveDownloads();
+    LocalEventBus.emit(EVENT_DOWNLOAD_CHANGED);
+    hilog.info(DOMAIN, TAG, 'queue paused');
+  }
+
+  /** 全部继续（队列页）：paused → queued 续跑 */
+  public static async resumeQueue(): Promise<void> {
+    const count: number = await resumeAllPausedDownloads();
+    if (count > 0) {
+      LocalEventBus.emit(EVENT_DOWNLOAD_CHANGED);
+      DownloadManager.pump();
+    }
+    hilog.info(DOMAIN, TAG, `queue resumed: ${count} chapters`);
+  }
+
+  /** 离线读路径助手：rel_path → 绝对章节目录（未初始化/空参数返回空串） */
+  public static chapterDirAbs(relPath: string): string {
+    if (DownloadManager.rootDir === '' || relPath === '') {
+      return '';
+    }
+    return `${DownloadManager.rootDir}/${relPath}`;
   }
 
   // ==================== 串行队列 ====================

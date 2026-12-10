@@ -7,7 +7,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { DownloadTask, DownloadState } from '../model/DownloadModels';
+import { DownloadTask, DownloadQueueItem, DownloadState } from '../model/DownloadModels';
 import { Database } from './Database';
 
 const TAG: string = 'MohenDlRepo';
@@ -266,5 +266,77 @@ export async function getAllDownloads(): Promise<DownloadTask[]> {
   } catch (e) {
     hilog.warn(0x0000, TAG, `getAllDownloads failed: ${(e as BusinessError).message}`);
     return [];
+  }
+}
+
+/**
+ * 队列页视图（v0.10 Phase B）：download JOIN chapter/manga，
+ * 活跃态在前（downloading → queued → paused → failed）、已完成在后。
+ */
+export async function getDownloadQueueItems(): Promise<DownloadQueueItem[]> {
+  try {
+    const store = await Database.getInstance().getStore();
+    hilog.debug(0x0000, TAG, 'queue query start');
+    const rs = await store.querySql(
+      `SELECT d.*, c.remote_name AS chapter_name, c.remote_order AS chapter_order, ` +
+      `m.remote_title AS manga_title FROM download d ` +
+      `LEFT JOIN chapter c ON c.id = d.chapter_id ` +
+      `LEFT JOIN manga m ON m.id = d.manga_id ` +
+      `ORDER BY CASE d.state WHEN '${DownloadState.DOWNLOADING}' THEN 0 ` +
+      `WHEN '${DownloadState.QUEUED}' THEN 1 WHEN '${DownloadState.PAUSED}' THEN 2 ` +
+      `WHEN '${DownloadState.FAILED}' THEN 3 ELSE 4 END, d.created_at ASC, d.id ASC`);
+    const list: DownloadQueueItem[] = [];
+    try {
+      while (rs.goToNextRow()) {
+        const it: DownloadQueueItem = new DownloadQueueItem();
+        it.id = rsLong(rs, 'id');
+        it.chapterId = rsLong(rs, 'chapter_id');
+        it.mangaId = rsLong(rs, 'manga_id');
+        it.state = rsString(rs, 'state');
+        it.pagesTotal = rsLong(rs, 'pages_total');
+        it.pagesDone = rsLong(rs, 'pages_done');
+        it.mangaDir = rsString(rs, 'manga_dir');
+        it.relPath = rsString(rs, 'rel_path');
+        it.error = rsString(rs, 'error');
+        it.createdAt = rsLong(rs, 'created_at');
+        it.updatedAt = rsLong(rs, 'updated_at');
+        it.chapterName = rsString(rs, 'chapter_name');
+        it.chapterOrder = rsLong(rs, 'chapter_order');
+        it.mangaTitle = rsString(rs, 'manga_title');
+        list.push(it);
+      }
+    } finally {
+      closeRs(rs);
+    }
+    hilog.debug(0x0000, TAG, `queue query ok: ${list.length} rows`);
+    return list;
+  } catch (e) {
+    hilog.warn(0x0000, TAG, `getDownloadQueueItems failed: ${(e as BusinessError).message}`);
+    return [];
+  }
+}
+
+/** 全部继续（队列页）：paused → queued，返回续跑章数 */
+export async function resumeAllPausedDownloads(): Promise<number> {
+  try {
+    const store = await Database.getInstance().getStore();
+    const rs = await store.querySql(
+      `SELECT count(*) AS cnt FROM download WHERE state = ?`, [DownloadState.PAUSED]);
+    let cnt: number = 0;
+    try {
+      if (rs.goToNextRow()) {
+        cnt = rsLong(rs, 'cnt');
+      }
+    } finally {
+      closeRs(rs);
+    }
+    if (cnt > 0) {
+      await store.executeSql(
+        `UPDATE download SET state = ?, updated_at = ? WHERE state = ?`,
+        [DownloadState.QUEUED, Date.now(), DownloadState.PAUSED]);
+    }
+    return cnt;
+  } catch (e) {
+    throw dbWrap('resumeAllPausedDownloads', e);
   }
 }

@@ -13,14 +13,19 @@
  * 后台管线逐页「懒解析图片地址 -> 带头下载 -> 刷新」；
  * 切章/退出阅读器时管线中止，避免叠加加载。
  *
+ * 离线优先（v0.10 Phase B）：download 表有 done 记录时直接构建本地
+ * file:// 页列表（零网络），无记录回退在线懒加载管线。
+ *
  * 阅读副作用：打开章节即标记已读 + 写入 history；翻页时更新 user_last_page_read；
  * 关闭阅读器/切章时累加阅读时长。
  */
 
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { display, window } from '@kit.ArkUI';
 import { ImageFetcher } from '../common/ImageFetcher';
+import { DownloadManager, IMAGE_EXTS } from '../common/DownloadManager';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { LocalEventBus, EVENT_HISTORY_CHANGED } from '../common/EventBus';
 import {
@@ -32,6 +37,8 @@ import {
   updateLastPageRead,
   upsertHistory
 } from '../data/MangaRepository';
+import { getDownloadByChapterId } from '../data/DownloadRepository';
+import { DownloadState, DownloadTask } from '../model/DownloadModels';
 import { Chapter, Manga } from '../model/MangaModels';
 import { PageState, ReaderPage, SChapter } from '../model/SourceModels';
 import { CatalogueSource } from '../source/CatalogueSource';
@@ -132,23 +139,37 @@ export struct ReaderScreen {
       /** 续读：上次阅读进度有效（0 < lastPageRead < 页数）时恢复到该页 */
       const restore: number = c.lastPageRead;
       this.pendingRestoreIndex = -1;
-      const src: CatalogueSource | null = SourceManager.getSourceById(m.sourceId);
-      if (src !== null) {
-        const sch: SChapter = chapterToSChapter(c);
-        const pages = await src.fetchPageList(sch);
-        if (this.disposed || seq !== this.pipelineSeq) {
-          return;
-        }
-        this.pageList = pages;
-        this.currentPageIndex = restore > 0 && restore < pages.length ? restore : 0;
+      /** 离线优先（v0.10 Phase B）：download 表有 done 记录直接读本地文件，不走网络管线 */
+      const offline: ReaderPage[] | null = await this.buildOfflinePages(chapterId);
+      if (this.disposed || seq !== this.pipelineSeq) {
+        return;
+      }
+      if (offline !== null) {
+        this.pageList = offline;
+        this.currentPageIndex = restore > 0 && restore < offline.length ? restore : 0;
         if (this.currentPageIndex > 0) {
           this.pendingRestoreIndex = this.currentPageIndex;
           showToast(this.getUIContext(), `续读第 ${restore + 1} 页`);
         }
-        this.startPagePipeline(src, sch, pages, seq);
       } else {
-        this.pageList = [];
-        this.currentPageIndex = 0;
+        const src: CatalogueSource | null = SourceManager.getSourceById(m.sourceId);
+        if (src !== null) {
+          const sch: SChapter = chapterToSChapter(c);
+          const pages = await src.fetchPageList(sch);
+          if (this.disposed || seq !== this.pipelineSeq) {
+            return;
+          }
+          this.pageList = pages;
+          this.currentPageIndex = restore > 0 && restore < pages.length ? restore : 0;
+          if (this.currentPageIndex > 0) {
+            this.pendingRestoreIndex = this.currentPageIndex;
+            showToast(this.getUIContext(), `续读第 ${restore + 1} 页`);
+          }
+          this.startPagePipeline(src, sch, pages, seq);
+        } else {
+          this.pageList = [];
+          this.currentPageIndex = 0;
+        }
       }
       this.menuVisible = false;
       await markChapterRead(chapterId, true);
@@ -167,6 +188,53 @@ export struct ReaderScreen {
       if (seq === this.pipelineSeq) {
         this.loading = false;
       }
+    }
+  }
+
+  /**
+   * 离线读页构建（v0.10 Phase B）：
+   * download 表 state=done 且 rel_path 目录有图 → 按 0001 序文件名构建本地页
+   * （file:// 直读，零网络）；无记录/目录缺失/无图 → null 回退在线管线。
+   */
+  private async buildOfflinePages(chapterId: number): Promise<ReaderPage[] | null> {
+    try {
+      const task: DownloadTask | null = await getDownloadByChapterId(chapterId);
+      if (task === null || task.state !== DownloadState.DONE || task.relPath === '') {
+        return null;
+      }
+      const dirAbs: string = DownloadManager.chapterDirAbs(task.relPath);
+      if (dirAbs === '') {
+        return null;
+      }
+      const names: string[] = fileIo.listFileSync(dirAbs);
+      const images: string[] = [];
+      for (const name of names) {
+        const dot: number = name.lastIndexOf('.');
+        if (dot <= 0) {
+          continue;
+        }
+        if (IMAGE_EXTS.indexOf(name.substring(dot + 1).toLowerCase()) >= 0) {
+          images.push(name);
+        }
+      }
+      if (images.length === 0) {
+        return null;
+      }
+      images.sort();
+      const pages: ReaderPage[] = [];
+      for (let i = 0; i < images.length; i++) {
+        const p: ReaderPage = new ReaderPage();
+        p.index = i;
+        p.imageUrl = `file://${dirAbs}/${images[i]}`;
+        p.state = PageState.READY;
+        pages.push(p);
+      }
+      hilog.info(0x0000, 'MohenReader',
+        `offline read chapter ${chapterId}: ${pages.length} pages from ${task.relPath}`);
+      return pages;
+    } catch (e) {
+      // 目录缺失等按无离线处理，回退在线管线
+      return null;
     }
   }
 

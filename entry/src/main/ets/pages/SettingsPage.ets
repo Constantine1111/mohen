@@ -108,8 +108,8 @@ export struct SettingsPage {
         this.settingRowBuilder({ title: '备份与恢复', subtitle: 'JSON 备份导入导出' }, (): void => {
           this.backupVisible = true;
         })
-        this.settingRowBuilder({ title: '下载管理', subtitle: '' }, (): void => {
-          this.showWipToast();
+        this.settingRowBuilder({ title: '下载管理', subtitle: '离线下载队列与已下载章节' }, (): void => {
+          this.navPathStack.pushPathByName('downloadQueue', '');
         })
 
         Divider()

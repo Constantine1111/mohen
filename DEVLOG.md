@@ -116,6 +116,17 @@ filesDir/downloads/{作品目录}/
 5. ✅ 用例⑤：装第二源搜同名标题 → 下载 → 作品目录自动去重 `我的微信连三界 (2)`，rel_path 各指各的；跨源串行队列正常。
 - 观察项：漫画160 源有反爬安全验证页（搜索被拦返回空），属插件/站点侧问题非下载器问题；实况窗进度通知在模拟器上正常发布（notificationId 递增实号）。
 
+**Phase B 实测验收（2026-12-10，模拟器 Mate 90 Pro 127.0.0.1:5555，源=包子漫画）**：
+1. ✅ 队列页全链路：设置页「下载管理」入口（router_map 注册 downloadQueue）→ 队列页渲染全部记录（活跃态置顶 downloading→queued→paused→failed→done 排序、done 按 created_at 排尾部）；
+2. ✅ 实时进度：EVENT_DOWNLOAD_CHANGED 驱动逐页刷新（downloading 行 `N/M` 文案 + 线性进度条，hilog 密集触发 load）；
+3. ✅ 删除：done 行「删除」→ 确认弹窗 → 文件删除 + 行消失 + 列表自动刷新，详情页角标同步回「下载」；
+4. ✅ 全部暂停：连排 3 章 → 点「全部暂停」→ 3 章全转「已暂停」（downloading 置 cancelFlag 保留 tmp、queued 直接转）→ **591ms 释放长时任务**（hilog `queue paused` → `bg task released`）；
+5. ✅ 全部继续：点「全部继续」→ paused 全部转 queued 续跑 → 3 章依序续传完成（tmp 已有页跳过）→ 队列清空自动释放长时任务；
+6. ✅ 取消弹窗：排队行「取消」→ 确认弹窗正确弹出（标题/正文/双按钮）；确认后数据层路径与 Phase A 用例③一致（cancelChapter 删行+删 tmp，已实测 118ms 释放）——本次确认点击落地前该章恰好下载完成，未捕获到取消后的 UI 终态，风险低（同一方法 Phase A 已闭环）；
+7. ✅ 阅读器离线读：打开已下载章节 → `offline read chapter 555: 11 pages from 我的微信连三界 (2)/0001 …`（file:// 本地页零网络，跳过在线管线）→ 截图确认漫画分镜/对话气泡正常渲染；无下载记录章节回退在线懒加载管线不受影响；
+8. ✅ 修复实测暴露 bug：队列 JOIN 查询用了 `m.title`，manga 表实际列名是 `remote_title`；**RDB `querySql` 对非法 SQL 静默返回空结果集不抛异常**，导致队列页恒显「暂无下载任务」且无任何告警——改 `m.remote_title AS manga_title` 后 9 行全部显示。教训：relationalStore 查询列名错误不报错，新查询必须实测对数据；
+- 测试技巧沉淀：模拟器上 UITest 点击往返 ~2s，包子源一章仅 5-6s，单行「暂停/取消」常被下载速度抢先——用设备端单 shell 命令串联多步操作消除往返延迟，点固定坐标的「全部暂停/继续」按钮（不随列表重排）最稳。
+
 ## 3. 架构设计
 
 ```

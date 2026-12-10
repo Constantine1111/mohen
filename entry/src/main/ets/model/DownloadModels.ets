@@ -29,3 +29,10 @@ export class DownloadTask {
   createdAt: number = 0;
   updatedAt: number = 0;
 }
+
+/** 队列页视图行（download JOIN chapter/manga；v0.10 Phase B） */
+export class DownloadQueueItem extends DownloadTask {
+  chapterName: string = '';
+  chapterOrder: number = 0;
+  mangaTitle: string = '';
+}
