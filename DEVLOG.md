@@ -127,6 +127,20 @@ filesDir/downloads/{作品目录}/
 8. ✅ 修复实测暴露 bug：队列 JOIN 查询用了 `m.title`，manga 表实际列名是 `remote_title`；**RDB `querySql` 对非法 SQL 静默返回空结果集不抛异常**，导致队列页恒显「暂无下载任务」且无任何告警——改 `m.remote_title AS manga_title` 后 9 行全部显示。教训：relationalStore 查询列名错误不报错，新查询必须实测对数据；
 - 测试技巧沉淀：模拟器上 UITest 点击往返 ~2s，包子源一章仅 5-6s，单行「暂停/取消」常被下载速度抢先——用设备端单 shell 命令串联多步操作消除往返延迟，点固定坐标的「全部暂停/继续」按钮（不随列表重排）最稳。
 
+**Phase B 补丁：队列页聚合卡重构 + 组级 ForEach key 双 Bug（2026-12-10，模拟器实测回归 PASS）**：
+
+队列页 UI 从平铺行改为**按作品聚合卡**（活跃组卡：组头「▸ 作品名 + 动态摘要（`正在下载 X N/M · 共 K 章` / `K 章暂停`）+ 组进度条 + 组级 暂停/继续/✕」，可展开单章明细行内操作；完成后整组降级为已下载组卡；「已下载」页签同构分组展示、行级删除带确认弹窗）。重构中实测暴露两个 bug，根因同源——**组级 ForEach key 设计错误**：
+
+1. **状态冻结 bug**：初版组 key 含 `chapters.length + groupProgress(g)`——「全部暂停」时两者都不变、key 不变，整卡不重渲染，摘要/进度条冻结在暂停前状态；
+2. **点击被吞 bug**：key 改纳入各章 state 指纹后又含 pagesDone——活跃下载期间每页事件（~3 页/秒）都使 key 变化 → ArkUI 把整卡当新节点**销毁重建 2-3 次/秒**，组级按钮点击撞上重建窗口被连续吞掉（实测复现连点 2 次均无响应）。
+
+**架构定稿：@Observed 就地合并刷新，ForEach key 全稳定**（`DownloadModels.ets` 的 DownloadTask/DownloadQueueItem 加 @Observed + `DownloadQueuePage.ets` 全文重写）：
+- 页面 `load()` 每次事件**就地合并**：章字段逐个拷贝到既有对象（保对象身份 → @ObjectLink 精确刷新，组件零销毁重建）；组聚合字段（summary/progress/hasRunnable/hasPaused）就地重算赋值驱动组头重渲染；章/组增删走 ForEach key diff（`g-{mangaId}` / `dl-{id}` 全稳定，永不换代）；
+- 子组件 `ActiveGroupCard`（@ObjectLink group，内含 GroupChapterRow @ObjectLink item）+ `DownloadedGroupCard`：一层观测链无中间转换；展开态从页面级 Set 移入卡片自持 `@State expanded`——卡片不再销毁重建，展开态跨刷新天然保留；
+- 展示逻辑收敛为模块级纯函数（stateLabelOf/stateColorOf/rowTitleOf/groupSummaryOf/groupProgressOf/hasRunnableOf/hasPausedOf）——V1 @Component 禁 getter、struct 外函数禁 this 的合规落点。
+
+**重构版全流程回归（模拟器实测，源=包子漫画）**：活跃下载期组级「暂停」**一次点击即生效**（旧版连吞 2 次的复现场景，新版即时「3 章暂停」+ 进度冻结 89%）→ 组级继续（在暂停期完成一章自动移出、下一章接续）→ 展开明细就地刷新（行内 N/M 逐页走字不闪不跳）→ 下载中行行内「暂停」一次生效 → 行内继续 → 全部暂停/继续 → 组级 ✕ 取消弹窗（标题/正文/「保留」「全部取消」双按钮，「保留」关闭后组保留继续下载）→ 全部完成移出队列 → 空队列态（「暂无下载任务」+ 引导文案）→ 已下载页签分组渲染（武炼巅峰 10 章倒序）→ 行级删除确认弹窗（「删除下载」/「取消」「删除」，确认后 10 章→9 章即时消失）。arkts_check 0 错误、build SUCCESS、部署 smoke PASS。
+
 ## 3. 架构设计
 
 ```
@@ -937,6 +951,10 @@ entry/src/main/ets/
      41. **`bindSheet(isShow)` 单向绑定：手势下滑关闭后状态不同步，「筛选」按钮永久失灵**（2026-12-08，v0.9.4 用户反馈）：bindSheet 的 isShow 若用普通 `this.xxx` 传参，**dragBar/detents 手势下滑关闭（以及半模态点击遮罩等框架侧关闭路径）不会回写状态变量**——`filterSheetVisible` 停留 true，后续点击「筛选」只是 true→true 赋值，状态无变化不触发弹窗，表象是「多次开关后筛选点不开」。SDK d.ts 明确 isShow 自 API 10 支持 `$$` 双向绑定：改 `$$this.filterSheetVisible` 后框架在关闭时自动回写 false。教训：**bindSheet/bindContentCover 的 isShow 一律用 `$$` 双向绑定**（代码评审见 `bindSheet(this.` 即视为 bug）；自绘关闭按钮的 `= false` 赋值只是单条路径的补丁，覆盖不了手势关闭——两条路径看似都正常，直到用户用第三种方式（下滑）关闭才暴雷。
 
      42. **`ClickEvent` 坐标是 vp、`display` 尺寸是 px：单位混用让 tap zones 全灭**（2026-12-08，v0.9.5 用户反馈）：阅读器 paged 模式点按分区（左 1/3 上一页 / 右 1/3 下一页 / 中间菜单）自 v0.5 就写着 `event.windowX < display.getDefaultDisplaySync().width / 3`——**ClickEvent.x/windowX 全系 vp，display.width/height 全系 px**，3x 密度设备上 px 宽 ≈ 3× vp 宽，比较恒成立 → 任意位置点击都判成左区「上一页」，中间菜单永远唤不出，右区形同虚设。为什么 v0.5「点击分区翻页 ✅」没抓到：当时的验证只点了左/右区翻页成功（恒走 showPrevious 恰好「看起来对」），没验证「中间点出菜单」这条反向用例。教训：① **坐标比较先统一单位**（`px2vp(display.width)` 或全程 vp），vp/px 混用是静默逻辑错误，不报错、只表现「分区不对」；② 交互分区类功能的验证用例必须覆盖**每个分区的期望行为**（含反向：中间不该翻页），单分区验证会给单位错误开绿灯。
+
+     43. **ForEach key 含高频变化字段 = 每秒销毁重建组件 N 次，点击被静默吞掉**（2026-12-10，v0.10 队列页聚合卡）：把「进度/页数」这类每秒变化多次的字段编进 ForEach key，ArkUI 会把 key 变化视为「旧节点删除 + 新节点插入」——整卡（含子树全部按钮状态）**销毁重建 2-3 次/秒**，用户点击恰好落在重建窗口时事件直接丢失（实测组级「暂停」连点 2 次均无响应，hilog 无任何 handler 触达记录）；而反向操作——把 key 写得「太稳」（只含 length 等低频字段）——又会使 @State 数据变化时 key 不变、卡片不重渲染，状态冻结。**正解是 key 只含业务身份（`g-{mangaId}`），刷新走 @Observed + @ObjectLink 就地变更**：数据变化 → 对象身份不变 → 组件不重建、仅对应属性重渲染；增删走 key diff。两条铁律：① ForEach key 里禁止出现任何「随时间高频变化」的字段（进度/计数/时间戳）；② 需要高频就地刷新的列表，一开始就上 @Observed 模型 + @ObjectLink 子组件，不要靠 key 换代「假装」刷新。
+
+     44. **AlertDialog 等 overlay 不出现在 uitest dumpLayout 里（工具盲区），弹窗验证必须走截图**（2026-12-10，v0.10 队列页）：`uitest dumpLayout` 只 dump 页面组件树，AlertDialog/菜单等系统 overlay 层完全不可见——弹窗已弹出但布局树还是底层页面，据此判断「弹窗没弹出」会误诊。验证弹窗的正确姿势：`hdc shell snapshot_display -f ...` 截图 + 多模态识别（或 PIL 按钮色定位）确认标题/按钮文字，再回布局树验证弹窗关闭后的页面终态。
 
 
 ## 8. 环境与构建

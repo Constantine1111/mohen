@@ -13,7 +13,9 @@ export class DownloadState {
   static readonly DONE: string = 'done';
 }
 
-/** 下载任务（一章一行；取消即删行） */
+/** 下载任务（一章一行；取消即删行）
+ *  @Observed：队列页行子组件 @ObjectLink 精确刷新（章字段就地变更，组件零重建） */
+@Observed
 export class DownloadTask {
   id: number = 0;
   chapterId: number = 0;
@@ -31,6 +33,7 @@ export class DownloadTask {
 }
 
 /** 队列页视图行（download JOIN chapter/manga；v0.10 Phase B） */
+@Observed
 export class DownloadQueueItem extends DownloadTask {
   chapterName: string = '';
   chapterOrder: number = 0;
