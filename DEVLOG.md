@@ -846,7 +846,19 @@ entry/src/main/ets/
 - **3.2 probeRepo 独立 API + 3.3 预览确认 + 3.4 失败诊断**：
   - `PluginRepoService.probeRepo(url)`：trim + 无协议补 https、明文 http 拒绝、fetchIndex 解析错误包「索引解析失败：」上下文——粘贴/手动输入/将来二维码入口共用
   - `addRepo` 改「先探测后确认」：探测成功 → **页内预览卡**（「探测成功，确认添加？」+ 名称 + 去协议地址 +「含 N 个图源 · M 个带校验信息」+ 取消/确认添加）→ 用户点「确认添加」才入库；探测失败 toast 具体原因；probing 状态防连点（按钮「探测中…」）；重复仓库不重复提示（repos indexOf 查重）
-- **验收状态（模拟器全项 PASS，2026-12-10）**：首启引导全链路 PASS（见上）；PasteButton 渲染 ✓（dump「粘贴」[712,744][992,884]）；手动输入 → 添加 → 探测 → 预览卡渲染 ✓（「探测成功，确认添加？」「含 10 个图源 · 10 个带校验信息」+ 取消/确认添加）；预览卡「取消」→ 不入库 ✓、「确认添加」→ 入库 + 插件列表拉取 ✓、测试后删除恢复原状 ✓；3.4 坏地址 → toast「探测失败: HTTP 404 for …/index.json」（具体状态码 + 完整 URL，无预览卡不入库）✓；**仅余真机项**：PasteButton 真实触摸 → SUCCESS 授权 → 读剪贴板 → 自动探测全链路（uitest 注入点击疑似被安全控件拒绝，SUCCESS 回调未触发）
+  - **验收状态（模拟器全项 PASS，2026-12-10）**：首启引导全链路 PASS（见上）；PasteButton 渲染 ✓（dump「粘贴」[712,744][992,884]）；手动输入 → 添加 → 探测 → 预览卡渲染 ✓（「探测成功，确认添加？」「含 10 个图源 · 10 个带校验信息」+ 取消/确认添加）；预览卡「取消」→ 不入库 ✓、「确认添加」→ 入库 + 插件列表拉取 ✓、测试后删除恢复原状 ✓；3.4 坏地址 → toast「探测失败: HTTP 404 for …/index.json」（具体状态码 + 完整 URL，无预览卡不入库）✓；**仅余真机项**：PasteButton 真实触摸 → SUCCESS 授权 → 读剪贴板 → 自动探测全链路（uitest 注入点击疑似被安全控件拒绝，SUCCESS 回调未触发）
+
+### ✅ 已完成（2026-12-10，v0.10.5 检查更新 2.4 追更角标，模拟器全项 PASS）
+- **`common/LibraryUpdateService.ets`（新建）**：全库检查更新——`getFavoriteManga(0)` 取全部收藏 → **串行**逐本 `fetchChapterList(mangaToSManga(m))`（避免并发打爆源站）；「有更新」判定 = 拉到的章节 url 中存在本地 chapter 表没有的 → `syncChapters` 事务式增量入库（user_* 用户数据保留、上游移除且未读的章节删除、state_chapter_last_update 更新——全部复用既有实现，零数据层改动）；单本失败不中断（failed 计数）；进度经 onProgress 回调驱动书架按钮文案；返回 `LibraryUpdateSummary{checked/updated/failed/updatedTitles}`（标题最多记 3 个）
+- **LibraryPage 集成**：头部右侧「检查更新」chip 入口——运行中变「检查中 i/N」（防连点）→ 完成后 toast 分支：有更新「检查完成：N 本有更新（书名、书名）」（>3 本加「等」后缀）并 emit `EVENT_LIBRARY_CHANGED` 刷新书架（新增章节经「N 未读」accent badge 被动呈现）；全失败「检查失败，请检查网络后重试」；否则「已检查 N 本，暂无更新」；书架空态点入口提示「书架空空如也，先去收藏几本吧」
+- **设计取舍**：NEXT-TASKS 2.4 原文「加后台定时 fetchMangaDetails 比对」——后台定时刷新（长时任务/Worker 周期轮询）本轮**不做**，只做手动入口：核心价值（发现更新从主动劳动变被动呈现）由「检查更新 + 未读 badge」闭环覆盖，后台定时成本高（continuousTask 配额/电池）列为后续增强；比对对象用 `fetchChapterList` 而非 `fetchMangaDetails`（章节 url 级比对比章节数比对可靠，且复用详情页同一契约）
+- **模拟器验收（2026-12-10，全项 PASS）**：
+  - 入口渲染 ✓（「检查更新」[929,195][1210,296]）；点击 → 「检查中 1/6」进度文案 ✓ → 完成 toast「已检查 6 本，暂无更新」✓（第二轮复验）
+  - 「有更新」路径（受控构造：全局搜索 2.5 结果卡片直接收藏 0 章新书 → 检查更新应检出全部章节）：收藏「斗破苍穹之药老传奇」（漫画1234 源，不进详情页 0 章入库无 badge）→ 检查更新 → toast「检查完成：2 本有更新（依漫·yicomic、斗破苍穹之药老传奇）」✓ → badge 从无到「177 未读」（accent）✓；同法另两本「斗破苍穹」681 未读、「斗破苍穹(旧)」937 未读 ✓
+  - 隐蔽 bug 顺带确认：插件源（包子漫畫）走 WebNavChannel 隐藏 WebView 拉章节列表，dump 中混入网站节点属正常（踩坑 #47 同源），检查流程不受影响 ✓
+  - 测试数据保留：三本斗破书留在书架作为 2.4 验收活证据（书架本身即测试数据）；长按菜单移出书架的 uitest 长按注入不触发 bindMenu（click 有效/longClick 被 ArkUI 手势识别吞），系 uitest 限制非功能缺陷，留待真机/手工验证
+
+
 
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 
@@ -1012,6 +1024,8 @@ entry/src/main/ets/
 
       48. **`ohos.permission.READ_PASTEBOARD` 是 ACL 受限权限：声明即安装失败，剪贴板读取只能走 PasteButton 安全控件**（2026-12-10，v0.10.4）：设计「启动自动检测剪贴板仓库链接」时给 getData() 补权限——module.json5 声明 READ_PASTEBOARD（reason/usedScene 配齐后过编译）**安装直接失败**（`install failed due to grant request permissions failed`）：该权限 API 12+ 属受限开放（需 AGC 平台申请 ACL + Profile），第三方应用拿不到，DevEco 自动签名不支持。两条排障线索：① 未声明权限时 getData() **静默 reject**（catch 后拿空串），表象「检测代码在但永不触发」，与逻辑 bug 极易混淆——剪贴板类「代码无错但不生效」先查权限模型再查逻辑；② 曾怀疑 aboutToAppear 时机太早（窗口未显示系统拒绝读剪贴板）并把检测挪到 onPageShow——无效，权限缺失才是根因，时机不是。合规替代：**PasteButton 系统安全控件**（`开发指南/安全/程序访问控制/使用安全控件/使用粘贴控件`），onClick 第二参数 `PasteButtonOnClickResult.SUCCESS` 时临时授权（持续到灭屏/切后台），无需任何权限声明。另注：安全控件疑似校验点击真实性——uitest 注入点击不触发 SUCCESS 回调（待真机确认），安全控件交互只能真实触摸验证。
 
+      49. **uitest 的 longClick / 同点 swipe 长按注入不触发 bindMenu（click 有效、长按被手势识别吞）**（2026-12-10，v0.10.5 验收）：书架卡片长按菜单（GridItem.bindMenu）自动化验收时，`uitest uiInput longClick x y` 与 `uiInput swipe x y x y 1500`（同点滑动模拟长按）反复注入均零响应——连续多次 dump 字节级相同、menu 节点不出现；同会话 `uiInput click` 全部正常（弹窗、切 tab、点按钮样样灵），排除「输入通道挂了」。即 uitest 能注入 down→up 瞬时序列，但**注入的长按时长/触摸特征不被 ArkUI 长按手势（LongPress）识别**（推测：注入序列无真实按压持续特征或被滚动容器手势仲裁吞掉）。教训：① 依赖长按的功能（bindMenu/长按删除等）**不能用 uitest 自动化验收**，要么改交互设计（显式按钮入口），要么真机/手工验证，要么提前用可 click 的替代入口测底层链路（本轮移出书架走不通即放弃清理，改为保留测试数据）；② 验收方案设计阶段先确认「目标交互是否可注入」，长按类交互直接排除在自动化用例外。
+
 
 ## 8. 环境与构建
 
@@ -1044,8 +1058,8 @@ devecocli run                # 构建+装机运行（需已配置签名与设备
 | MoreScreen(设置) | `pages/SettingsPage.ets` + `pages/SourceManagePage.ets` | ✅ 图源管理/阅读器设置/备份恢复(BackupService)/关于（v0.5） |
 | MangaScreen | `pages/MangaDetailPage.ets` | ✅ 骨架 |
 | ReaderActivity + reader 模块 | `pages/ReaderScreen.ets` | ✅ 双模式 + 懒加载管线（v0.4：秒开占位/4 并发逐页/重试/切章中止） |
-| 下载/追踪/备份/更新检查 | —— | ❌ 未开始 |
+| 下载/追踪/备份/更新检查 | `common/LibraryUpdateService.ets` | 🔄 更新检查已落地（2.4 手动全库检查，后台定时未做）；追踪/备份未开始 |
 
 ---
 
-*最后更新：2026-12-10 · v0.10.4 首启引导 + 仓库粘贴检测（2.7 三屏引导模拟器全链路 PASS，AppFlagsStore 首启标记 + 设置页重看入口；3.1 剪贴板自动检测因 READ_PASTEBOARD 为 ACL 受限权限改 PasteButton 粘贴控件方案，3.2 probeRepo/3.3 预览确认卡/3.4 失败诊断落地，PasteButton 真实点击授权链路待真机，踩坑 #48）；v0.10.3 本地源 900001（Phase C 收官：下载目录即本地源，ComicInfo 解析/自然排序/file:// 渲染/全局搜索集成/直接收藏全链路 PASS，LocalSource 注册式注入破循环依赖）；v0.10/v0.10.1：下载队列聚合卡重构（合并刷新 @Observed+@ObjectLink，组级/行级操作全回归，cc812e1）；P0 措辞红线（App 内清除「官方/推荐/内置」字样）+ 操作流压缩 2.1/2.3/2.6（书架卡片单击直达阅读器 / 收藏后自动返回 + 主次按钮收藏态切换 / 书架置顶续读卡 EventBus 即时刷新），模拟器全流程验证 PASS，踩坑 #43-#47（ForEach key 高频字段、overlay dump 盲区、@Builder 按值传参、增量 build 缓存吞改动、dumpLayout 混窗口）；v0.9.9 及更早：通用造源探针 CLI（tools/probe.js）、v0.9.8 两项根因修复、v0.9.7 评审九项整改、v0.9.6 安全加固三件套、v0.9.0-0.9.5 浏览页三子页重构 + 全源筛选 v2 + 玻璃拟态改版、v0.8 哔咔登录源（rcp 静态 DNS + 桥）*
+*最后更新：2026-12-10 · v0.10.5 检查更新 2.4 追更角标（书架头部「检查更新」入口 + LibraryUpdateService 全库串行章节同步，新章经「N 未读」accent badge 被动呈现，toast 汇总「检查完成：N 本有更新」/「已检查 N 本，暂无更新」，模拟器全项 PASS，后台定时刷新列为后续增强，踩坑 #49 uitest 长按注入不触发 bindMenu）；v0.10.4 首启引导 + 仓库粘贴检测（2.7 三屏引导模拟器全链路 PASS，AppFlagsStore 首启标记 + 设置页重看入口；3.1 剪贴板自动检测因 READ_PASTEBOARD 为 ACL 受限权限改 PasteButton 粘贴控件方案，3.2 probeRepo/3.3 预览确认卡/3.4 失败诊断落地，PasteButton 真实点击授权链路待真机，踩坑 #48）；v0.10.3 本地源 900001（Phase C 收官：下载目录即本地源，ComicInfo 解析/自然排序/file:// 渲染/全局搜索集成/直接收藏全链路 PASS，LocalSource 注册式注入破循环依赖）；v0.10/v0.10.1：下载队列聚合卡重构（合并刷新 @Observed+@ObjectLink，组级/行级操作全回归，cc812e1）；P0 措辞红线（App 内清除「官方/推荐/内置」字样）+ 操作流压缩 2.1/2.3/2.6（书架卡片单击直达阅读器 / 收藏后自动返回 + 主次按钮收藏态切换 / 书架置顶续读卡 EventBus 即时刷新），模拟器全流程验证 PASS，踩坑 #43-#47（ForEach key 高频字段、overlay dump 盲区、@Builder 按值传参、增量 build 缓存吞改动、dumpLayout 混窗口）；v0.9.9 及更早：通用造源探针 CLI（tools/probe.js）、v0.9.8 两项根因修复、v0.9.7 评审九项整改、v0.9.6 安全加固三件套、v0.9.0-0.9.5 浏览页三子页重构 + 全源筛选 v2 + 玻璃拟态改版、v0.8 哔咔登录源（rcp 静态 DNS + 桥）*

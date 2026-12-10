@@ -6,6 +6,7 @@
  *  - 卡片长按菜单：查看详情 / 移出书架（次要动作藏深）
  *  - 阅读器由书架直接压栈，返回即回书架（不经过详情页）
  *  - 未读角标：badge 显示「N 未读」（accent 底色），全部已读显示总章数
+ *  - 检查更新（2.4）：头部入口全库拉章节增量入库，新章经未读角标被动呈现
  *  - 空态「去探索」按钮经 EVENT_SWITCH_TAB 直达浏览页
  */
 
@@ -27,6 +28,7 @@ import { SkeletonBlock } from '../components/Skeleton';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
 import { SourceManager } from '../source/SourceManager';
 import { showToast } from '../common/Toast';
+import { LibraryUpdateService, LibraryUpdateSummary } from '../common/LibraryUpdateService';
 
 /** 新建分类输入弹窗 */
 @CustomDialog
@@ -105,6 +107,10 @@ export struct LibraryPage {
   @State recentTitle: string = '';
   @State recentChapterName: string = '';
   @State recentCoverUrl: string = '';
+  /** 检查更新（2.4）：进行中标记 + 进度计数（驱动头部按钮文案，防连点） */
+  @State updateRunning: boolean = false;
+  @State updateDone: number = 0;
+  @State updateTotal: number = 0;
   private dialogController: CustomDialogController = new CustomDialogController({
     builder: CategoryInputDialog({
       onConfirm: (name: string): void => {
@@ -216,6 +222,44 @@ export struct LibraryPage {
     this.currentCategoryId = id;
     this.loading = true;
     this.loadLibrary();
+  }
+
+  /**
+   * 全库检查更新（2.4）：串行拉全部收藏的章节列表增量入库，
+   * 未读角标随 EVENT_LIBRARY_CHANGED 刷新自然增加（被动呈现）；toast 汇总结果。
+   */
+  private startLibraryUpdate(): void {
+    if (this.updateRunning) {
+      return;
+    }
+    if (this.mangaList.length === 0) {
+      showToast(this.getUIContext(), '书架空空如也，先去收藏几本吧');
+      return;
+    }
+    this.updateRunning = true;
+    this.updateDone = 0;
+    this.updateTotal = this.mangaList.length;
+    LibraryUpdateService.updateLibrary((done: number, total: number): void => {
+      this.updateDone = done;
+      this.updateTotal = total;
+    })
+      .then((summary: LibraryUpdateSummary) => {
+        this.updateRunning = false;
+        if (summary.updated > 0) {
+          const names: string = summary.updatedTitles.join('、');
+          const suffix: string = summary.updated > summary.updatedTitles.length ? '等' : '';
+          showToast(this.getUIContext(), `检查完成：${summary.updated} 本有更新（${suffix}${names}）`);
+          LocalEventBus.emit(EVENT_LIBRARY_CHANGED);
+        } else if (summary.failed === summary.checked) {
+          showToast(this.getUIContext(), '检查失败，请检查网络后重试');
+        } else {
+          showToast(this.getUIContext(), `已检查 ${summary.checked} 本，暂无更新`);
+        }
+      })
+      .catch(() => {
+        this.updateRunning = false;
+        showToast(this.getUIContext(), '检查更新失败');
+      });
   }
 
   /** 长按菜单项：查看详情 / 移出书架（单击已直达续读，继续阅读不再是菜单项） */
@@ -410,6 +454,16 @@ export struct LibraryPage {
         .fontSize(26)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
+      Blank()
+      Text(this.updateRunning ? `检查中 ${this.updateDone}/${this.updateTotal}` : '检查更新')
+        .fontSize(13)
+        .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+        .borderRadius(14)
+        .backgroundColor($r('app.color.chip_bg'))
+        .fontColor(this.updateRunning ? $r('app.color.text_secondary') : $r('app.color.accent'))
+        .onClick(() => {
+          this.startLibraryUpdate();
+        })
     }
     .width('100%')
     .padding({ left: 20, right: 20, top: 16, bottom: 12 })
