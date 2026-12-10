@@ -368,7 +368,7 @@ struct PluginRepoPage {
             }, (repo: string) => repo)
 
             Row({ space: 8 }) {
-              TextInput({ placeholder: 'https://gitee.com/用户/mohen-plugins/raw/master/', text: this.urlInput })
+              TextInput({ placeholder: 'https://example.com/your-repo/raw/master/', text: this.urlInput })
                 .fontSize(13)
                 .height(40)
                 .layoutWeight(1)

@@ -551,6 +551,44 @@ export async function getHistory(): Promise<HistoryItem[]> {
   }
 }
 
+/** 书架「最近阅读」置顶卡（2.6）：最近阅读过的收藏漫画，无则 null */
+export async function getLatestFavoriteHistory(): Promise<HistoryItem | null> {
+  try {
+    const store = await Database.getInstance().getStore();
+    const rs = await store.querySql(
+      `SELECT h.id AS history_id, h.read_at, h.read_duration,
+         m.id AS manga_id, m.source_id, m.remote_title, m.remote_cover,
+         c.id AS chapter_id, c.remote_name
+       FROM history h
+       JOIN chapter c ON h.chapter_id = c.id
+       JOIN manga m ON h.manga_id = m.id
+       WHERE h.read_at IS NOT NULL AND m.user_favorite_at IS NOT NULL
+       ORDER BY h.read_at DESC
+       LIMIT 1`);
+    let item: HistoryItem | null = null;
+    try {
+      if (rs.goToNextRow()) {
+        const found: HistoryItem = new HistoryItem();
+        found.historyId = rsLong(rs, 'history_id');
+        found.readAt = rsLong(rs, 'read_at');
+        found.readDuration = rsLong(rs, 'read_duration');
+        found.mangaId = rsLong(rs, 'manga_id');
+        found.sourceId = rsLong(rs, 'source_id');
+        found.mangaTitle = rsString(rs, 'remote_title');
+        found.coverUrl = rsString(rs, 'remote_cover');
+        found.chapterId = rsLong(rs, 'chapter_id');
+        found.chapterName = rsString(rs, 'remote_name');
+        item = found;
+      }
+    } finally {
+      closeRs(rs);
+    }
+    return item;
+  } catch (e) {
+    throw dbWrap('getLatestFavoriteHistory', e);
+  }
+}
+
 // ==================== 阅读器相关 ====================
 
 export async function getChapterById(chapterId: number): Promise<Chapter | null> {

@@ -14,7 +14,7 @@ HarmonyOS（NEXT）原生**开放内容聚合阅读平台**：JS 插件源（网
 
 ## 插件仓库
 
-官方维护的插件库（持续从 [keiyoushi/extensions](https://github.com/keiyoushi/extensions) 移植可达源）：
+本应用不内置、不推荐任何图源仓库——所有图源由用户自行添加与管理。仓库格式（`index.json` 契约、目录结构）开放，任何人都可自建并分享；一个社区维护的插件库示例：
 
 ```
 https://gitee.com/constantine1/mohen-plugins

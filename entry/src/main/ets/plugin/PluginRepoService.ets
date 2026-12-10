@@ -3,7 +3,7 @@
  * 拉取仓库 index.json 并解析为严格模型；下载插件 .js 文件。
  * 索引格式（对齐 keiyoushi index.min.json 的裁剪版 + sha256）：
  * {
- *   "name": "墨痕官方插件库",
+ *   "name": "墨痕插件库",
  *   "plugins": [
  *     { "id": "mh1234", "name": "漫画1234", "version": 1, "lang": "zh",
  *       "file": "plugins/mh1234.js", "sha256": "<文件 SHA-256 hex>", "nsfw": false,

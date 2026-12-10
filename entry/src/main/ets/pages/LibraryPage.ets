@@ -1,24 +1,27 @@
 /**
  * 墨痕 Mohen - 书架页（收藏的漫画，按分类过滤）
  * 对应 Mihon 的 LibraryScreen（分类 tabs + 收藏网格）。
- * 操作流线（2026-12-09）：
- *  - 卡片长按菜单：继续阅读（直达阅读器）/ 查看详情 / 移出书架（免进详情页操作）
+ * 操作流线（2026-12-10 P0 压缩）：
+ *  - 卡片单击直达续读（第一个未读章节；全读完从头）——高频路径一步到位
+ *  - 卡片长按菜单：查看详情 / 移出书架（次要动作藏深）
+ *  - 阅读器由书架直接压栈，返回即回书架（不经过详情页）
  *  - 未读角标：badge 显示「N 未读」（accent 底色），全部已读显示总章数
  *  - 空态「去探索」按钮经 EVENT_SWITCH_TAB 直达浏览页
  */
 
-import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_LIBRARY_CHANGED, EVENT_SWITCH_TAB } from '../common/EventBus';
+import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_HISTORY_CHANGED, EVENT_LIBRARY_CHANGED, EVENT_SWITCH_TAB } from '../common/EventBus';
 import { ImageFetcher } from '../common/ImageFetcher';
 import {
   getCategories,
   getChaptersByMangaId,
   getFavoriteManga,
   getFirstUnreadChapter,
+  getLatestFavoriteHistory,
   getUnreadCounts,
   insertCategory,
   setMangaFavorite
 } from '../data/MangaRepository';
-import { Category, Chapter, Manga } from '../model/MangaModels';
+import { Category, Chapter, HistoryItem, Manga } from '../model/MangaModels';
 import { MangaCard } from '../components/MangaCard';
 import { SkeletonBlock } from '../components/Skeleton';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
@@ -95,6 +98,13 @@ export struct LibraryPage {
   @State coverFiles: Map<string, string> = new Map();
   /** 响应式网格列模板（sm 3 / md 6 / lg 8，随窗口尺寸切换） */
   @State gridColumns: string = '1fr 1fr 1fr';
+  /** 最近阅读置顶卡（2.6）：字段扁平化驱动精确刷新——@Builder 按值传参不随 @State 刷新，
+   * 对象整体替换时 if 分支不重建、内部节点停留旧值，必须拆成原语各自绑定 */
+  @State recentPresent: boolean = false;
+  @State recentMangaId: number = 0;
+  @State recentTitle: string = '';
+  @State recentChapterName: string = '';
+  @State recentCoverUrl: string = '';
   private dialogController: CustomDialogController = new CustomDialogController({
     builder: CategoryInputDialog({
       onConfirm: (name: string): void => {
@@ -106,9 +116,14 @@ export struct LibraryPage {
   });
   private libraryListener: () => void = (): void => {
     this.loadLibrary();
+    this.loadRecent();
   };
   private categoryListener: () => void = (): void => {
     this.loadCategories();
+  };
+  /** 读完一章/切章即刷新置顶卡 */
+  private historyListener: () => void = (): void => {
+    this.loadRecent();
   };
   private bpListener: BreakpointListener = (bp: AppBreakpoint): void => {
     this.gridColumns = BreakpointManager.get(this.getUIContext()).columnsFor(3, 6, 8);
@@ -117,14 +132,17 @@ export struct LibraryPage {
   aboutToAppear(): void {
     LocalEventBus.on(EVENT_LIBRARY_CHANGED, this.libraryListener);
     LocalEventBus.on(EVENT_CATEGORY_CHANGED, this.categoryListener);
+    LocalEventBus.on(EVENT_HISTORY_CHANGED, this.historyListener);
     BreakpointManager.get(this.getUIContext()).register(this.bpListener);
     this.loadCategories();
     this.loadLibrary();
+    this.loadRecent();
   }
 
   aboutToDisappear(): void {
     LocalEventBus.off(EVENT_LIBRARY_CHANGED, this.libraryListener);
     LocalEventBus.off(EVENT_CATEGORY_CHANGED, this.categoryListener);
+    LocalEventBus.off(EVENT_HISTORY_CHANGED, this.historyListener);
     BreakpointManager.get(this.getUIContext()).unregister(this.bpListener);
   }
 
@@ -158,6 +176,39 @@ export struct LibraryPage {
     }
   }
 
+  /** 最近阅读置顶卡数据（2.6）：无历史/未收藏则隐藏 */
+  private async loadRecent(): Promise<void> {
+    try {
+      const r: HistoryItem | null = await getLatestFavoriteHistory();
+      if (r === null) {
+        this.recentPresent = false;
+        this.recentMangaId = 0;
+        this.recentTitle = '';
+        this.recentChapterName = '';
+        this.recentCoverUrl = '';
+        return;
+      }
+      this.recentPresent = true;
+      this.recentMangaId = r.mangaId;
+      this.recentTitle = r.mangaTitle;
+      this.recentChapterName = r.chapterName;
+      this.recentCoverUrl = r.coverUrl;
+      if (r.coverUrl !== '' && !this.coverFiles.has(r.coverUrl)) {
+        const src = SourceManager.getSourceById(r.sourceId);
+        if (src !== null) {
+          ImageFetcher.fetchForSource(r.coverUrl, src)
+            .then((fileUri: string) => {
+              this.coverFiles.set(r.coverUrl, fileUri);
+            })
+            .catch(() => {
+            });
+        }
+      }
+    } catch (e) {
+      this.recentPresent = false;
+    }
+  }
+
   private selectCategory(id: number): void {
     if (this.currentCategoryId === id) {
       return;
@@ -167,15 +218,9 @@ export struct LibraryPage {
     this.loadLibrary();
   }
 
-  /** 长按菜单项：继续阅读 / 查看详情 / 移出书架 */
+  /** 长按菜单项：查看详情 / 移出书架（单击已直达续读，继续阅读不再是菜单项） */
   private menuItemsFor(m: Manga): MenuElement[] {
     const items: MenuElement[] = [
-      {
-        value: '继续阅读',
-        action: (): void => {
-          this.continueReading(m.id);
-        }
-      },
       {
         value: '查看详情',
         action: (): void => {
@@ -266,6 +311,9 @@ export struct LibraryPage {
     Column() {
       this.headerBuilder()
       this.categoryBarBuilder()
+      if (this.recentPresent) {
+        this.recentCardBuilder()
+      }
       if (this.loading) {
         this.skeletonBuilder()
       } else {
@@ -281,7 +329,7 @@ export struct LibraryPage {
                   badgeText: this.badgeTextOf(m),
                   badgeAccent: (this.unreadMap.get(m.id) ?? 0) > 0,
                   onCardClick: (): void => {
-                    this.navPathStack.pushPathByName('mangaDetail', m.id);
+                    this.continueReading(m.id);
                   }
                 })
               }
@@ -300,6 +348,50 @@ export struct LibraryPage {
     }
     .width('100%')
     .height('100%')
+  }
+
+  /** 最近阅读置顶卡（2.6）：无参 @Builder，节点直接绑定 @State 原语（按值传参不刷新的规避） */
+  @Builder
+  recentCardBuilder() {
+    Row({ space: 12 }) {
+      Image(this.coverFiles.get(this.recentCoverUrl) ?? this.recentCoverUrl)
+        .width(50)
+        .height(68)
+        .borderRadius(8)
+        .objectFit(ImageFit.Cover)
+        .backgroundColor($r('app.color.chip_bg'))
+      Column({ space: 4 }) {
+        Text(this.recentTitle)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(`最近阅读 · ${this.recentChapterName}`)
+          .fontSize(12)
+          .fontColor($r('app.color.text_secondary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Text('继续读')
+        .fontSize(12)
+        .fontColor($r('app.color.accent'))
+        .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+        .borderRadius(12)
+        .backgroundColor($r('app.color.chip_bg'))
+    }
+    .alignItems(VerticalAlign.Center)
+    .width('100%')
+    .padding(12)
+    .margin({ left: 16, right: 16, bottom: 12 })
+    .backgroundColor($r('app.color.surface_translucent'))
+    .borderRadius(16)
+    .border({ width: 0.5, color: $r('app.color.surface_border') })
+    .onClick(() => {
+      this.continueReading(this.recentMangaId);
+    })
   }
 
   /** badge：有未读 → 「N 未读」（accent 底）；无未读 → 总章数 */

@@ -801,6 +801,21 @@ entry/src/main/ets/
 
 **验证**：离线 fixture（woimh HTML：`.mh-item`×35 卡片 + `/book/mhN`×105 详情路由；doge/kanman JSON 结构）+ 实网抓取 woimh（200，51806B，分析一致）+ 查询串分页/注释污染/坏域名/未知选项四路径单测通过（exit code 正确）。
 
+### ✅ 已完成（2026-12-10，v0.10 下载队列聚合卡重构）
+- **架构**：按「进行中/已下载」分组的队列页——组头（封面 + 书名 + 章节数 + 进度 + 组级暂停/继续/取消）+ 可展开行级明细（就地走字）
+- **合并刷新**：@Observed 模型 + @ObjectLink 子组件就地变更，ForEach key 只含业务身份（`g-{mangaId}`/`dl-{id}`），彻底避开踩坑 #43 的销毁重建
+- **组级操作**：组级暂停一次生效（迭代停止调度而非逐项抢跑）、组级继续、组级取消弹窗（「取消下载/保留/全部取消」三态）、行级暂停/继续/删除弹窗
+- **回归全过**（模拟器 1280x2720）：活跃下载期组暂停/继续、展开明细、行内操作、取消弹窗、空队列态、已下载分组
+- 已提交 `cc812e1`（3 文件 +750/-251）
+
+### ✅ 已完成（2026-12-10，v0.10.1 P0 措辞红线 + 操作流压缩）
+按 NEXT-TASKS 2.1/2.3/2.6 执行，模拟器全流程验证通过：
+- **措辞红线（P0）**：README.md「官方维护的插件库」→「本应用不内置、不推荐任何图源仓库」声明；PluginRepoPage 占位符改 `https://example.com/your-repo/raw/master/`；PluginRepoService 注释去「官方」；DebugConsolePage「推荐」→「热门」（与 SourceBrowsePage 术语统一）。App 内已无「官方/推荐源/内置源/精选源」字样
+- **2.1 书架卡片直达**：单击卡片 → `continueReading()` 直达阅读器（实测单击进 3877 寻找救援 ✓，返回直回书架 ✓）；长按菜单收敛为「查看详情/移出书架」
+- **2.3 收藏自动返回**：详情页确认收藏（选分类）→ toast「已加入书架」+ 自动 pop 回上一页（实测：源浏览页进未收藏详情 → 加入书架 → 自动回源浏览页 ✓）；主次按钮按收藏态切换——未在架「加入书架」accent 主 / 已在架「开始阅读」accent 主 +「已在书架」次 ✓
+- **2.6 书架置顶续读卡**：`getLatestFavoriteHistory()`（history JOIN chapter JOIN manga，仅收藏 manga，read_at DESC LIMIT 1）+ EventBus（EVENT_HISTORY_CHANGED）驱动；置顶卡单击共用 continueReading 路径。实测：开 3875 → 返回书架 → 置顶卡即时变「3875 虫军覆灭」（事件刷新路径 ✓，冷启动查询 ✓）
+- **踩坑 #45**：置顶卡首版 `recentCardBuilder(this.recent)` 按值传参不刷新（@Builder 调用点固化），改为扁平 @State 原语 + 无参 @Builder 直读 `this.`（详见踩坑记录 #45）
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
 - **git 状态**：主仓 master HEAD=`6e1e8ad`（无 remote，工作区干净）；mohen-plugins HEAD=`f30e14b` **已推 Gitee**（bika v3 已发布，设备端已更新到 v3）
@@ -954,7 +969,9 @@ entry/src/main/ets/
 
      43. **ForEach key 含高频变化字段 = 每秒销毁重建组件 N 次，点击被静默吞掉**（2026-12-10，v0.10 队列页聚合卡）：把「进度/页数」这类每秒变化多次的字段编进 ForEach key，ArkUI 会把 key 变化视为「旧节点删除 + 新节点插入」——整卡（含子树全部按钮状态）**销毁重建 2-3 次/秒**，用户点击恰好落在重建窗口时事件直接丢失（实测组级「暂停」连点 2 次均无响应，hilog 无任何 handler 触达记录）；而反向操作——把 key 写得「太稳」（只含 length 等低频字段）——又会使 @State 数据变化时 key 不变、卡片不重渲染，状态冻结。**正解是 key 只含业务身份（`g-{mangaId}`），刷新走 @Observed + @ObjectLink 就地变更**：数据变化 → 对象身份不变 → 组件不重建、仅对应属性重渲染；增删走 key diff。两条铁律：① ForEach key 里禁止出现任何「随时间高频变化」的字段（进度/计数/时间戳）；② 需要高频就地刷新的列表，一开始就上 @Observed 模型 + @ObjectLink 子组件，不要靠 key 换代「假装」刷新。
 
-     44. **AlertDialog 等 overlay 不出现在 uitest dumpLayout 里（工具盲区），弹窗验证必须走截图**（2026-12-10，v0.10 队列页）：`uitest dumpLayout` 只 dump 页面组件树，AlertDialog/菜单等系统 overlay 层完全不可见——弹窗已弹出但布局树还是底层页面，据此判断「弹窗没弹出」会误诊。验证弹窗的正确姿势：`hdc shell snapshot_display -f ...` 截图 + 多模态识别（或 PIL 按钮色定位）确认标题/按钮文字，再回布局树验证弹窗关闭后的页面终态。
+     44. **AlertDialog 等 overlay 不出现在 uitest dumpLayout 里（工具盲区），弹窗验证必须走截图**（2026-12-10，v0.10 队列页）：`uitest dumpLayout` 只 dump 页面组件树，AlertDialog/菜单等系统 overlay 层完全不可见——弹窗已弹出但布局树还是底层页面，据此判断「弹窗没弹出」会误诊。验证弹窗的正确姿势：`hdc shell snapshot_display -f ...` 截图 + 多模态识别（或 PIL 按钮色定位）确认标题/按钮文字，再回布局树验证弹窗关闭后的页面终态。（2026-12-10 补充细化：盲区仅限**系统 AlertDialog**；bindSheet 半模态 sheet（如详情页收藏分类弹层）实测**可以**被 dumpLayout 抓到——「默认/新建/确认收藏」节点全在布局树里，可直接坐标点击，无需截图。）
+
+     45. **@Builder 按值传参是「快照」：@State 对象整体替换后，@Builder 内部 UI 不刷新**（2026-12-10，v0.10 书架置顶卡）：`recentCardBuilder(this.recent)` 的参数是**调用时刻的值拷贝**——`this.recent`（`HistoryItem | null`）整体换成新对象后，`build()` 里 `if (this.recent !== null)` 分支根本不重建（@Builder 不是响应式函数，外层 if 条件依赖的 @State 变了但 @Builder 调用点已固化），卡片内部 Text 停留在旧章节名（实测 DB 已有新记录、冷启动查询正确，唯独事件刷新路径不生效——`this.recent = r` 赋值语句对 UI 零效果）。根因是 V1 机制：**@Builder 传参走「值传递 + 调用点固化」，不是 @Component 子组件的引用观察**。正解二选一：① **扁平化**——把对象拆成多个 @State 原语（recentPresent/recentTitle/…），@Builder 改无参、内部直接绑 `this.xxx`，每个原语各自触发精确刷新（本轮采用）；② 抽成真正的 @Component 子组件 + @Prop/@ObjectLink。判别口诀：**@Builder 需要随 @State 刷新的内容，一律通过 `this.` 在 @Builder 体内直读，绝不走参数传入**；参数只用于「渲染时已定、不再变化」的静态数据。
 
 
 ## 8. 环境与构建
@@ -992,4 +1009,4 @@ devecocli run                # 构建+装机运行（需已配置签名与设备
 
 ---
 
-*最后更新：2026-12-09 · 通用造源探针 CLI（tools/probe.js，零依赖，十几个硬编码站点脚本收敛为一）；v0.9.8：用户评审两项根因修复（插件 id 分配持久化高水位防「删除后新装复用 id」串数据 / 备份恢复空库落地：章节进度 upsert 补占位行 + 补导读了没收藏的漫画 + syncChapters 冲突分支刷新 remote_order）；v0.9.7：用户代码评审九项整改（invoke 超时分级 25s/45s / 桥回传 await 化 / 图片重定向按跳基址 / meta.id 安装认领链 / 三死源文件删除 / probe 测试资产入 tools/ / 文档漂移修正 / 数据层 lint 清零 270 条 / 主仓推 Gitee 异地备份），模拟器回归 PASS；v0.9.6 安全加固三件套（DEVLOG 凭证全历史脱敏重写 / 沙箱 token 绑定 prefs+invoke / 插件分发 https 强制 + index.json SHA-256 安装校验）；v0.9.0-0.9.5 浏览页三子页重构、全源筛选系统（v2）、插件仓库一键更新、玻璃拟态 UI 改版；v0.8 哔咔(PicACG) 登录源（rcp 静态 DNS + httpPost/prefs 桥 + 源设置 UI）*
+*最后更新：2026-12-10 · v0.10/v0.10.1：下载队列聚合卡重构（合并刷新 @Observed+@ObjectLink，组级/行级操作全回归，cc812e1）；P0 措辞红线（App 内清除「官方/推荐/内置」字样）+ 操作流压缩 2.1/2.3/2.6（书架卡片单击直达阅读器 / 收藏后自动返回 + 主次按钮收藏态切换 / 书架置顶续读卡 EventBus 即时刷新），模拟器全流程验证 PASS，踩坑 #43-#45（ForEach key 高频字段、overlay dump 盲区、@Builder 按值传参）；v0.9.9 及更早：通用造源探针 CLI（tools/probe.js）、v0.9.8 两项根因修复、v0.9.7 评审九项整改、v0.9.6 安全加固三件套、v0.9.0-0.9.5 浏览页三子页重构 + 全源筛选 v2 + 玻璃拟态改版、v0.8 哔咔登录源（rcp 静态 DNS + 桥）*

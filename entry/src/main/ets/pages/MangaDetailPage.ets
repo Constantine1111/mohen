@@ -329,6 +329,9 @@ export struct MangaDetailPage {
       this.categoryPickerVisible = false;
       LocalEventBus.emit(EVENT_LIBRARY_CHANGED);
       LocalEventBus.emit(EVENT_CATEGORY_CHANGED);
+      /** P0 操作流压缩（2.3）：加入书架后自动返回上一页，不停留详情页 */
+      showToast(this.getUIContext(), '已加入书架');
+      this.pathStack.pop();
     } catch (e) {
       showToast(this.getUIContext(), '收藏失败');
     } finally {
@@ -722,11 +725,14 @@ export struct MangaDetailPage {
   @Builder
   actionBuilder() {
     Row({ space: 12 }) {
+      /** 主次按钮（2.3）：未在架 → 「加入书架」主按钮；已在架 → 「开始阅读」主按钮，双主禁止 */
       Button(this.favBtnLabel)
         .layoutWeight(1)
         .height(40)
         .fontSize(14)
         .buttonStyle(this.favBtnFavored ? ButtonStyleMode.NORMAL : ButtonStyleMode.EMPHASIZED)
+        .backgroundColor(this.favBtnFavored ? $r('app.color.chip_bg') : $r('app.color.accent'))
+        .fontColor(this.favBtnFavored ? $r('app.color.text_primary') : Color.White)
         .onClick(() => {
           this.toggleFavorite();
         })
@@ -735,8 +741,9 @@ export struct MangaDetailPage {
         .layoutWeight(1)
         .height(40)
         .fontSize(13)
-        .buttonStyle(ButtonStyleMode.EMPHASIZED)
-        .backgroundColor($r('app.color.accent'))
+        .buttonStyle(this.favBtnFavored ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL)
+        .backgroundColor(this.favBtnFavored ? $r('app.color.accent') : $r('app.color.chip_bg'))
+        .fontColor(this.favBtnFavored ? Color.White : $r('app.color.text_primary'))
         .onClick(() => {
           this.openChapter();
         })

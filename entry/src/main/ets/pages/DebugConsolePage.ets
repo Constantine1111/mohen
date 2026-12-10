@@ -1,6 +1,6 @@
 /**
  * 墨痕 Mohen - 插件调试器（NavDestination，经 router_map 注册，v0.6）
- * 对应 Legado 的书源调试器：选插件源 → 一键跑通 推荐/搜索→详情→章节→页面→图片
+ * 对应 Legado 的书源调试器：选插件源 → 一键跑通 热门/搜索→详情→章节→页面→图片
  * 全链路（或单步执行），实时日志台流式输出运行时埋点与插件 mochen.log。
  * 日志来源：JSRuntimeHub 埋点（invoke/http/挑战/错误）+ 插件 mochen.log，经 DebugLogHub 汇聚。
  * v0.9.2 新增「全部源自检」：逐源串行跑全链并出可截图汇总报告（发版巡检用）；
@@ -105,7 +105,7 @@ struct DebugConsolePage {
     this.running = true;
     const keyword: string = this.keyword.trim();
     DebugLogHub.log('I', 'check', `══ 全部源自检（${this.adapters.length} 源` +
-      (keyword === '' ? '，推荐链' : `，搜索「${keyword}」`) + '）══');
+      (keyword === '' ? '，热门链' : `，搜索「${keyword}」`) + '）══');
     const lines: string[] = [];
     let pass: number = 0;
     for (let i = 0; i < this.adapters.length; i++) {
@@ -124,7 +124,7 @@ struct DebugConsolePage {
     this.running = false;
   }
 
-  /** 单源自检全链：列表(推荐/搜索)→详情→章节→页面→首图，逐失败点抛错定位 */
+  /** 单源自检全链：列表(热门/搜索)→详情→章节→页面→首图，逐失败点抛错定位 */
   private async checkOne(src: JSPluginSourceAdapter, keyword: string): Promise<CheckResult> {
     const t0: number = Date.now();
     try {
@@ -166,7 +166,7 @@ struct DebugConsolePage {
     }
   }
 
-  /** 一键调试：搜索(有关键词)/推荐 → 详情 → 章节 → 页面 → 首图 */
+  /** 一键调试：搜索(有关键词)/热门 → 详情 → 章节 → 页面 → 首图 */
   private async runChain(): Promise<void> {
     if (this.running) {
       return;
@@ -178,7 +178,7 @@ struct DebugConsolePage {
     }
     this.running = true;
     DebugLogHub.log('I', 'dbg', `══ 一键调试 ${src.getName()}` +
-      (this.keyword !== '' ? ` 关键词「${this.keyword}」` : '（推荐列表）') + ' ══');
+      (this.keyword !== '' ? ` 关键词「${this.keyword}」` : '（热门列表）') + ' ══');
     try {
       // 1. 列表
       let page: MangasPage;
@@ -221,7 +221,7 @@ struct DebugConsolePage {
     }
   }
 
-  /** 单步：推荐/最新/搜索 → 记录 lastManga */
+  /** 单步：热门/最新/搜索 → 记录 lastManga */
   private async stepList(kind: string): Promise<void> {
     if (this.running) {
       return;
@@ -272,7 +272,7 @@ struct DebugConsolePage {
     const chapter: SChapter | null = this.lastChapter;
     if (kind === '详情' || kind === '章节') {
       if (manga === null) {
-        DebugLogHub.log('W', 'dbg', '先运行 推荐/最新/搜索 选中一部漫画');
+        DebugLogHub.log('W', 'dbg', '先运行 热门/最新/搜索 选中一部漫画');
         return;
       }
     } else if (chapter === null) {
@@ -332,7 +332,7 @@ struct DebugConsolePage {
 
         // 关键词 + 一键调试
         Row({ space: 8 }) {
-          TextInput({ placeholder: '搜索关键词（留空走推荐）', text: this.keyword })
+          TextInput({ placeholder: '搜索关键词（留空走热门）', text: this.keyword })
             .fontSize(14)
             .height(40)
             .layoutWeight(1)
@@ -355,7 +355,7 @@ struct DebugConsolePage {
 
         // 单步按钮
         Row({ space: 8 }) {
-          ForEach(['推荐', '最新', '搜索', '详情', '章节', '页面'], (label: string) => {
+          ForEach(['热门', '最新', '搜索', '详情', '章节', '页面'], (label: string) => {
              Text(label)
                .fontSize(13)
                .fontColor($r('app.color.text_primary'))
@@ -363,7 +363,7 @@ struct DebugConsolePage {
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
               .borderRadius(14)
               .onClick(() => {
-                if (label === '推荐' || label === '最新' || label === '搜索') {
+                if (label === '热门' || label === '最新' || label === '搜索') {
                   this.stepList(label);
                 } else {
                   this.stepNext(label);
