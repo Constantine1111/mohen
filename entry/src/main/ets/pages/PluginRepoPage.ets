@@ -2,6 +2,9 @@
  * 墨痕 Mohen - 插件仓库页（NavDestination，经 router_map 注册）
  * 对应 Mihon 的 ExtensionRepositoriesScreen / BrowseExtensionScreen：
  *  - 仓库地址增删（PluginRepoStore 持久化）
+ *  - 粘贴控件（PasteButton）一键读取剪贴板仓库链接（v0.10.4）：
+ *    系统安全控件点击即临时授权，无需 READ_PASTEBOARD（ACL 受限，第三方不可用）
+ *  - 添加前探测（probeRepo）→ 预览卡（名称/地址/插件数/校验数）确认才入库
  *  - 拉取各仓库 index.json（PluginRepoService）展示插件列表
  *  - 一键安装/更新：下载 .js → PluginManager.installFromRepo
  *    （同仓库同 id 原位更新；本地导入同名插件自动认领绑定，id 不变收藏不脱链）
@@ -10,7 +13,7 @@
  *    失败不中断（汇总 toast + statusText 明细），行级「更新」互斥复用 installingKey
  */
 
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { pageGlowColors } from '../components/Glass';
 import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { PluginManager } from '../plugin/PluginManager';
@@ -40,6 +43,10 @@ struct PluginRepoPage {
   @State pendingUpdates: number = 0;
   @State urlInput: string = '';
   @State statusText: string = '';
+  /** 添加仓库探测中（防连点） */
+  @State probing: boolean = false;
+  /** 探测成功待确认的仓库索引（预览确认卡；用户点「确认添加」才入库） */
+  @State pendingPreview: RepoIndex | null = null;
   private pathStack: NavPathStack = new NavPathStack();
 
   aboutToAppear(): void {
@@ -118,7 +125,12 @@ struct PluginRepoPage {
     this.refreshing = false;
   }
 
-  private addRepo(): void {
+  /** 添加仓库入口：粘贴控件读剪贴板（https 链接自动探测）或手动输入后点「添加」。
+   *  共用探测预览流程：probeRepo 成功 → pendingPreview 预览卡 → 用户确认才入库 */
+  private async addRepo(): Promise<void> {
+    if (this.probing) {
+      return;
+    }
     let url: string = this.urlInput.trim();
     if (url === '') {
       showToast(this.getUIContext(), '请输入仓库地址');
@@ -132,19 +144,89 @@ struct PluginRepoPage {
       showToast(this.getUIContext(), '仓库地址必须为 https');
       return;
     }
+    this.probeAndPreview(url);
+  }
+
+  /** 粘贴控件点击后：读剪贴板 → https 链接填入输入框并自动探测预览 */
+  private async pasteFromClipboard(): Promise<void> {
     try {
-      const added: boolean = PluginManager.addRepo(url);
-      this.repos = PluginManager.getRepos();
-      if (added) {
-        this.urlInput = '';
-        showToast(this.getUIContext(), '已添加，拉取中…');
-        this.refreshAll();
+      const data: pasteboard.PasteData = await pasteboard.getSystemPasteboard().getData();
+      const text: string = data.getPrimaryText();
+      if (typeof text !== 'string' || text.trim() === '') {
+        showToast(this.getUIContext(), '剪贴板为空');
+        return;
+      }
+      this.urlInput = text.trim();
+      if (this.urlInput.startsWith('https://')) {
+        this.probeAndPreview(this.urlInput);
+      } else if (!this.urlInput.startsWith('http://')) {
+        /** 非完整链接只填入输入框，不自动探测（可能只是半截文本） */
+        showToast(this.getUIContext(), '已粘贴，点「添加」探测');
       } else {
-        showToast(this.getUIContext(), '仓库已存在');
+        showToast(this.getUIContext(), '仓库地址必须为 https');
       }
     } catch (e) {
       const err = e as BusinessError;
-      showToast(this.getUIContext(), `添加失败: ${err.message ?? '未知错误'}`);
+      showToast(this.getUIContext(), `读取剪贴板失败: ${err.message ?? '未知错误'}`);
+    }
+  }
+
+  /** 探测仓库（验证过才给添加）：成功 → 预览卡；失败 → 具体原因 toast */
+  private async probeAndPreview(url: string): Promise<void> {
+    if (this.probing) {
+      return;
+    }
+    this.probing = true;
+    this.pendingPreview = null;
+    try {
+      this.pendingPreview = await PluginRepoService.probeRepo(url);
+    } catch (e) {
+      const err = e as BusinessError;
+      showToast(this.getUIContext(), `探测失败: ${err.message ?? '未知错误'}`);
+    } finally {
+      this.probing = false;
+    }
+  }
+
+  /** 预览卡：带 sha256 校验信息的插件数（客观事实，不评价不推荐） */
+  private previewVerifiedCount(): number {
+    const idx: RepoIndex | null = this.pendingPreview;
+    if (idx === null) {
+      return 0;
+    }
+    let n: number = 0;
+    for (const p of idx.plugins) {
+      if (p.sha256 !== '') {
+        n += 1;
+      }
+    }
+    return n;
+  }
+
+  /** 预览卡：仓库地址（去协议前缀，客观呈现 host + 路径） */
+  private previewUrlText(): string {
+    const idx: RepoIndex | null = this.pendingPreview;
+    if (idx === null) {
+      return '';
+    }
+    return idx.repoUrl.startsWith('https://') ? idx.repoUrl.substring(8) : idx.repoUrl;
+  }
+
+  /** 用户在预览卡点「确认添加」：此时才入库（写 registry） */
+  private confirmPendingRepo(): void {
+    const idx: RepoIndex | null = this.pendingPreview;
+    if (idx === null) {
+      return;
+    }
+    const added: boolean = PluginManager.addRepo(idx.repoUrl);
+    this.pendingPreview = null;
+    if (added) {
+      this.urlInput = '';
+      this.repos = PluginManager.getRepos();
+      showToast(this.getUIContext(), '已添加，拉取中…');
+      this.refreshAll();
+    } else {
+      showToast(this.getUIContext(), '仓库已存在');
     }
   }
 
@@ -377,16 +459,78 @@ struct PluginRepoPage {
                 .onChange((v: string) => {
                   this.urlInput = v;
                 })
-              Button('添加')
+              /** 粘贴控件（系统安全控件）：点击即临时授权读剪贴板（无需 ACL 权限） */
+              PasteButton({ icon: PasteIconStyle.LINES, text: PasteDescription.PASTE, buttonType: ButtonType.Capsule })
+                .height(40)
+                .padding({ left: 14, right: 14 })
+                .onClick((event: ClickEvent, result: PasteButtonOnClickResult) => {
+                  if (result === PasteButtonOnClickResult.SUCCESS) {
+                    this.pasteFromClipboard();
+                  }
+                })
+              Button(this.probing ? '探测中…' : '添加')
                 .fontSize(13)
                 .height(40)
                 .backgroundColor($r('app.color.accent'))
+                .enabled(!this.probing)
                 .onClick(() => {
                   this.addRepo();
                 })
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 10, bottom: 12 })
+
+            if (this.pendingPreview !== null) {
+              Column({ space: 8 }) {
+                Text('探测成功，确认添加？')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+                  .width('100%')
+                Text(this.pendingPreview.name)
+                  .fontSize(13)
+                  .fontColor($r('app.color.text_primary'))
+                  .width('100%')
+                Text(this.previewUrlText())
+                  .fontSize(12)
+                  .fontColor($r('app.color.text_secondary'))
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .width('100%')
+                Text(`含 ${this.pendingPreview.plugins.length} 个图源 · ${this.previewVerifiedCount()} 个带校验信息`)
+                  .fontSize(12)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width('100%')
+                Row({ space: 10 }) {
+                  Button('取消')
+                    .fontSize(13)
+                    .height(36)
+                    .layoutWeight(1)
+                    .backgroundColor($r('app.color.chip_bg'))
+                    .fontColor($r('app.color.text_primary'))
+                    .onClick(() => {
+                      this.pendingPreview = null;
+                    })
+                  Button('确认添加')
+                    .fontSize(13)
+                    .height(36)
+                    .layoutWeight(1)
+                    .backgroundColor($r('app.color.accent'))
+                    .fontColor(Color.White)
+                    .onClick(() => {
+                      this.confirmPendingRepo();
+                    })
+                }
+                .width('100%')
+                .margin({ top: 4 })
+              }
+              .width('100%')
+              .padding(14)
+              .margin({ bottom: 12 })
+              .backgroundColor($r('app.color.surface_translucent'))
+              .borderRadius(16)
+              .border({ width: 0.5, color: $r('app.color.accent_soft') })
+            }
 
             // 仓库插件列表
             ForEach(this.indexes, (index: RepoIndex) => {

@@ -12,6 +12,8 @@ export const EVENT_DOWNLOAD_CHANGED: string = 'download_changed';
 export const EVENT_DEBUG_LOG: string = 'debug_log';
 /** 请求主框架切换 Dock tab（如书架空态「去探索」直达浏览页） */
 export const EVENT_SWITCH_TAB: string = 'switch_tab';
+/** 请求主框架打开新手引导（设置页「关于」重看入口） */
+export const EVENT_SHOW_ONBOARDING: string = 'show_onboarding';
 
 export class LocalEventBus {
   private static listeners: Map<string, Array<() => void>> =

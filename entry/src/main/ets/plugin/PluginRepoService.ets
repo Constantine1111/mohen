@@ -59,6 +59,21 @@ interface IndexCandidate {
 }
 
 export class PluginRepoService {
+  /** 探测仓库（不写入 registry）：trim + 自动补 https；明文 http 拒绝。
+   *  剪贴板智能检测 / 手动输入 / 将来二维码入口共用此方法，保证行为一致（3.2）。
+   *  失败抛具体原因（404 / 解析失败 / plugins 非数组等，见 3.4）。 */
+  public static async probeRepo(url: string): Promise<RepoIndex> {
+    const trimmed: string = url.trim();
+    if (trimmed === '') {
+      throw new Error('地址为空');
+    }
+    if (trimmed.startsWith('http://')) {
+      throw new Error('仓库地址必须为 https（明文通道可被篡改）');
+    }
+    const withProto: string = trimmed.startsWith('https://') ? trimmed : `https://${trimmed}`;
+    return await PluginRepoService.fetchIndex(withProto);
+  }
+
   /** 拉取并解析仓库索引；候选地址按序探测，全部失败抛最后一个错误。
    *  安全：仓库地址必须 https——明文通道下 index 与插件均可被中间人替换。 */
   public static async fetchIndex(repoUrl: string): Promise<RepoIndex> {
@@ -76,7 +91,13 @@ export class PluginRepoService {
         const raw: string = await HttpHelper.getString(candidate.indexUrl, {
           'User-Agent': 'Mohen/0.7 (HarmonyOS)'
         });
-        const index: RepoIndex = PluginRepoService.parseIndex(repoUrl, raw);
+        let index: RepoIndex;
+        try {
+          index = PluginRepoService.parseIndex(repoUrl, raw);
+        } catch (pe) {
+          /** 3.4 失败诊断：解析错误带上下文（JSON 坏 / plugins 非数组） */
+          throw new Error(`索引解析失败: ${(pe as Error).message}`);
+        }
         index.baseUrl = candidate.baseUrl;
         for (const p of index.plugins) {
           p.baseUrl = candidate.baseUrl;

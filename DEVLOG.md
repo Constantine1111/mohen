@@ -833,6 +833,21 @@ entry/src/main/ets/
 - **模拟器验收（下载产物即测试数据，hdc 无法访问应用沙箱，手工放置改为契约同构的已有下载产物）**：探索页「其他语言」组出现「本地漫画」✓；浏览页列出 downloads 全部 3 部作品（武炼巅峰/我的微信连三界/我的微信连三界 (2)）✓；详情页 ComicInfo 作者「噼咔噼, PIKAPI噼咔噼运营」+简介解析 ✓、9 章 ✓；打开 3876 赌命 69 页全 `file:// READY` 零网络渲染 ✓；续读进度独立记录（读 3876 后续读自动变 3875）✓；本地源内搜索过滤（「微信」→2 部）✓；全局搜索含本地源组（1 结果）+ 结果卡片直接收藏「✓ 已在书架」✓；书架显示本地条目（8 未读 badge）✓
 - **踩坑 #46/#47**：增量 build 缓存吞掉 BrowsePage 已提交改动（重新 build 恢复）；uitest dumpLayout dump 全部窗口（web 内容混前置，应用节点要 grep）
 
+### ✅ 已完成（2026-12-10，v0.10.4 首启引导 2.7 + 仓库粘贴检测 3.1/3.2/3.3/3.4，PasteButton 授权链路待真机）
+- **2.7 首启新手引导（模拟器全链路 PASS）**：
+  - `common/AppFlagsStore.ets`（新建）：filesDir/app_flags.json `{"firstLaunchDone":true}`，isFirstLaunchDone/setFirstLaunchDone（沿用 PluginRepoStore 的 fileIo JSON 模式，项目无 Preferences 依赖）
+  - `pages/OnboardingPage.ets`（新建）：三屏 Swiper——📚「从添加第一个图源开始 · 你添加什么，就读什么」/ 🔗「添加图源仓库 · 复制链接后到『我的 · 图源管理』粘贴，一键添加」/ 📖「找书 → 加入书架 → 单击继续读」；跳过常驻右上（跳过 = 看完）；圆点指示器 200ms 动画；无「官方/推荐」字样、无预置地址（措辞红线 P0 同源）
+  - 集成：Index Navigation 外层 Stack 顶层覆盖（不进路由栈、不被 NavDestination 覆盖）；aboutToAppear 首启判断；设置页「关于墨痕」弹层加「查看新手引导」重看入口（EventBus `EVENT_SHOW_ONBOARDING`）
+  - 验收 PASS：首启三屏全渲染 ✓；「下一步」×2 →「开始使用」回书架 ✓；force-stop 冷启不再显示（firstLaunchDone 生效）✓；设置 → 关于 →「查看新手引导」重现引导 ✓
+- **3.1 剪贴板检测：方案 A（启动自动检测）受系统权限模型阻断，改粘贴控件方案**：
+  - 方案 A 曾完整实现（Index 冷启 getData() → probeRepo → GlassModal 预览确认、clipboardDeclined 会话级防骚扰、三入口共用探测），模拟器实测不弹预览 → 排查确认根因：**`ohos.permission.READ_PASTEBOARD`（API 12+）是 ACL 受限权限**——module.json5 声明后直接安装失败（`install failed due to grant request permissions failed`），第三方应用不可申请，调试自动签名不支持该 ACL（踩坑 #48）；未声明权限时 getData() 静默 reject，表象「检测代码在但永不触发」
+  - 合规替代：**PasteButton 系统安全控件**（用户点击即临时授权读剪贴板，无需任何权限声明）；Index 自动检测代码整体移除，module.json5/string.json 权限声明回滚（不在提交内）
+  - `PluginRepoPage`：输入框右侧「粘贴」PasteButton → 点击读剪贴板 → `https://` 链接自动填入输入框并探测预览；非完整文本只填入 + toast 提示手动点「添加」；`http://` 拒绝
+- **3.2 probeRepo 独立 API + 3.3 预览确认 + 3.4 失败诊断**：
+  - `PluginRepoService.probeRepo(url)`：trim + 无协议补 https、明文 http 拒绝、fetchIndex 解析错误包「索引解析失败：」上下文——粘贴/手动输入/将来二维码入口共用
+  - `addRepo` 改「先探测后确认」：探测成功 → **页内预览卡**（「探测成功，确认添加？」+ 名称 + 去协议地址 +「含 N 个图源 · M 个带校验信息」+ 取消/确认添加）→ 用户点「确认添加」才入库；探测失败 toast 具体原因；probing 状态防连点（按钮「探测中…」）；重复仓库不重复提示（repos indexOf 查重）
+- **验收状态（模拟器全项 PASS，2026-12-10）**：首启引导全链路 PASS（见上）；PasteButton 渲染 ✓（dump「粘贴」[712,744][992,884]）；手动输入 → 添加 → 探测 → 预览卡渲染 ✓（「探测成功，确认添加？」「含 10 个图源 · 10 个带校验信息」+ 取消/确认添加）；预览卡「取消」→ 不入库 ✓、「确认添加」→ 入库 + 插件列表拉取 ✓、测试后删除恢复原状 ✓；3.4 坏地址 → toast「探测失败: HTTP 404 for …/index.json」（具体状态码 + 完整 URL，无预览卡不入库）✓；**仅余真机项**：PasteButton 真实触摸 → SUCCESS 授权 → 读剪贴板 → 自动探测全链路（uitest 注入点击疑似被安全控件拒绝，SUCCESS 回调未触发）
+
 ### 📌 当前工作状态快照（2026-12-08，IDE 重启前存档）
 
 - **v0.9.1 已全部完成并真机验证 PASS**：哔咔封面 + 章节页图出图（用户确认）；rcp 两个真机坑已修（细节见 v0.9.1 节）
@@ -987,13 +1002,15 @@ entry/src/main/ets/
 
      43. **ForEach key 含高频变化字段 = 每秒销毁重建组件 N 次，点击被静默吞掉**（2026-12-10，v0.10 队列页聚合卡）：把「进度/页数」这类每秒变化多次的字段编进 ForEach key，ArkUI 会把 key 变化视为「旧节点删除 + 新节点插入」——整卡（含子树全部按钮状态）**销毁重建 2-3 次/秒**，用户点击恰好落在重建窗口时事件直接丢失（实测组级「暂停」连点 2 次均无响应，hilog 无任何 handler 触达记录）；而反向操作——把 key 写得「太稳」（只含 length 等低频字段）——又会使 @State 数据变化时 key 不变、卡片不重渲染，状态冻结。**正解是 key 只含业务身份（`g-{mangaId}`），刷新走 @Observed + @ObjectLink 就地变更**：数据变化 → 对象身份不变 → 组件不重建、仅对应属性重渲染；增删走 key diff。两条铁律：① ForEach key 里禁止出现任何「随时间高频变化」的字段（进度/计数/时间戳）；② 需要高频就地刷新的列表，一开始就上 @Observed 模型 + @ObjectLink 子组件，不要靠 key 换代「假装」刷新。
 
-     44. **AlertDialog 等 overlay 不出现在 uitest dumpLayout 里（工具盲区），弹窗验证必须走截图**（2026-12-10，v0.10 队列页）：`uitest dumpLayout` 只 dump 页面组件树，AlertDialog/菜单等系统 overlay 层完全不可见——弹窗已弹出但布局树还是底层页面，据此判断「弹窗没弹出」会误诊。验证弹窗的正确姿势：`hdc shell snapshot_display -f ...` 截图 + 多模态识别（或 PIL 按钮色定位）确认标题/按钮文字，再回布局树验证弹窗关闭后的页面终态。（2026-12-10 补充细化：盲区仅限**系统 AlertDialog**；bindSheet 半模态 sheet（如详情页收藏分类弹层）实测**可以**被 dumpLayout 抓到——「默认/新建/确认收藏」节点全在布局树里，可直接坐标点击，无需截图。）
+      44. **AlertDialog 等 overlay 不出现在 uitest dumpLayout 里（工具盲区），弹窗验证必须走截图**（2026-12-10，v0.10 队列页）：`uitest dumpLayout` 只 dump 页面组件树，AlertDialog/菜单等系统 overlay 层完全不可见——弹窗已弹出但布局树还是底层页面，据此判断「弹窗没弹出」会误诊。验证弹窗的正确姿势：`hdc shell snapshot_display -f ...` 截图 + 多模态识别（或 PIL 按钮色定位）确认标题/按钮文字，再回布局树验证弹窗关闭后的页面终态。（2026-12-10 补充细化：盲区仅限**系统 AlertDialog**；bindSheet 半模态 sheet（如详情页收藏分类弹层）实测**可以**被 dumpLayout 抓到——「默认/新建/确认收藏」节点全在布局树里，可直接坐标点击，无需截图。**系统 toast 也实测可 dump**（v0.10.4 「探测失败: HTTP 404 …」toast 节点在布局树里 [91,2227][1188,2454]），只是时序窗口窄（弹出时机依赖前置网络请求耗时 + 显示仅 ~2.5s），dump 太早没弹、太晚已消失——抓 toast 要按「前置操作完成时刻 + 0.5~2s」掐点。）
 
       45. **@Builder 按值传参是「快照」：@State 对象整体替换后，@Builder 内部 UI 不刷新**（2026-12-10，v0.10 书架置顶卡）：`recentCardBuilder(this.recent)` 的参数是**调用时刻的值拷贝**——`this.recent`（`HistoryItem | null`）整体换成新对象后，`build()` 里 `if (this.recent !== null)` 分支根本不重建（@Builder 不是响应式函数，外层 if 条件依赖的 @State 变了但 @Builder 调用点已固化），卡片内部 Text 停留在旧章节名（实测 DB 已有新记录、冷启动查询正确，唯独事件刷新路径不生效——`this.recent = r` 赋值语句对 UI 零效果）。根因是 V1 机制：**@Builder 传参走「值传递 + 调用点固化」，不是 @Component 子组件的引用观察**。正解二选一：① **扁平化**——把对象拆成多个 @State 原语（recentPresent/recentTitle/…），@Builder 改无参、内部直接绑 `this.xxx`，每个原语各自触发精确刷新（本轮采用）；② 抽成真正的 @Component 子组件 + @Prop/@ObjectLink。判别口诀：**@Builder 需要随 @State 刷新的内容，一律通过 `this.` 在 @Builder 体内直读，绝不走参数传入**；参数只用于「渲染时已定、不再变化」的静态数据。
 
       46. **增量 build 缓存吞掉已提交的页面改动：部署产物比源码旧**（2026-12-10，v0.10.3 验收）：全局搜索入口卡（f2f5ca0 已提交、源码在、此前验收过）在 Phase C 部署后从探索页消失——源码 git diff 干净、路由/代码全在，唯独运行时不渲染；同一 hap 里 Phase C 新文件（LocalSource）却正常出现，极具迷惑性。`devecocli build`（增量）SUCCESS + Smoke PASS 都不能证明产物含最新源码。教训：① **「已验收功能回归消失」且源码无改动时，第一反应是产物陈旧而非代码 bug**——直接重新 build + 部署对照（本轮 30 秒恢复）；② 跨批次验收（中间隔多次 build/部署）时，上一批已验收的入口性 UI 当作 smoke 断言点（本轮若有「入口卡存在」断言，Phase C 部署当场就能发现产物问题，而不是验收全局搜索回归时才撞上）；③ 涉及多文件联动的新功能，部署后先验证「新功能入口可见」再走深链路。
 
       47. **uitest dumpLayout dump 的是全部窗口，plugin runtime 的 Web 内容会混在输出前部**（2026-12-10，v0.10.3 验收）：应用启动后 plugin runtime.html（隐藏 Web 实例，包子漫画站点 DOM）先出现在 dump 前部（`about:blank` / `logo 包子漫畫` 等节点），应用原生节点在后面——`Get-Content -First N` 只看前 N 行会误判「当前是网页/页面不对」，实际原生 UI 节点全在（书架/探索 tab 的节点一个不少，连非激活 TabContent 的隐藏节点都会 dump 出来）。教训：① **dump 后按文本 grep 应用节点（作品名/按钮文字），不要按行号顺序看**；② Tabs 非激活 TabContent 的节点也在树里（不可见但存在），坐标点击会落在激活 tab 的实际内容上——**用「激活 tab 特有文本」锚定当前页**再定坐标（本轮两次误诊：一次把书架网格当探索页，一次把 Web DOM 当应用页面）。
+
+      48. **`ohos.permission.READ_PASTEBOARD` 是 ACL 受限权限：声明即安装失败，剪贴板读取只能走 PasteButton 安全控件**（2026-12-10，v0.10.4）：设计「启动自动检测剪贴板仓库链接」时给 getData() 补权限——module.json5 声明 READ_PASTEBOARD（reason/usedScene 配齐后过编译）**安装直接失败**（`install failed due to grant request permissions failed`）：该权限 API 12+ 属受限开放（需 AGC 平台申请 ACL + Profile），第三方应用拿不到，DevEco 自动签名不支持。两条排障线索：① 未声明权限时 getData() **静默 reject**（catch 后拿空串），表象「检测代码在但永不触发」，与逻辑 bug 极易混淆——剪贴板类「代码无错但不生效」先查权限模型再查逻辑；② 曾怀疑 aboutToAppear 时机太早（窗口未显示系统拒绝读剪贴板）并把检测挪到 onPageShow——无效，权限缺失才是根因，时机不是。合规替代：**PasteButton 系统安全控件**（`开发指南/安全/程序访问控制/使用安全控件/使用粘贴控件`），onClick 第二参数 `PasteButtonOnClickResult.SUCCESS` 时临时授权（持续到灭屏/切后台），无需任何权限声明。另注：安全控件疑似校验点击真实性——uitest 注入点击不触发 SUCCESS 回调（待真机确认），安全控件交互只能真实触摸验证。
 
 
 ## 8. 环境与构建
@@ -1031,4 +1048,4 @@ devecocli run                # 构建+装机运行（需已配置签名与设备
 
 ---
 
-*最后更新：2026-12-10 · v0.10.3 本地源 900001（Phase C 收官：下载目录即本地源，ComicInfo 解析/自然排序/file:// 渲染/全局搜索集成/直接收藏全链路 PASS，LocalSource 注册式注入破循环依赖）；v0.10/v0.10.1：下载队列聚合卡重构（合并刷新 @Observed+@ObjectLink，组级/行级操作全回归，cc812e1）；P0 措辞红线（App 内清除「官方/推荐/内置」字样）+ 操作流压缩 2.1/2.3/2.6（书架卡片单击直达阅读器 / 收藏后自动返回 + 主次按钮收藏态切换 / 书架置顶续读卡 EventBus 即时刷新），模拟器全流程验证 PASS，踩坑 #43-#47（ForEach key 高频字段、overlay dump 盲区、@Builder 按值传参、增量 build 缓存吞改动、dumpLayout 混窗口）；v0.9.9 及更早：通用造源探针 CLI（tools/probe.js）、v0.9.8 两项根因修复、v0.9.7 评审九项整改、v0.9.6 安全加固三件套、v0.9.0-0.9.5 浏览页三子页重构 + 全源筛选 v2 + 玻璃拟态改版、v0.8 哔咔登录源（rcp 静态 DNS + 桥）*
+*最后更新：2026-12-10 · v0.10.4 首启引导 + 仓库粘贴检测（2.7 三屏引导模拟器全链路 PASS，AppFlagsStore 首启标记 + 设置页重看入口；3.1 剪贴板自动检测因 READ_PASTEBOARD 为 ACL 受限权限改 PasteButton 粘贴控件方案，3.2 probeRepo/3.3 预览确认卡/3.4 失败诊断落地，PasteButton 真实点击授权链路待真机，踩坑 #48）；v0.10.3 本地源 900001（Phase C 收官：下载目录即本地源，ComicInfo 解析/自然排序/file:// 渲染/全局搜索集成/直接收藏全链路 PASS，LocalSource 注册式注入破循环依赖）；v0.10/v0.10.1：下载队列聚合卡重构（合并刷新 @Observed+@ObjectLink，组级/行级操作全回归，cc812e1）；P0 措辞红线（App 内清除「官方/推荐/内置」字样）+ 操作流压缩 2.1/2.3/2.6（书架卡片单击直达阅读器 / 收藏后自动返回 + 主次按钮收藏态切换 / 书架置顶续读卡 EventBus 即时刷新），模拟器全流程验证 PASS，踩坑 #43-#47（ForEach key 高频字段、overlay dump 盲区、@Builder 按值传参、增量 build 缓存吞改动、dumpLayout 混窗口）；v0.9.9 及更早：通用造源探针 CLI（tools/probe.js）、v0.9.8 两项根因修复、v0.9.7 评审九项整改、v0.9.6 安全加固三件套、v0.9.0-0.9.5 浏览页三子页重构 + 全源筛选 v2 + 玻璃拟态改版、v0.8 哔咔登录源（rcp 静态 DNS + 桥）*

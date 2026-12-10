@@ -8,6 +8,7 @@ import { BackupService } from '../common/BackupService';
 import { SourceManager } from '../source/SourceManager';
 import { showToast } from '../common/Toast';
 import { GlassModal } from '../components/Glass';
+import { LocalEventBus, EVENT_SHOW_ONBOARDING } from '../common/EventBus';
 
 interface SettingEntry {
   title: string;
@@ -344,6 +345,18 @@ export struct SettingsPage {
         Text('灵感来源：Mihon / Legado（Apache-2.0）')
           .fontSize(13)
           .fontColor($r('app.color.text_secondary'))
+
+        Button('查看新手引导')
+          .height(38)
+          .fontSize(14)
+          .width('100%')
+          .backgroundColor($r('app.color.chip_bg'))
+          .fontColor($r('app.color.text_primary'))
+          .margin({ top: 6 })
+          .onClick(() => {
+            this.aboutVisible = false;
+            LocalEventBus.emit(EVENT_SHOW_ONBOARDING);
+          })
 
         Button('关闭')
           .height(38)
