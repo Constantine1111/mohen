@@ -111,6 +111,8 @@ export struct LibraryPage {
   @State updateRunning: boolean = false;
   @State updateDone: number = 0;
   @State updateTotal: number = 0;
+  /** 加载代际：快速切分类时旧异步未完成即被新请求取代，过期响应不得回写状态（防频闪/防串数据） */
+  private loadGen: number = 0;
   private dialogController: CustomDialogController = new CustomDialogController({
     builder: CategoryInputDialog({
       onConfirm: (name: string): void => {
@@ -171,14 +173,27 @@ export struct LibraryPage {
   }
 
   async loadLibrary(): Promise<void> {
+    const gen: number = ++this.loadGen;
     try {
-      this.mangaList = await getFavoriteManga(this.currentCategoryId);
-      this.unreadMap = await getUnreadCounts();
+      const list: Manga[] = await getFavoriteManga(this.currentCategoryId);
+      if (gen !== this.loadGen) {
+        return;
+      }
+      this.mangaList = list;
+      const unread: Map<number, number> = await getUnreadCounts();
+      if (gen !== this.loadGen) {
+        return;
+      }
+      this.unreadMap = unread;
       this.resolveCovers();
     } catch (e) {
-      this.mangaList = [];
+      if (gen === this.loadGen) {
+        this.mangaList = [];
+      }
     } finally {
-      this.loading = false;
+      if (gen === this.loadGen) {
+        this.loading = false;
+      }
     }
   }
 
@@ -220,7 +235,8 @@ export struct LibraryPage {
       return;
     }
     this.currentCategoryId = id;
-    this.loading = true;
+    // 不置 loading：本地 DB 查询极快，骨架屏整格替换 + 网格 250ms 淡入会造成快速切换频闪；
+    // 保留当前网格，数据到达即换（gen 防护过期响应）
     this.loadLibrary();
   }
 
