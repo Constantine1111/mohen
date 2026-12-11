@@ -21,6 +21,11 @@
 /build-profile.json5
 # 造源探针 CLI 抓取产物（临时 fixture / 报告）
 /tools/probe/out/
+# 本地状态文档（当前进度真相源，含坐标/测试数据，不入库）
+/STATUS.md
+# IDE 本地状态与崩溃日志
+/.deveco/
+hs_err_pid*.log
 
 # OS junk
 Thumbs.db
