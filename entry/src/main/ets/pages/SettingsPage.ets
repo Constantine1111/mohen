@@ -21,7 +21,6 @@ export struct SettingsPage {
   @State versionName: string = '';
   @State sourceCount: number = 0;
   @State readerMode: string = 'webtoon';
-  @State readerSettingsVisible: boolean = false;
   @State aboutVisible: boolean = false;
   @State backupVisible: boolean = false;
   @State backupBusy: boolean = false;
@@ -82,9 +81,6 @@ export struct SettingsPage {
       .height('100%')
       .constraintSize({ maxWidth: 720 })
 
-      if (this.readerSettingsVisible) {
-        this.readerSettingsBuilder()
-      }
       if (this.backupVisible) {
         this.backupBuilder()
       }
@@ -107,12 +103,47 @@ export struct SettingsPage {
           this.navPathStack.pushPathByName('sourceManage', '');
         })
 
-        this.settingRowBuilder({
-          title: '阅读器设置',
-          subtitle: ''
-        }, (): void => {
-          this.readerSettingsVisible = true;
-        }, true)
+        /** 默认阅读模式：一行式卡片——左标题右紧凑 Select，省去「点开弹窗再下拉」一跳且压扁卡片高度 */
+        Row({ space: 12 }) {
+          Text('阅读器设置')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+            .layoutWeight(1)
+          Select([
+            { value: '纵向滚动' },
+            { value: '横向翻页' },
+            { value: '垂直翻页' }
+          ])
+            .selected(this.readerModeIndex(this.readerMode))
+            .value(this.readerModeLabel(this.readerMode))
+            .controlSize(ControlSize.SMALL)
+            .font({ size: 13 })
+            .fontColor($r('app.color.text_primary'))
+            .width(150)
+            .onSelect((index: number) => {
+              if (index === 1) {
+                this.setReaderMode('paged');
+              } else if (index === 2) {
+                this.setReaderMode('vertical');
+              } else {
+                this.setReaderMode('webtoon');
+              }
+            })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.surface_translucent'))
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+        .borderRadius(16)
+        .border({ width: 0.5, color: $r('app.color.surface_border') })
+        .shadow({
+          radius: 10,
+          color: $r('app.color.shadow_soft'),
+          offsetX: 0,
+          offsetY: 4
+        })
+        .padding({ left: 14, right: 14, top: 10, bottom: 10 })
 
         this.settingRowBuilder({ title: '外观主题', subtitle: '跟随系统' }, (): void => {
           this.showWipToast();
@@ -145,19 +176,14 @@ export struct SettingsPage {
   }
 
   @Builder
-  settingRowBuilder(entry: SettingEntry, onTap: () => void, modeSubtitle: boolean = false) {
+  settingRowBuilder(entry: SettingEntry, onTap: () => void) {
     Row() {
       Column({ space: 3 }) {
         Text(entry.title)
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
-        /** modeSubtitle=true 时直接引用 @State readerMode（@Builder 参数按值传递不响应状态变化） */
-        if (modeSubtitle) {
-          Text(`默认模式：${this.readerModeLabel(this.readerMode)}`)
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-        } else if (entry.subtitle !== '') {
+        if (entry.subtitle !== '') {
           Text(entry.subtitle)
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
@@ -185,60 +211,6 @@ export struct SettingsPage {
     .onClick(() => {
       onTap();
     })
-  }
-
-  /** 阅读器默认设置弹层 */
-  @Builder
-  readerSettingsBuilder() {
-    GlassModal({
-      onClose: (): void => {
-        this.readerSettingsVisible = false;
-      }
-    }) {
-      Column({ space: 14 }) {
-        Text('阅读器设置')
-          .fontSize(17)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
-          .alignSelf(ItemAlign.Start)
-
-        Text('默认阅读模式')
-          .fontSize(13)
-          .fontColor($r('app.color.text_secondary'))
-          .alignSelf(ItemAlign.Start)
-
-        Select([
-          { value: '纵向滚动' },
-          { value: '横向翻页' },
-          { value: '垂直翻页' }
-        ])
-          .selected(this.readerModeIndex(this.readerMode))
-          .value(this.readerModeLabel(this.readerMode))
-          .font({ size: 14 })
-          .fontColor($r('app.color.text_primary'))
-          .width('100%')
-          .onSelect((index: number) => {
-            if (index === 1) {
-              this.setReaderMode('paged');
-            } else if (index === 2) {
-              this.setReaderMode('vertical');
-            } else {
-              this.setReaderMode('webtoon');
-            }
-          })
-
-        Button('完成')
-          .height(38)
-          .fontSize(14)
-          .width('100%')
-          .backgroundColor($r('app.color.chip_bg'))
-          .fontColor($r('app.color.text_primary'))
-          .onClick(() => {
-            this.readerSettingsVisible = false;
-          })
-      }
-      .width('100%')
-    }
   }
 
   /** 备份/恢复弹层 */
