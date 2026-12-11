@@ -21,6 +21,7 @@
  */
 
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { display, window } from '@kit.ArkUI';
@@ -112,8 +113,16 @@ export struct ReaderScreen {
   }
 
   private async setWindowOrientation(o: window.Orientation): Promise<void> {
+    /** 2in1 无方向概念，跳过（setPreferredOrientation 对 2in1 不可用） */
+    if (deviceInfo.deviceType === '2in1') {
+      return;
+    }
     try {
-      const win: window.Window = await window.getLastWindow(getContext(this));
+      const ctx: Context | undefined = this.getUIContext().getHostContext();
+      if (ctx === undefined) {
+        return;
+      }
+      const win: window.Window = await window.getLastWindow(ctx);
       await win.setPreferredOrientation(o);
     } catch (e) {
       hilog.warn(0x0000, 'MohenReader', `setPreferredOrientation(${o}) failed`);
@@ -381,7 +390,12 @@ export struct ReaderScreen {
    */
   private onReaderTap(event: ClickEvent): void {
     if (this.readerMode === 'paged') {
-      const widthVp: number = px2vp(display.getDefaultDisplaySync().width);
+      let widthVp: number = 0;
+      try {
+        widthVp = this.getUIContext().px2vp(display.getDefaultDisplaySync().width);
+      } catch (e) {
+        return;
+      }
       const x: number = event.windowX;
       if (x < widthVp / 3) {
         if (this.currentPageIndex > 0) {

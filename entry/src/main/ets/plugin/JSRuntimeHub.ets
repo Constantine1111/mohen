@@ -298,7 +298,12 @@ export class JSRuntimeHub {
     if (controller === null || !JSRuntimeHub.webReady) {
       throw new Error('JS 运行时未就绪');
     }
-    await controller.runJavaScript(script);
+    try {
+      await controller.runJavaScript(script);
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`脚本提交失败: ${err.message}`);
+    }
   }
 
   /** mochenBridge.onResult 入口（桥回调，仅 JSRuntimeHub 体系内使用） */
@@ -472,7 +477,13 @@ export class JSRuntimeHub {
     };
     const reqCfg: rcp.Configuration = { dns: dnsCfg, transfer: transfer };
     const sessionCfg: rcp.SessionConfiguration = { requestConfiguration: reqCfg };
-    const session: rcp.Session = rcp.createSession(sessionCfg);
+    let session: rcp.Session;
+    try {
+      session = rcp.createSession(sessionCfg);
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`rcp 会话创建失败: ${err.message}`);
+    }
     JSRuntimeHub.rcpSessions.set(key, session);
     DebugLogHub.log('I', 'http', `rcp 会话建立 ${key}`);
     return session;
@@ -596,7 +607,13 @@ export class JSRuntimeHub {
     if (cached !== undefined) {
       return cached;
     }
-    const session: rcp.Session = rcp.createSession();
+    let session: rcp.Session;
+    try {
+      session = rcp.createSession();
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`图片 rcp 会话创建失败: ${err.message}`);
+    }
     JSRuntimeHub.imageRcpSessions.set(key, session);
     DebugLogHub.log('I', 'http', `图片 rcp 会话建立 ${key}`);
     return session;

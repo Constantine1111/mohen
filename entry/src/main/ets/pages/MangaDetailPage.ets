@@ -436,7 +436,7 @@ export struct MangaDetailPage {
     }
     const state: string = task.state;
     if (state === DownloadState.DONE) {
-      AlertDialog.show({
+      this.getUIContext().showAlertDialog({
         title: '删除下载',
         message: `仅删除已下载的文件，收藏与阅读进度保留。\n${c.name}`,
         primaryButton: {
@@ -461,7 +461,7 @@ export struct MangaDetailPage {
       return;
     }
     if (state === DownloadState.QUEUED || state === DownloadState.DOWNLOADING) {
-      AlertDialog.show({
+      this.getUIContext().showAlertDialog({
         title: '取消下载',
         message: `停止下载并清除已下载的临时文件。\n${c.name}`,
         primaryButton: {

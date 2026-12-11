@@ -114,12 +114,17 @@ export class ImageFetcher {
     } else {
       buf = await ImageFetcher.downloadViaHttp(url, headers);
     }
-    const fd: number = fileIo.openSync(filePath,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC).fd;
     try {
-      fileIo.writeSync(fd, buf);
-    } finally {
-      fileIo.closeSync(fd);
+      const fd: number = fileIo.openSync(filePath,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC).fd;
+      try {
+        fileIo.writeSync(fd, buf);
+      } finally {
+        fileIo.closeSync(fd);
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`image cache write failed: ${err.message}`);
     }
     return `file://${filePath}`;
   }
@@ -144,6 +149,9 @@ export class ImageFetcher {
         throw new Error(`image unexpected body type for ${url}`);
       }
       return resp.result;
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`image download failed: ${err.message} url=${url}`);
     } finally {
       req.destroy();
     }

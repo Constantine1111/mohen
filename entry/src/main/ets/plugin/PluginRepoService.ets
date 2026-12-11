@@ -134,15 +134,20 @@ export class PluginRepoService {
 
   /** 文本 SHA-256（UTF-8 编码 → 小写 hex） */
   public static async sha256Hex(data: string): Promise<string> {
-    const md: cryptoFramework.Md = cryptoFramework.createMd('SHA256');
-    const bytes: Uint8Array = new Uint8Array(buffer.from(data, 'utf-8').buffer);
-    await md.update({ data: bytes });
-    const digest: cryptoFramework.DataBlob = await md.digest();
-    let hex: string = '';
-    for (let i: number = 0; i < digest.data.length; i++) {
-      hex += (digest.data[i] & 0xff).toString(16).padStart(2, '0');
+    try {
+      const md: cryptoFramework.Md = cryptoFramework.createMd('SHA256');
+      const bytes: Uint8Array = new Uint8Array(buffer.from(data, 'utf-8').buffer);
+      await md.update({ data: bytes });
+      const digest: cryptoFramework.DataBlob = await md.digest();
+      let hex: string = '';
+      for (let i: number = 0; i < digest.data.length; i++) {
+        hex += (digest.data[i] & 0xff).toString(16).padStart(2, '0');
+      }
+      return hex;
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`sha256 计算失败: ${err.message}`);
     }
-    return hex;
   }
 
   /**

@@ -395,7 +395,13 @@ export class DownloadManager {
       `${DownloadManager.padSeq(chapter.order)} ${DownloadManager.sanitizeDirName(chapter.name)}`;
     const finalAbs: string = `${mangaDirAbs}/${chapterDirName}`;
     DownloadManager.removeDirIfExists(finalAbs);
-    fileIo.renameSync(tmpAbs, finalAbs);
+    try {
+      fileIo.renameSync(tmpAbs, finalAbs);
+    } catch (e) {
+      /** rename 失败 = 章节落盘失败，上抛由 pumpLoop 标记 FAILED */
+      const err = e as BusinessError;
+      throw new Error(`rename chapter dir failed: ${err.message}`);
+    }
     await finishDownloadRecord(fresh.id, `${task.mangaDir}/${chapterDirName}`);
     LocalEventBus.emit(EVENT_DOWNLOAD_CHANGED);
     hilog.info(DOMAIN, TAG,
@@ -762,12 +768,18 @@ export class DownloadManager {
   }
 
   private static writeBufferFile(path: string, buf: ArrayBuffer): void {
-    const fd: number = fileIo.openSync(path,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC).fd;
     try {
-      fileIo.writeSync(fd, buf);
-    } finally {
-      fileIo.closeSync(fd);
+      const fd: number = fileIo.openSync(path,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC).fd;
+      try {
+        fileIo.writeSync(fd, buf);
+      } finally {
+        fileIo.closeSync(fd);
+      }
+    } catch (e) {
+      /** 调用方（封面 best-effort）语义即失败不阻断 */
+      const err = e as BusinessError;
+      hilog.warn(DOMAIN, TAG, `writeBufferFile ${path} failed: ${err.message}`);
     }
   }
 

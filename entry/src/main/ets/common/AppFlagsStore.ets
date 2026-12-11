@@ -15,10 +15,10 @@ export class AppFlagsStore {
   /** 首启引导是否已看过（跳过 = 看完 = true）；文件缺失/损坏一律 false（重看无害） */
   public static isFirstLaunchDone(ctx: common.Context): boolean {
     const path: string = AppFlagsStore.pathOf(ctx);
-    if (!fileIo.accessSync(path)) {
-      return false;
-    }
     try {
+      if (!fileIo.accessSync(path)) {
+        return false;
+      }
       const raw: string = fileIo.readTextSync(path);
       const doc: Record<string, Object> = JSON.parse(raw) as Record<string, Object>;
       return doc['firstLaunchDone'] === true;
@@ -30,12 +30,16 @@ export class AppFlagsStore {
   public static setFirstLaunchDone(ctx: common.Context): void {
     const path: string = AppFlagsStore.pathOf(ctx);
     const doc: Record<string, boolean> = { 'firstLaunchDone': true };
-    const f: fileIo.File = fileIo.openSync(
-      path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
     try {
-      fileIo.writeSync(f.fd, JSON.stringify(doc));
-    } finally {
-      fileIo.closeSync(f);
+      const f: fileIo.File = fileIo.openSync(
+        path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(f.fd, JSON.stringify(doc));
+      } finally {
+        fileIo.closeSync(f);
+      }
+    } catch (e) {
+      // 写失败不致命：下次首启重看引导，无害
     }
   }
 }

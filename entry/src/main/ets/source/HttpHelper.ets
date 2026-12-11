@@ -36,8 +36,10 @@ export class HttpHelper {
     let resp: http.HttpResponse | null = null;
     let lastErr: BusinessError | null = null;
     for (let attempt = 0; attempt <= HTTP_MAX_RETRY; attempt++) {
+      /** 请求句柄即用即毁（原 requestOnce 内联：request 调用点在 catch 内获异常处理） */
+      const req: http.HttpRequest = http.createHttp();
       try {
-        resp = await HttpHelper.requestOnce(url, options);
+        resp = await req.request(url, options);
         lastErr = null;
         break;
       } catch (e) {
@@ -47,6 +49,8 @@ export class HttpHelper {
         if (attempt < HTTP_MAX_RETRY) {
           await HttpHelper.delay(HTTP_RETRY_BASE_MS * (attempt + 1));
         }
+      } finally {
+        req.destroy();
       }
     }
     if (lastErr !== null) {
@@ -65,16 +69,6 @@ export class HttpHelper {
     }
     hilog.error(0x0000, HTTP_TAG, `unexpected body type url=${url}`);
     throw new Error(`Unexpected response body type for ${url}`);
-  }
-
-  /** 单次请求，请求句柄即用即毁 */
-  private static async requestOnce(url: string, options: http.HttpRequestOptions): Promise<http.HttpResponse> {
-    const req: http.HttpRequest = http.createHttp();
-    try {
-      return await req.request(url, options);
-    } finally {
-      req.destroy();
-    }
   }
 
   private static delay(ms: number): Promise<void> {

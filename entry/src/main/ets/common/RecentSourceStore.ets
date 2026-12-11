@@ -18,8 +18,12 @@ export class RecentSourceStore {
 
   private static pathOf(ctx: common.Context): string {
     const dir: string = `${ctx.filesDir}/ui`;
-    if (!fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true);
+    try {
+      if (!fileIo.accessSync(dir)) {
+        fileIo.mkdirSync(dir, true);
+      }
+    } catch (e) {
+      // 目录已存在或创建失败由调用方读写兜底
     }
     return `${dir}/recent_sources.json`;
   }
@@ -31,8 +35,8 @@ export class RecentSourceStore {
     }
     const path: string = RecentSourceStore.pathOf(ctx);
     let ids: number[] = [];
-    if (fileIo.accessSync(path)) {
-      try {
+    try {
+      if (fileIo.accessSync(path)) {
         const raw: string = fileIo.readTextSync(path);
         const parsed: Object = JSON.parse(raw) as Object;
         if (Array.isArray(parsed)) {
@@ -43,11 +47,11 @@ export class RecentSourceStore {
             }
           }
         }
-      } catch (e) {
-        const err = e as BusinessError;
-        console.error(`recent sources read failed: ${err.message}`);
-        ids = [];
       }
+    } catch (e) {
+      const err = e as BusinessError;
+      console.error(`recent sources read failed: ${err.message}`);
+      ids = [];
     }
     RecentSourceStore.cache = ids;
     return ids.slice();
@@ -64,12 +68,17 @@ export class RecentSourceStore {
     RecentSourceStore.cache = ids;
     const path: string = RecentSourceStore.pathOf(ctx);
     const raw: string = JSON.stringify(ids);
-    const f: fileIo.File = fileIo.openSync(
-      path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
     try {
-      fileIo.writeSync(f.fd, raw);
-    } finally {
-      fileIo.closeSync(f);
+      const f: fileIo.File = fileIo.openSync(
+        path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(f.fd, raw);
+      } finally {
+        fileIo.closeSync(f);
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      console.error(`recent sources write failed: ${err.message}`);
     }
   }
 }

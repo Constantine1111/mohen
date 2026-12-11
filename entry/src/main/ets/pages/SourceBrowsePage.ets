@@ -163,10 +163,12 @@ struct SourceBrowsePage {
       return;
     }
     this.sourceName = this.source.getName();
-    const ctx = getContext(this) as common.Context;
-    try {
-      RecentSourceStore.push(ctx, this.sourceId);
-    } catch (e) {
+    const ctx: common.Context | undefined = this.getUIContext().getHostContext();
+    if (ctx !== undefined) {
+      try {
+        RecentSourceStore.push(ctx, this.sourceId);
+      } catch (e) {
+      }
     }
     this.loadFilterDefs();
     this.resetAndLoad();

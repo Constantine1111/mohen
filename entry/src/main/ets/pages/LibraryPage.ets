@@ -303,7 +303,7 @@ export struct LibraryPage {
 
   /** 移出书架确认（长按菜单入口，免进详情页） */
   private confirmRemoveFavorite(m: Manga): void {
-    AlertDialog.show({
+    this.getUIContext().showAlertDialog({
       title: '移出书架',
       message: `确定把《${m.title}》移出书架吗？阅读历史保留。`,
       primaryButton: {

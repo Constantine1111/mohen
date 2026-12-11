@@ -62,10 +62,12 @@ export struct BrowsePage {
     const enabled: CatalogueSource[] = all.filter((s: CatalogueSource): boolean =>
       !disabled.has(s.getId()));
     let recentIds: number[] = [];
-    try {
-      const ctx = getContext(this) as common.Context;
-      recentIds = RecentSourceStore.load(ctx);
-    } catch (e) {
+    const ctx: common.Context | undefined = this.getUIContext().getHostContext();
+    if (ctx !== undefined) {
+      try {
+        recentIds = RecentSourceStore.load(ctx);
+      } catch (e) {
+      }
     }
     this.groups = this.buildGroups(enabled, recentIds);
   }
@@ -146,7 +148,7 @@ export struct BrowsePage {
 
   /** 删除导入插件（确认后） */
   private confirmRemove(id: number, name: string): void {
-    AlertDialog.show({
+    this.getUIContext().showAlertDialog({
       title: '删除插件',
       message: `确定删除「${name}」吗？相关收藏与进度记录保留。`,
       primaryButton: {

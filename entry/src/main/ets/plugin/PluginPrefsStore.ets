@@ -19,8 +19,12 @@ export class PluginPrefsStore {
 
   private static prefsDir(ctx: common.Context): string {
     const dir: string = `${ctx.filesDir}/plugin/prefs`;
-    if (!fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true);
+    try {
+      if (!fileIo.accessSync(dir)) {
+        fileIo.mkdirSync(dir, true);
+      }
+    } catch (e) {
+      // 目录已存在或创建失败由调用方读写兜底
     }
     return dir;
   }
@@ -43,8 +47,8 @@ export class PluginPrefsStore {
     }
     const path: string = PluginPrefsStore.pathOf(ctx, pluginKey);
     const record: Record<string, PrefsValue> = {};
-    if (fileIo.accessSync(path)) {
-      try {
+    try {
+      if (fileIo.accessSync(path)) {
         const raw: string = fileIo.readTextSync(path);
         const parsed: Record<string, Object> = JSON.parse(raw) as Record<string, Object>;
         const keys: string[] = Object.keys(parsed);
@@ -54,10 +58,10 @@ export class PluginPrefsStore {
             record[key] = v;
           }
         }
-      } catch (e) {
-        const err = e as BusinessError;
-        console.error(`prefs read failed (${pluginKey}): ${err.message}`);
       }
+    } catch (e) {
+      const err = e as BusinessError;
+      console.error(`prefs read failed (${pluginKey}): ${err.message}`);
     }
     PluginPrefsStore.cache.set(pluginKey, record);
     return record;
@@ -66,12 +70,17 @@ export class PluginPrefsStore {
   private static save(ctx: common.Context, pluginKey: string, record: Record<string, PrefsValue>): void {
     const path: string = PluginPrefsStore.pathOf(ctx, pluginKey);
     const raw: string = JSON.stringify(record);
-    const f: fileIo.File = fileIo.openSync(
-      path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
     try {
-      fileIo.writeSync(f.fd, raw);
-    } finally {
-      fileIo.closeSync(f);
+      const f: fileIo.File = fileIo.openSync(
+        path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(f.fd, raw);
+      } finally {
+        fileIo.closeSync(f);
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`偏好写入失败 (${pluginKey}): ${err.message}`);
     }
   }
 

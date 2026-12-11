@@ -47,8 +47,12 @@ export class ImportedPluginStore {
   /** 插件目录（不存在则创建） */
   private static pluginDir(ctx: common.Context): string {
     const dir: string = `${ctx.filesDir}/plugin`;
-    if (!fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true);
+    try {
+      if (!fileIo.accessSync(dir)) {
+        fileIo.mkdirSync(dir, true);
+      }
+    } catch (e) {
+      // 目录已存在或创建失败由调用方读写兜底
     }
     return dir;
   }
@@ -69,10 +73,10 @@ export class ImportedPluginStore {
    */
   public static loadIdHighWater(ctx: common.Context): number {
     const path: string = ImportedPluginStore.highWaterPath(ctx);
-    if (!fileIo.accessSync(path)) {
-      return 0;
-    }
     try {
+      if (!fileIo.accessSync(path)) {
+        return 0;
+      }
       const raw: string = fileIo.readTextSync(path);
       const obj: Record<string, Object> = JSON.parse(raw) as Record<string, Object>;
       const v: Object | undefined = obj['value'];
@@ -88,22 +92,27 @@ export class ImportedPluginStore {
     const obj: IdHighWaterFile = new IdHighWaterFile();
     obj.value = value;
     const raw: string = JSON.stringify(obj);
-    const f: fileIo.File = fileIo.openSync(
-      path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
     try {
-      fileIo.writeSync(f.fd, raw);
-    } finally {
-      fileIo.closeSync(f);
+      const f: fileIo.File = fileIo.openSync(
+        path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(f.fd, raw);
+      } finally {
+        fileIo.closeSync(f);
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`高水位写入失败: ${err.message}`);
     }
   }
 
   /** 读取导入记录；损坏/缺失返回空表（不抛错，应用可启动） */
   public static loadRecords(ctx: common.Context): ImportedPluginRecord[] {
     const path: string = ImportedPluginStore.registryPath(ctx);
-    if (!fileIo.accessSync(path)) {
-      return [];
-    }
     try {
+      if (!fileIo.accessSync(path)) {
+        return [];
+      }
       const raw: string = fileIo.readTextSync(path);
       const arr: object[] = JSON.parse(raw) as object[];
       const out: ImportedPluginRecord[] = [];
@@ -140,12 +149,17 @@ export class ImportedPluginStore {
   public static saveRecords(ctx: common.Context, records: ImportedPluginRecord[]): void {
     const path: string = ImportedPluginStore.registryPath(ctx);
     const raw: string = JSON.stringify(records);
-    const f: fileIo.File = fileIo.openSync(
-      path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
     try {
-      fileIo.writeSync(f.fd, raw);
-    } finally {
-      fileIo.closeSync(f);
+      const f: fileIo.File = fileIo.openSync(
+        path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(f.fd, raw);
+      } finally {
+        fileIo.closeSync(f);
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`导入记录写入失败: ${err.message}`);
     }
   }
 
@@ -155,12 +169,17 @@ export class ImportedPluginStore {
     const safe: string = ImportedPluginStore.sanitizeName(fileName);
     const stored: string = `${id}_${safe}`;
     const path: string = `${dir}/${stored}`;
-    const f: fileIo.File = fileIo.openSync(
-      path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
     try {
-      fileIo.writeSync(f.fd, code);
-    } finally {
-      fileIo.closeSync(f);
+      const f: fileIo.File = fileIo.openSync(
+        path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(f.fd, code);
+      } finally {
+        fileIo.closeSync(f);
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`插件脚本写入失败: ${err.message}`);
     }
     return stored;
   }
@@ -168,27 +187,46 @@ export class ImportedPluginStore {
   /** 读取插件脚本内容 */
   public static readCode(ctx: common.Context, file: string): string {
     const path: string = `${ImportedPluginStore.pluginDir(ctx)}/${file}`;
-    return fileIo.readTextSync(path);
+    try {
+      return fileIo.readTextSync(path);
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`插件脚本读取失败: ${err.message}`);
+    }
   }
 
   /** 删除插件脚本文件（不存在则忽略） */
   public static deleteCode(ctx: common.Context, file: string): void {
     const path: string = `${ImportedPluginStore.pluginDir(ctx)}/${file}`;
-    if (fileIo.accessSync(path)) {
-      fileIo.unlinkSync(path);
+    try {
+      if (fileIo.accessSync(path)) {
+        fileIo.unlinkSync(path);
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      console.error(`delete plugin code failed: ${err.message}`);
     }
   }
 
   /** 经 picker URI 读取文本（fd 方式，兼容 docs URI） */
   public static readTextFromUri(uri: string): string {
-    const f: fileIo.File = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
     try {
-      const stat: fileIo.Stat = fileIo.statSync(f.fd);
-      const buf: ArrayBuffer = new ArrayBuffer(stat.size);
-      fileIo.readSync(f.fd, buf);
-      return util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(buf));
-    } finally {
-      fileIo.closeSync(f);
+      const f: fileIo.File = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
+      try {
+        const stat: fileIo.Stat = fileIo.statSync(f.fd);
+        const buf: ArrayBuffer = new ArrayBuffer(stat.size);
+        fileIo.readSync(f.fd, buf);
+        return util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(buf));
+      } finally {
+        try {
+          fileIo.closeSync(f);
+        } catch (e) {
+          // close 失败无需恢复（fd 随进程释放）
+        }
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      throw new Error(`读取插件文件失败: ${err.message}`);
     }
   }
 

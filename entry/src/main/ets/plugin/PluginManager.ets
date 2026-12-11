@@ -487,7 +487,13 @@ export class PluginManager {
     }
     let code: string;
     if (entry.bundled) {
-      const raw: Uint8Array = await ctx.resourceManager.getRawFileContent(entry.file);
+      let raw: Uint8Array;
+      try {
+        raw = await ctx.resourceManager.getRawFileContent(entry.file);
+      } catch (e) {
+        const err = e as BusinessError;
+        throw new Error(`read bundled plugin ${entry.file} failed: ${err.message}`);
+      }
       code = util.TextDecoder.create('utf-8').decodeToString(raw);
     } else {
       code = ImportedPluginStore.readCode(ctx, entry.file);

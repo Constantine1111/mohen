@@ -64,8 +64,12 @@ export struct SourcePrefsSheet {
       this.fields = fields;
       this.values = values;
       const disp: display.Display = display.getDefaultDisplaySync();
-      this.prefsScrollMaxVp = Math.floor(px2vp(disp.height) * 0.55);
+      this.prefsScrollMaxVp = Math.floor(this.getUIContext().px2vp(disp.height) * 0.55);
       this.open = true;
+    } catch (e) {
+      showToast(this.getUIContext(), '加载源设置失败');
+      this.targetId = -1;
+      return;
     } finally {
       this.loading = false;
     }

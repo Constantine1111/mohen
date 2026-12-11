@@ -231,7 +231,7 @@ struct PluginRepoPage {
   }
 
   private confirmRemoveRepo(repo: string): void {
-    AlertDialog.show({
+    this.getUIContext().showAlertDialog({
       title: '删除仓库',
       message: `确定移除仓库地址吗？已安装的插件保留。\n${repo}`,
       primaryButton: {

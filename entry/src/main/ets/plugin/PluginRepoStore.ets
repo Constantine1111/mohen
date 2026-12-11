@@ -13,8 +13,12 @@ import { BusinessError } from '@kit.BasicServicesKit';
 export class PluginRepoStore {
   private static pathOf(ctx: common.Context): string {
     const dir: string = `${ctx.filesDir}/plugin`;
-    if (!fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true);
+    try {
+      if (!fileIo.accessSync(dir)) {
+        fileIo.mkdirSync(dir, true);
+      }
+    } catch (e) {
+      // 目录已存在或创建失败由调用方读写兜底
     }
     return `${dir}/repos.json`;
   }
@@ -22,10 +26,10 @@ export class PluginRepoStore {
   /** 读取仓库地址列表；损坏/缺失返回空表（不抛错） */
   public static loadRepos(ctx: common.Context): string[] {
     const path: string = PluginRepoStore.pathOf(ctx);
-    if (!fileIo.accessSync(path)) {
-      return [];
-    }
     try {
+      if (!fileIo.accessSync(path)) {
+        return [];
+      }
       const raw: string = fileIo.readTextSync(path);
       const arr: Object[] = JSON.parse(raw) as Object[];
       const out: string[] = [];
@@ -48,12 +52,17 @@ export class PluginRepoStore {
   public static saveRepos(ctx: common.Context, repos: string[]): void {
     const path: string = PluginRepoStore.pathOf(ctx);
     const raw: string = JSON.stringify(repos);
-    const f: fileIo.File = fileIo.openSync(
-      path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
     try {
-      fileIo.writeSync(f.fd, raw);
-    } finally {
-      fileIo.closeSync(f);
+      const f: fileIo.File = fileIo.openSync(
+        path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(f.fd, raw);
+      } finally {
+        fileIo.closeSync(f);
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      console.error(`repos write failed: ${err.message}`);
     }
   }
 

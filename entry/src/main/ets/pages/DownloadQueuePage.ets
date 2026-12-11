@@ -156,7 +156,7 @@ struct GroupChapterRow {
 
   /** 取消确认（queued/downloading/paused/failed 均可取消；删行 + 删 tmp） */
   private confirmCancel(): void {
-    AlertDialog.show({
+    this.getUIContext().showAlertDialog({
       title: '取消下载',
       message: `停止下载并清除已下载的临时文件。\n${rowTitleOf(this.item)}`,
       primaryButton: {
@@ -327,7 +327,7 @@ struct ActiveGroupCard {
 
   /** 组级取消确认：取消该作品全部未完成任务 */
   private confirmCancelGroup(): void {
-    AlertDialog.show({
+    this.getUIContext().showAlertDialog({
       title: '取消下载',
       message: `取消「${this.group.mangaTitle}」的 ${this.group.chapters.length} 个下载任务并删除临时文件。`,
       primaryButton: {
@@ -460,7 +460,7 @@ struct DownloadedGroupCard {
 
   /** 删除已下载确认（只删文件，收藏/进度保留） */
   private confirmDelete(it: DownloadQueueItem): void {
-    AlertDialog.show({
+    this.getUIContext().showAlertDialog({
       title: '删除下载',
       message: `仅删除已下载的文件，收藏与阅读进度保留。\n${rowTitleOf(it)}`,
       primaryButton: {

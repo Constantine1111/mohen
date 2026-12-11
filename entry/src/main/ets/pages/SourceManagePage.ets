@@ -92,7 +92,7 @@ struct SourceManagePage {
 
   /** 删除导入插件（确认后） */
   private confirmRemove(id: number, name: string): void {
-    AlertDialog.show({
+    this.getUIContext().showAlertDialog({
       title: '删除插件',
       message: `确定删除「${name}」吗？相关收藏与进度记录保留。`,
       primaryButton: {
