@@ -61,6 +61,17 @@ export struct SettingsPage {
     return '纵向滚动';
   }
 
+  /** 阅读模式 ↔ Select 下拉索引 */
+  private readerModeIndex(mode: string): number {
+    if (mode === 'paged') {
+      return 1;
+    }
+    if (mode === 'vertical') {
+      return 2;
+    }
+    return 0;
+  }
+
   build() {
     Stack() {
       Column() {
@@ -98,10 +109,10 @@ export struct SettingsPage {
 
         this.settingRowBuilder({
           title: '阅读器设置',
-          subtitle: `默认模式：${this.readerModeLabel(this.readerMode)}`
+          subtitle: ''
         }, (): void => {
           this.readerSettingsVisible = true;
-        })
+        }, true)
 
         this.settingRowBuilder({ title: '外观主题', subtitle: '跟随系统' }, (): void => {
           this.showWipToast();
@@ -134,14 +145,19 @@ export struct SettingsPage {
   }
 
   @Builder
-  settingRowBuilder(entry: SettingEntry, onTap: () => void) {
+  settingRowBuilder(entry: SettingEntry, onTap: () => void, modeSubtitle: boolean = false) {
     Row() {
       Column({ space: 3 }) {
         Text(entry.title)
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
-        if (entry.subtitle !== '') {
+        /** modeSubtitle=true 时直接引用 @State readerMode（@Builder 参数按值传递不响应状态变化） */
+        if (modeSubtitle) {
+          Text(`默认模式：${this.readerModeLabel(this.readerMode)}`)
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        } else if (entry.subtitle !== '') {
           Text(entry.subtitle)
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
@@ -191,36 +207,25 @@ export struct SettingsPage {
           .fontColor($r('app.color.text_secondary'))
           .alignSelf(ItemAlign.Start)
 
-        Row({ space: 10 }) {
-          Button('纵向滚动')
-            .height(38)
-            .fontSize(14)
-            .layoutWeight(1)
-            .backgroundColor(this.readerMode === 'webtoon' ? $r('app.color.accent') : $r('app.color.chip_bg'))
-            .fontColor(this.readerMode === 'webtoon' ? Color.White : $r('app.color.text_primary'))
-            .onClick(() => {
-              this.setReaderMode('webtoon');
-            })
-          Button('横向翻页')
-            .height(38)
-            .fontSize(14)
-            .layoutWeight(1)
-            .backgroundColor(this.readerMode === 'paged' ? $r('app.color.accent') : $r('app.color.chip_bg'))
-            .fontColor(this.readerMode === 'paged' ? Color.White : $r('app.color.text_primary'))
-            .onClick(() => {
+        Select([
+          { value: '纵向滚动' },
+          { value: '横向翻页' },
+          { value: '垂直翻页' }
+        ])
+          .selected(this.readerModeIndex(this.readerMode))
+          .value(this.readerModeLabel(this.readerMode))
+          .font({ size: 14 })
+          .fontColor($r('app.color.text_primary'))
+          .width('100%')
+          .onSelect((index: number) => {
+            if (index === 1) {
               this.setReaderMode('paged');
-            })
-          Button('垂直翻页')
-            .height(38)
-            .fontSize(14)
-            .layoutWeight(1)
-            .backgroundColor(this.readerMode === 'vertical' ? $r('app.color.accent') : $r('app.color.chip_bg'))
-            .fontColor(this.readerMode === 'vertical' ? Color.White : $r('app.color.text_primary'))
-            .onClick(() => {
+            } else if (index === 2) {
               this.setReaderMode('vertical');
-            })
-        }
-        .width('100%')
+            } else {
+              this.setReaderMode('webtoon');
+            }
+          })
 
         Button('完成')
           .height(38)

@@ -602,6 +602,68 @@ export struct ReaderScreen {
     })
   }
 
+  /** 阅读模式 ↔ Select 下拉索引/文案（webtoon / paged / vertical） */
+  private modeIndexOf(mode: string): number {
+    if (mode === 'paged') {
+      return 1;
+    }
+    if (mode === 'vertical') {
+      return 2;
+    }
+    return 0;
+  }
+
+  private modeOfIndex(index: number): string {
+    if (index === 1) {
+      return 'paged';
+    }
+    if (index === 2) {
+      return 'vertical';
+    }
+    return 'webtoon';
+  }
+
+  private modeLabelOf(mode: string): string {
+    if (mode === 'paged') {
+      return '横向翻页';
+    }
+    if (mode === 'vertical') {
+      return '垂直翻页';
+    }
+    return '纵向滚动';
+  }
+
+  /** 屏幕方向 ↔ Select 下拉索引/文案（auto / portrait / landscape） */
+  private orientationIndexOf(o: string): number {
+    if (o === 'portrait') {
+      return 1;
+    }
+    if (o === 'landscape') {
+      return 2;
+    }
+    return 0;
+  }
+
+  private orientationOfIndex(index: number): string {
+    if (index === 1) {
+      return 'portrait';
+    }
+    if (index === 2) {
+      return 'landscape';
+    }
+    return 'auto';
+  }
+
+  private orientationLabelOf(o: string): string {
+    if (o === 'portrait') {
+      return '竖屏';
+    }
+    if (o === 'landscape') {
+      return '横屏';
+    }
+    return '跟随系统';
+  }
+
   @Builder
   menuBuilder() {
     Column() {
@@ -694,96 +756,48 @@ export struct ReaderScreen {
           .color('#26FFFFFF')
           .width('100%')
 
-        /** 阅读模式（对齐 Mihon ReadingMode 常用子集） */
+        /** 阅读模式（对齐 Mihon ReadingMode 常用子集）：Select 下拉（沉浸光感材质），替代横排胶囊防窄屏文字截断 */
         Column({ space: 8 }) {
           Text('阅读模式')
             .fontSize(12)
             .fontColor('#99FFFFFF')
             .width('100%')
-          Row({ space: 8 }) {
-            Text('纵向滚动')
-              .fontSize(13)
-              .textAlign(TextAlign.Center)
-              .height(34)
-              .layoutWeight(1)
-              .fontColor(this.readerMode === 'webtoon' ? Color.Black : '#CCFFFFFF')
-              .backgroundColor(this.readerMode === 'webtoon' ? '#E6FFFFFF' : '#26FFFFFF')
-              .borderRadius(17)
-              .onClick(() => {
-                this.readerMode = 'webtoon';
-              })
-            Text('横向翻页')
-              .fontSize(13)
-              .textAlign(TextAlign.Center)
-              .height(34)
-              .layoutWeight(1)
-              .fontColor(this.readerMode === 'paged' ? Color.Black : '#CCFFFFFF')
-              .backgroundColor(this.readerMode === 'paged' ? '#E6FFFFFF' : '#26FFFFFF')
-              .borderRadius(17)
-              .onClick(() => {
-                this.readerMode = 'paged';
-              })
-            Text('垂直翻页')
-              .fontSize(13)
-              .textAlign(TextAlign.Center)
-              .height(34)
-              .layoutWeight(1)
-              .fontColor(this.readerMode === 'vertical' ? Color.Black : '#CCFFFFFF')
-              .backgroundColor(this.readerMode === 'vertical' ? '#E6FFFFFF' : '#26FFFFFF')
-              .borderRadius(17)
-              .onClick(() => {
-                this.readerMode = 'vertical';
-              })
-          }
-          .width('100%')
+          Select([
+            { value: '纵向滚动' },
+            { value: '横向翻页' },
+            { value: '垂直翻页' }
+          ])
+            .selected(this.modeIndexOf(this.readerMode))
+            .value(this.modeLabelOf(this.readerMode))
+            .font({ size: 14 })
+            .fontColor(Color.White)
+            .width('100%')
+            .onSelect((index: number) => {
+              this.readerMode = this.modeOfIndex(index);
+            })
         }
         .width('100%')
 
-        /** 屏幕方向（阅读期间锁定，退出恢复系统方向） */
+        /** 屏幕方向（阅读期间锁定，退出恢复系统方向）：Select 下拉同上 */
         Column({ space: 8 }) {
           Text('屏幕方向')
             .fontSize(12)
             .fontColor('#99FFFFFF')
             .width('100%')
-          Row({ space: 8 }) {
-            Text('跟随系统')
-              .fontSize(13)
-              .textAlign(TextAlign.Center)
-              .height(34)
-              .layoutWeight(1)
-              .fontColor(this.readerOrientation === 'auto' ? Color.Black : '#CCFFFFFF')
-              .backgroundColor(this.readerOrientation === 'auto' ? '#E6FFFFFF' : '#26FFFFFF')
-              .borderRadius(17)
-              .onClick(() => {
-                this.readerOrientation = 'auto';
-                this.applyOrientation();
-              })
-            Text('竖屏')
-              .fontSize(13)
-              .textAlign(TextAlign.Center)
-              .height(34)
-              .layoutWeight(1)
-              .fontColor(this.readerOrientation === 'portrait' ? Color.Black : '#CCFFFFFF')
-              .backgroundColor(this.readerOrientation === 'portrait' ? '#E6FFFFFF' : '#26FFFFFF')
-              .borderRadius(17)
-              .onClick(() => {
-                this.readerOrientation = 'portrait';
-                this.applyOrientation();
-              })
-            Text('横屏')
-              .fontSize(13)
-              .textAlign(TextAlign.Center)
-              .height(34)
-              .layoutWeight(1)
-              .fontColor(this.readerOrientation === 'landscape' ? Color.Black : '#CCFFFFFF')
-              .backgroundColor(this.readerOrientation === 'landscape' ? '#E6FFFFFF' : '#26FFFFFF')
-              .borderRadius(17)
-              .onClick(() => {
-                this.readerOrientation = 'landscape';
-                this.applyOrientation();
-              })
-          }
-          .width('100%')
+          Select([
+            { value: '跟随系统' },
+            { value: '竖屏' },
+            { value: '横屏' }
+          ])
+            .selected(this.orientationIndexOf(this.readerOrientation))
+            .value(this.orientationLabelOf(this.readerOrientation))
+            .font({ size: 14 })
+            .fontColor(Color.White)
+            .width('100%')
+            .onSelect((index: number) => {
+              this.readerOrientation = this.orientationOfIndex(index);
+              this.applyOrientation();
+            })
         }
         .width('100%')
       }
