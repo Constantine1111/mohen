@@ -597,7 +597,7 @@ export struct MangaDetailPage {
               this.newCategoryName = value;
             })
           Button('新建')
-            .height(36)
+            .height(40)
             .fontSize(13)
             .backgroundColor($r('app.color.chip_bg'))
             .fontColor($r('app.color.accent'))

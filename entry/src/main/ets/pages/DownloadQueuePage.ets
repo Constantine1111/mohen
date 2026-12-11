@@ -211,7 +211,7 @@ struct GroupChapterRow {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.item.state === DownloadState.FAILED && this.item.error !== '') {
             Text(this.item.error)
-              .fontSize(11)
+              .fontSize(12)
               .fontColor($r('app.color.danger'))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -356,9 +356,10 @@ struct ActiveGroupCard {
         Text(this.expanded ? '▾' : '▸')
           .fontSize(14)
           .fontColor($r('app.color.text_secondary'))
-          .width(20)
-          .height(28)
+          .width(32)
+          .height(40)
           .textAlign(TextAlign.Center)
+          .accessibilityText(this.expanded ? '收起' : '展开')
           .onClick(() => {
             this.expanded = !this.expanded;
           })
@@ -410,6 +411,7 @@ struct ActiveGroupCard {
           .width(36)
           .height(36)
           .textAlign(TextAlign.Center)
+          .accessibilityText('取消下载')
           .onClick(() => {
             this.confirmCancelGroup();
           })

@@ -671,6 +671,7 @@ export struct ReaderScreen {
         Text('‹')
           .fontSize(30)
           .fontColor(Color.White)
+          .accessibilityText('返回')
           .onClick(() => {
             this.pathStack.pop();
           })

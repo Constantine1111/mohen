@@ -402,9 +402,10 @@ struct SourceBrowsePage {
           Text('✕')
             .fontSize(14)
             .fontColor($r('app.color.text_secondary'))
-            .width(32)
-            .height(32)
+            .width(40)
+            .height(40)
             .textAlign(TextAlign.Center)
+            .accessibilityText('清空搜索')
             .onClick(() => {
               this.clearSearch();
             })

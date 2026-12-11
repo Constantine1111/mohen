@@ -63,7 +63,7 @@ export struct MangaCard {
         }
         if (this.badgeText !== '') {
           Text(this.badgeText)
-            .fontSize(10)
+            .fontSize(11)
             .fontColor(this.badgeAccent ? Color.White : Color.White)
             .backgroundColor(this.badgeAccent ? $r('app.color.accent') : $r('app.color.badge_bg'))
             .borderRadius(6)

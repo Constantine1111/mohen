@@ -89,7 +89,7 @@ export struct HistoryPage {
                   } else {
                     Column() {
                       Text(item.mangaTitle)
-                        .fontSize(10)
+                        .fontSize(11)
                         .fontColor($r('app.color.text_secondary'))
                         .maxLines(2)
                         .textAlign(TextAlign.Center)

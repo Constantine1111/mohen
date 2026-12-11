@@ -337,7 +337,7 @@ struct PluginRepoPage {
             .fontColor($r('app.color.text_secondary'))
           if (p.nsfw) {
             Text('18+')
-              .fontSize(10)
+              .fontSize(11)
               .fontColor($r('app.color.danger'))
               .border({ width: 1, color: $r('app.color.danger') })
               .borderRadius(3)

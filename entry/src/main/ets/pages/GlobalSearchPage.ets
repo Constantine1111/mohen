@@ -176,7 +176,7 @@ struct GlobalSearchGroupView {
                   })
                 if (this.isFav(m)) {
                   Text('✓ 已在书架')
-                    .fontSize(11)
+                    .fontSize(12)
                     .fontColor($r('app.color.accent'))
                     .width(96)
                     .textAlign(TextAlign.Center)
@@ -190,7 +190,7 @@ struct GlobalSearchGroupView {
                     .color($r('app.color.accent'))
                 } else {
                   Text('+ 加入书架')
-                    .fontSize(11)
+                    .fontSize(12)
                     .fontColor(Color.White)
                     .width(96)
                     .textAlign(TextAlign.Center)

@@ -868,6 +868,15 @@ entry/src/main/ets/
 - **其余自绘 chips 取舍**：LibraryPage 分类条（横向滚动无截断）、SourceBrowsePage 热门/最新、SourcePrefsSheet select 字段 chips **保留自绘**——换 Chip/SegmentButton 不在「文档保证全页面光感」清单内（仅 Slider/Toggle/Select 明确），且会破坏既有 accent/chip_bg 玻璃视觉体系；本轮只把「3 选项横排有截断风险」的组换 Select（收益双份：防截断 + 光感）
 - **模拟器验收（2026-12-11，全项 PASS）**：阅读器菜单两组 Select 渲染 ✓（「纵向滚动」「跟随系统」当前值正确）→ 阅读模式下拉 3 项 ✓ 选「横向翻页」值切换 ✓ → 屏幕方向下拉 3 项 ✓ 选「横屏」屏幕旋转 2832x1280 ✓ 选回「跟随系统」恢复 ✓ → 设置页一行式卡片 ✓（「阅读器设置」[106,1046] 左 + Select「纵向滚动」[649,1028] 右同高 ~100px，与普通行一致）→ 列表内直接下拉 3 项 ✓（紧凑宽度 486px 菜单贴 Select 对齐）→ 测试数据还原（阅读模式/默认模式均回「纵向滚动」）✓；横屏菜单布局正常（两组 Select 随窗口宽度自适应）✓
 
+### ✅ 已完成（2026-12-11，v0.10.6 第三轮：UI 审计清单 C/D/E 三项清理 + Select 跨页回显闭环，模拟器抽验 PASS）
+- **背景**：`UI-AUDIT.md` 静态审查清单在前两轮修完 A1/A2/A3/B 后遗留 C（热区偏小）/D（字号过小）/E（无障碍标签全缺失）三项 + 一个未验证边角（Select 跨页回显）；用户确认三项全做
+- **E 无障碍标签（上架合规项，5 处符号按钮）**：`‹` 返回（ReaderScreen）/ `✕` 清空搜索（SourceBrowsePage）/ `▾▸` 收起·展开（DownloadQueuePage 组头，文案随 expanded 状态切换）/ `✕` 取消下载（DownloadQueuePage 组头）/ `+` 新建分类（LibraryPage）补 `.accessibilityText()`；`›`（settingRowBuilder 行内装饰，行本身有文字语义）不加
+- **C 热区扩大（3 处重点，HIG 最小 40vp）**：`▾/▸` 展开 20×28→32×40；`✕` 清空搜索 32×32→40×40（模拟器 dump 实测 140px≈46.7vp ✓）；`新建` Button 36→40（与旁 TextInput 40 等高更齐）
+- **D 字号提升（6 处）**：操作/正文类 11→12（全局搜索「✓已在书架」「+加入书架」、下载错误原因）；占位/角标/标签类 10→11（历史占位书名、MangaCard badge、仓库「18+」）；**保留项**：DebugConsole（调试页）、11vp 辅助文字（章节日期/已读/下载角标、prefs hint、插件版本号——HIG 辅助文字合规）
+- **Select 跨页回显验证（审计遗留疑问，闭环）**：设置页选「垂直翻页」→ 回书架 → 进阅读器（直接以 vertical 模式打开，AppStorage 全局生效）→ 菜单 Select `.value` 显示「垂直翻页」✓、下拉第三项 `.selected=true` ✓——`.selected(index)+.value(label)` 双常规属性跨页同步正常，「外部改值可能不同步」的理论担忧实测不成立
+- **模拟器抽验（PASS）**：书架 badge「N 未读」11vp 渲染正常 ✓；SourceBrowsePage 搜索输入后 `✕` bounds [844,367][984,507]（140px 热区）✓；清空恢复正常 ✓
+- `UI-AUDIT.md` 复核表已全部更新，A/B/C/D/E 五类闭环归档
+
 ### 📦 历史状态块（2026-12-08 快照 / 待真机回归 / 旧 Backlog）
 
 ### 📦 历史状态块（已归档）
@@ -1087,4 +1096,4 @@ devecocli run                # 构建+装机运行（需已配置签名与设备
 
 ---
 
-*最后更新：2026-12-11 · v0.10.6 沉浸光感 + 选项标签 Select 化（module.json5 应用级 UIMaterial 开启，系统组件全页面光感；阅读器阅读模式/屏幕方向两组 + 设置页默认阅读模式改 Select 下拉防截断获光感，横屏锁定实测屏幕旋转 2832x1280，顺带修 @Builder 按值传参 subtitle 不刷新既有 bug，其余自绘 chips 保留玻璃视觉体系，模拟器全项 PASS，踩坑 #50 全屏无文本页 dump 误诊）；v0.10.5 检查更新 2.4 追更角标（书架头部「检查更新」入口 + LibraryUpdateService 全库串行章节同步，新章经「N 未读」accent badge 被动呈现，toast 汇总「检查完成：N 本有更新」/「已检查 N 本，暂无更新」，模拟器全项 PASS，后台定时刷新列为后续增强，踩坑 #49 uitest 长按注入不触发 bindMenu）；v0.10.4 首启引导 + 仓库粘贴检测（2.7 三屏引导模拟器全链路 PASS，AppFlagsStore 首启标记 + 设置页重看入口；3.1 剪贴板自动检测因 READ_PASTEBOARD 为 ACL 受限权限改 PasteButton 粘贴控件方案，3.2 probeRepo/3.3 预览确认卡/3.4 失败诊断落地，PasteButton 真实点击授权链路待真机，踩坑 #48）；v0.10.3 本地源 900001（Phase C 收官：下载目录即本地源，ComicInfo 解析/自然排序/file:// 渲染/全局搜索集成/直接收藏全链路 PASS，LocalSource 注册式注入破循环依赖）；v0.10/v0.10.1：下载队列聚合卡重构（合并刷新 @Observed+@ObjectLink，组级/行级操作全回归，cc812e1）；P0 措辞红线（App 内清除「官方/推荐/内置」字样）+ 操作流压缩 2.1/2.3/2.6（书架卡片单击直达阅读器 / 收藏后自动返回 + 主次按钮收藏态切换 / 书架置顶续读卡 EventBus 即时刷新），模拟器全流程验证 PASS，踩坑 #43-#47（ForEach key 高频字段、overlay dump 盲区、@Builder 按值传参、增量 build 缓存吞改动、dumpLayout 混窗口）；v0.9.9 及更早：通用造源探针 CLI（tools/probe.js）、v0.9.8 两项根因修复、v0.9.7 评审九项整改、v0.9.6 安全加固三件套、v0.9.0-0.9.5 浏览页三子页重构 + 全源筛选 v2 + 玻璃拟态改版、v0.8 哔咔登录源（rcp 静态 DNS + 桥）*
+*最后更新：2026-12-11 · v0.10.6 第三轮 UI 审计 C/D/E 清理（5 处符号按钮 accessibilityText 无障碍标签 / 3 处热区扩至 40vp+ / 6 处字号提升，Select 跨页回显边角模拟器验证闭环，UI-AUDIT 五类全归档）；v0.10.6 沉浸光感 + 选项标签 Select 化（module.json5 应用级 UIMaterial 开启，系统组件全页面光感；阅读器阅读模式/屏幕方向两组 + 设置页默认阅读模式改 Select 下拉防截断获光感，一行式内联直改省弹窗一跳，横屏锁定实测屏幕旋转 2832x1280，顺带修 @Builder 按值传参 subtitle 不刷新既有 bug，其余自绘 chips 保留玻璃视觉体系，模拟器全项 PASS，踩坑 #50 全屏无文本页 dump 误诊）；v0.10.5 检查更新 2.4 追更角标（书架头部「检查更新」入口 + LibraryUpdateService 全库串行章节同步，新章经「N 未读」accent badge 被动呈现，toast 汇总「检查完成：N 本有更新」/「已检查 N 本，暂无更新」，模拟器全项 PASS，后台定时刷新列为后续增强，踩坑 #49 uitest 长按注入不触发 bindMenu）；v0.10.4 首启引导 + 仓库粘贴检测（2.7 三屏引导模拟器全链路 PASS，AppFlagsStore 首启标记 + 设置页重看入口；3.1 剪贴板自动检测因 READ_PASTEBOARD 为 ACL 受限权限改 PasteButton 粘贴控件方案，3.2 probeRepo/3.3 预览确认卡/3.4 失败诊断落地，PasteButton 真实点击授权链路待真机，踩坑 #48）；v0.10.3 本地源 900001（Phase C 收官：下载目录即本地源，ComicInfo 解析/自然排序/file:// 渲染/全局搜索集成/直接收藏全链路 PASS，LocalSource 注册式注入破循环依赖）；v0.10/v0.10.1：下载队列聚合卡重构（合并刷新 @Observed+@ObjectLink，组级/行级操作全回归，cc812e1）；P0 措辞红线（App 内清除「官方/推荐/内置」字样）+ 操作流压缩 2.1/2.3/2.6（书架卡片单击直达阅读器 / 收藏后自动返回 + 主次按钮收藏态切换 / 书架置顶续读卡 EventBus 即时刷新），模拟器全流程验证 PASS，踩坑 #43-#47（ForEach key 高频字段、overlay dump 盲区、@Builder 按值传参、增量 build 缓存吞改动、dumpLayout 混窗口）；v0.9.9 及更早：通用造源探针 CLI（tools/probe.js）、v0.9.8 两项根因修复、v0.9.7 评审九项整改、v0.9.6 安全加固三件套、v0.9.0-0.9.5 浏览页三子页重构 + 全源筛选 v2 + 玻璃拟态改版、v0.8 哔咔登录源（rcp 静态 DNS + 桥）*

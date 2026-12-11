@@ -502,6 +502,7 @@ export struct LibraryPage {
           .borderRadius(14)
           .backgroundColor($r('app.color.chip_bg'))
           .fontColor($r('app.color.text_secondary'))
+          .accessibilityText('新建分类')
           .onClick(() => {
             this.dialogController.open();
           })
