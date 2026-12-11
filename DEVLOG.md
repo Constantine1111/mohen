@@ -894,6 +894,21 @@ entry/src/main/ets/
 - **模拟器回归（7 项 PASS）**：Smoke ✓ / 检查更新（HttpHelper 网络层）✓ / 阅读器单击直达+onReaderTap px2vp 迁移+菜单呼出 ✓ / 浏览页最近使用分组（RecentSourceStore.load）✓ / SourceBrowsePage 打开（push+getHostContext 迁移）✓ / 下载「中奖公告」1 页章（enqueue→rename→done 全链路+长时任务 acquire/release）✓ / 屏幕方向横屏锁定 root 2832×1280 旋转→跟随系统恢复竖屏 ✓
 - **新踩坑（#51）**：`arkts-limited-throw`——catch 变量直接 `throw e as BusinessError` 不合法（throw 语句不接受任意类型断言值），须转 `new Error()` 或改变结构让调用点落处理域
 
+### ✅ 已完成（2026-12-11，书架分类频闪修复 + 封面三层自愈：真机/模拟器双验证 PASS，插件 v3 已推）
+- **背景一（频闪）**：真机反馈书架分类快速切换「全部/默认」时封面网格反复闪骨架屏。
+- **频闪根因与修法（`5c44b50` 已推）**：selectCategory 置 `loading=true` → 骨架屏整格替换 Grid + GridItem 250ms 淡入，快速切换时两组「骨架→内容」动画叠加即频闪；另有旧异步回写串数据风险。修法：**分类切换不再闪骨架**（本地 DB 查询毫秒级完成，骨架语义留给网络加载页）+ `loadGen` 代际防护（过期异步不得回写 mangaList/unreadMap/loading）。取舍：debounce 会引入切换延迟手感差，代际防护保住「最后一次点击立即正确」。
+- **背景二（封面空白）**：真机收藏两本狐妖小红娘书架封面空白，15:43 会话无日志无法精确复盘；按三个结构性缺口全面加固（当前会话全链路正常已证，历史失败无法复现属预期）：
+  1. **挂载竞态**：冷启 t+0.2s resolveCovers 先于插件挂载执行，`callRaw` 阻塞等 readyPromise，链路任一环瞬断即空白且无重试 → **PluginManager.trackMount**：启动挂载（含失败）全部结束后广播 `EVENT_SOURCE_CHANGED`（pendingMounts 计数，日志「全部插件装载流程结束，广播源就绪」）；LibraryPage 新增 sourceReadyListener 重跑 resolveCovers + loadRecent，只补未解析成功的封面。
+  2. **签名 URL 过期无刷新**：mh1234 封面带 `st=...&e=...` 签名（约 3 天有效），过期 + imgcache 被系统清理时远程/缓存双失败永久空白 → **refreshCoverAfterFailure**：resolveCovers 失败 catch → `fetchMangaDetails` 拉最新封面 → 变更则 `updateMangaDetails` 入库 → 重取一次；`coverRefreshTried: Set<number>` 每本每会话限一次防打爆源站；同地址重试覆盖瞬时故障；不 emit 事件防自激。
+  3. **失败静默**：空 catch 无日志 → 诊断日志保留为常规日志（cover skip / fetch failed / refreshed / refresh failed + MangaCard cover ok / load error）。
+- **插件 v3（mohen-plugins `e937dbb` 已推 Gitee）**：mh1234.js 适配站点详情页改版——封面节点 `img.comic-cover`（已失效）→ `img.mint-work-cover`（id=mintWorkCover），旧选择器保留降级；meta version 2→3 + index.json sha256 同步。模拟器 App 内「插件仓库→更新」走真实分发链路装 v3 成功（sha256 完整性校验通过）。
+- **验证闭环**：
+  - 真机冷启时序：t+0.35s 远程直连 cover ok → 5 插件就绪 → 「广播源就绪」（新增）→ 重试封面 → file:// 缓存命中（imgcache 2411c0b0a9f5bbb0124.img / 78b122a0c9dabf8661.img），闭环 230ms。
+  - 模拟器失败注入端到端：DB 直改 manga 1 封面为 bogus 404 URL（deadbeef404.webp）→ 冷启 `cover load error 410` → `cover fetch failed ×2`（初始+挂载后重试）→ 刷新限频只跑一次 → v3 插件提取新签名 URL（fe/75/7a9a...&e=1797120000）→ `updateMangaDetails` DB 落库（WAL 验证）→ 下载 → `cover ok file://` → 像素确认治愈（57052 uniqueColors / 167 亮度 vs 空白 88 色 / 238）+ 多模态确认所有封面有插画。
+  - 频闪回归：模拟器快速交替 全部/默认 双向落点正确 PASS。
+- **诊断方法论沉淀**（见新踩坑 #52）：fnv1a 缓存文件名必须按 JS 有符号语义复算；真机/模拟器沙箱 shell 可直读（imgcache/插件/RDB），RDB 拉取须带 `-wal`；失败注入通道 = force-stop → 拉 db+wal → Python 改写 + `wal_checkpoint(TRUNCATE)` → 推回 + 删设备 wal/shm → 冷启观察自愈。
+- **遗留**：真机 mh1234 仍 v2（设备 WiFi 掉线未完成在线更新）——设备回来走 App 内插件仓库更新即可，App 侧修复不依赖插件版本；封面诊断日志后续可按需收敛。
+
 ### 📦 历史状态块（2026-12-08 快照 / 待真机回归 / 旧 Backlog）
 
 ### 📦 历史状态块（已归档）
@@ -1027,7 +1042,11 @@ entry/src/main/ets/
 
        49. **uitest 的 longClick / 同点 swipe 长按注入不触发 bindMenu（click 有效、长按被手势识别吞）**（2026-12-10，v0.10.5 验收）：书架卡片长按菜单（GridItem.bindMenu）自动化验收时，`uitest uiInput longClick x y` 与 `uiInput swipe x y x y 1500`（同点滑动模拟长按）反复注入均零响应——连续多次 dump 字节级相同、menu 节点不出现；同会话 `uiInput click` 全部正常（弹窗、切 tab、点按钮样样灵），排除「输入通道挂了」。即 uitest 能注入 down→up 瞬时序列，但**注入的长按时长/触摸特征不被 ArkUI 长按手势（LongPress）识别**（推测：注入序列无真实按压持续特征或被滚动容器手势仲裁吞掉）。教训：① 依赖长按的功能（bindMenu/长按删除等）**不能用 uitest 自动化验收**，要么改交互设计（显式按钮入口），要么真机/手工验证，要么提前用可 click 的替代入口测底层链路（本轮移出书架走不通即放弃清理，改为保留测试数据）；② 验收方案设计阶段先确认「目标交互是否可注入」，长按类交互直接排除在自动化用例外。
 
-       50. **全屏无文本页面的纯文本 dump 极具迷惑性：阅读器 dump 只剩状态栏文字，两次误诊「应用退出」**（2026-12-11，v0.10.6 验收）：点「继续读」进阅读器后 dump，parse 输出只有 6 行——「联系人」（状态栏 QuickBack 胶囊文案 QuickBackText，GBK 显示乱码）+ 时钟 + 电量，像极了「app 崩溃回到系统界面」，且两次点击两次都这样（时间在走证明非旧文件）。实际 app 完全正常：walk 原始 JSON 树可见 root 是 `EntryAbility | app.mohen.reader`，子树 Navigation→NavDestination→List→两个全宽 Image（webtoon 双图）——**全屏图片页本来就零应用文本节点**，文本 dump 只剩系统状态栏属正常形态。教训：① **文本 dump「看起来像系统界面」时先 walk 树验证 root 的 bundleName/abilityName**（本轮新增 walk_ui.py：type/text/key/abilityName/bundleName/bounds 全量输出），别按文本臆断；② 状态栏（sceneboard WindowScene 子树）常驻任何页面的 dump，其中 QuickBackText（QuickBack 胶囊文案，如「联系人」）+ 时钟 + 电量是「页面无文本」时的固定残留三件套，见到即可判定「当前页面无文本节点」而非「退出了应用」；③ 阅读器/图片浏览类页面验收改用**结构锚定**（List/Swiper/Image 节点 + bounds），文本锚定只适用于文本密集页。另注（工具链）：真机 + 模拟器同时连接时 `hdc shell` 报 `need connect-key`，一切 hdc 命令须 `hdc -t 127.0.0.1:5555` 显式指定目标。
+        50. **全屏无文本页面的纯文本 dump 极具迷惑性：阅读器 dump 只剩状态栏文字，两次误诊「应用退出」**（2026-12-11，v0.10.6 验收）：点「继续读」进阅读器后 dump，parse 输出只有 6 行——「联系人」（状态栏 QuickBack 胶囊文案 QuickBackText，GBK 显示乱码）+ 时钟 + 电量，像极了「app 崩溃回到系统界面」，且两次点击两次都这样（时间在走证明非旧文件）。实际 app 完全正常：walk 原始 JSON 树可见 root 是 `EntryAbility | app.mohen.reader`，子树 Navigation→NavDestination→List→两个全宽 Image（webtoon 双图）——**全屏图片页本来就零应用文本节点**，文本 dump 只剩系统状态栏属正常形态。教训：① **文本 dump「看起来像系统界面」时先 walk 树验证 root 的 bundleName/abilityName**（本轮新增 walk_ui.py：type/text/key/abilityName/bundleName/bounds 全量输出），别按文本臆断；② 状态栏（sceneboard WindowScene 子树）常驻任何页面的 dump，其中 QuickBackText（QuickBack 胶囊文案，如「联系人」）+ 时钟 + 电量是「页面无文本」时的固定残留三件套，见到即可判定「当前页面无文本节点」而非「退出了应用」；③ 阅读器/图片浏览类页面验收改用**结构锚定**（List/Swiper/Image 节点 + bounds），文本锚定只适用于文本密集页。另注（工具链）：真机 + 模拟器同时连接时 `hdc shell` 报 `need connect-key`，一切 hdc 命令须 `hdc -t 127.0.0.1:5555` 显式指定目标。
+
+        51. **`arkts-limited-throw`：catch 变量不能 `throw e as BusinessError` 重抛**（2026-12-11，v0.10.7 lint 收敛）：try-finally 无 catch 的结构被 lint 盯上（may-throw 防护要求），而给 catch 补「捕获后原样重抛」时 `throw e as BusinessError` 编译报错——ArkTS 限定 throw 语句只能抛出受限类型，**as 断言的任意类型值不在此列**。合法写法二选一：① `throw new Error('上下文说明')`（丢失原始错误对象但换上下文）；② 改结构让底层调用点自然落在 catch 处理域内（本轮 HttpHelper.requestOnce 拆回 getString 重试循环内联即此法，重试语义零变化）。判别口诀：**catch 分支里出现 `throw e`（带任何 as）先停**——要么 new Error 带上下文，要么把 try 范围缩小到真正能处理的语句上。
+
+        52. **fnv1a 在 JS/ArkTS 里是「有符号语义」：Python 精确整数复算对不上设备缓存文件名**（2026-12-11，封面自愈批次）：ImageFetcher.fileName 用双重 fnv1a（`fnv1a(url, 0x811c9dc5) + fnv1a(url, 0x9747b28c) + len + '.img'`）生成 imgcache 文件名，离线核对设备缓存时用 Python 按教科书 32 位 FNV-1a（无符号、精确整数乘法）复算，**结果与设备文件名对不上**。根因是 JS 语义链：① `h ^= c` 的 `^` 产生**有符号 int32**（可为负）；② `h * 16777619` 中负数 int32 被 ToNumber 转成负 float64，乘法在 float64 域进行，**乘积 >2^53 时精度舍入**（教科书算法无此舍入）；③ 末尾 `>>> 0` 再转回无符号 uint32。Python 精确复现须逐步模拟：`to_int32(h ^ c)` → `float(h) * 16777619.0`（float64 舍入）→ `int(p) % 2**32`，任何一步用 Python 原生大整数运算都会偏离。教训：① **跨语言复现 JS 数值算法，先审计每步的隐式类型转换**（位运算截断/符号化、Number 乘法舍入、`>>>0`），不能按数学定义直译；② 需要预判/核对 imgcache 文件名时用本条的模拟链，或干脆枚举设备目录比对 len 后缀反查；③ fnv1a 双盐 + len 的组合本意是防碰撞，但「可离线复算」也是缓存诊断的刚需——若未来重构，优先选定义即无歧义的哈希（sha256 截断）并保留旧文件名兼容读。
 
 
 

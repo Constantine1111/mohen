@@ -10,8 +10,10 @@
  *  - 空态「去探索」按钮经 EVENT_SWITCH_TAB 直达浏览页
  */
 
-import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_HISTORY_CHANGED, EVENT_LIBRARY_CHANGED, EVENT_SWITCH_TAB } from '../common/EventBus';
+import { LocalEventBus, EVENT_CATEGORY_CHANGED, EVENT_HISTORY_CHANGED, EVENT_LIBRARY_CHANGED, EVENT_SOURCE_CHANGED, EVENT_SWITCH_TAB } from '../common/EventBus';
 import { ImageFetcher } from '../common/ImageFetcher';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import {
   getCategories,
   getChaptersByMangaId,
@@ -20,9 +22,13 @@ import {
   getLatestFavoriteHistory,
   getUnreadCounts,
   insertCategory,
-  setMangaFavorite
+  mangaToSManga,
+  setMangaFavorite,
+  updateMangaDetails
 } from '../data/MangaRepository';
 import { Category, Chapter, HistoryItem, Manga } from '../model/MangaModels';
+import { SManga } from '../model/SourceModels';
+import { CatalogueSource } from '../source/CatalogueSource';
 import { MangaCard } from '../components/MangaCard';
 import { SkeletonBlock } from '../components/Skeleton';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
@@ -113,6 +119,8 @@ export struct LibraryPage {
   @State updateTotal: number = 0;
   /** 加载代际：快速切分类时旧异步未完成即被新请求取代，过期响应不得回写状态（防频闪/防串数据） */
   private loadGen: number = 0;
+  /** 封面刷新已尝试的漫画 id（每会话每本一次，防失败循环打爆源站） */
+  private coverRefreshTried: Set<number> = new Set();
   private dialogController: CustomDialogController = new CustomDialogController({
     builder: CategoryInputDialog({
       onConfirm: (name: string): void => {
@@ -133,6 +141,11 @@ export struct LibraryPage {
   private historyListener: () => void = (): void => {
     this.loadRecent();
   };
+  /** 源就绪/源变更（插件装载完成、装删插件）：重试尚未解析成功的封面 */
+  private sourceReadyListener: () => void = (): void => {
+    this.resolveCovers();
+    this.loadRecent();
+  };
   private bpListener: BreakpointListener = (bp: AppBreakpoint): void => {
     this.gridColumns = BreakpointManager.get(this.getUIContext()).columnsFor(3, 6, 8);
   };
@@ -141,6 +154,7 @@ export struct LibraryPage {
     LocalEventBus.on(EVENT_LIBRARY_CHANGED, this.libraryListener);
     LocalEventBus.on(EVENT_CATEGORY_CHANGED, this.categoryListener);
     LocalEventBus.on(EVENT_HISTORY_CHANGED, this.historyListener);
+    LocalEventBus.on(EVENT_SOURCE_CHANGED, this.sourceReadyListener);
     BreakpointManager.get(this.getUIContext()).register(this.bpListener);
     this.loadCategories();
     this.loadLibrary();
@@ -151,6 +165,7 @@ export struct LibraryPage {
     LocalEventBus.off(EVENT_LIBRARY_CHANGED, this.libraryListener);
     LocalEventBus.off(EVENT_CATEGORY_CHANGED, this.categoryListener);
     LocalEventBus.off(EVENT_HISTORY_CHANGED, this.historyListener);
+    LocalEventBus.off(EVENT_SOURCE_CHANGED, this.sourceReadyListener);
     BreakpointManager.get(this.getUIContext()).unregister(this.bpListener);
   }
 
@@ -356,14 +371,49 @@ export struct LibraryPage {
       }
       const src = SourceManager.getSourceById(m.sourceId);
       if (src === null) {
+        hilog.warn(0x0000, 'MohenLib', `cover skip: source not found src=${m.sourceId} url=${url}`);
         continue;
       }
       ImageFetcher.fetchForSource(url, src)
         .then((fileUri: string) => {
           this.coverFiles.set(url, fileUri);
         })
-        .catch(() => {
+        .catch((e: BusinessError) => {
+          hilog.error(0x0000, 'MohenLib', `cover fetch failed src=${m.sourceId} url=${url} err=${e.message}`);
+          this.refreshCoverAfterFailure(m, src, url);
         });
+    }
+  }
+
+  /**
+   * 封面获取失败后的兜底（签名 URL 过期 / 缓存被系统清理 / 瞬时网络故障）：
+   * 经源详情接口拉取最新封面地址——变更则入库，再重取一次本地缓存；
+   * 同地址重试可覆盖瞬时故障。每本漫画每会话仅尝试一次，失败静默保留远程直连。
+   */
+  private async refreshCoverAfterFailure(m: Manga, src: CatalogueSource,
+    failedUrl: string): Promise<void> {
+    if (this.coverRefreshTried.has(m.id)) {
+      return;
+    }
+    this.coverRefreshTried.add(m.id);
+    try {
+      const fresh: SManga = await src.fetchMangaDetails(mangaToSManga(m));
+      const freshUrl: string = fresh.thumbnailUrl;
+      if (freshUrl === '') {
+        return;
+      }
+      if (freshUrl !== failedUrl) {
+        await updateMangaDetails(m.id, fresh);
+      }
+      const fileUri: string = await ImageFetcher.fetchForSource(freshUrl, src);
+      this.coverFiles.set(freshUrl, fileUri);
+      if (freshUrl !== failedUrl) {
+        this.coverFiles.set(failedUrl, fileUri);
+      }
+      hilog.info(0x0000, 'MohenLib', `cover refreshed manga=${m.id} url=${freshUrl}`);
+    } catch (e) {
+      hilog.warn(0x0000, 'MohenLib',
+        `cover refresh failed manga=${m.id} err=${(e as BusinessError).message}`);
     }
   }
 

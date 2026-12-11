@@ -15,11 +15,12 @@ import { JSRuntimeHub } from './JSRuntimeHub';
 import { PluginPrefsStore, PrefsValue } from './PluginPrefsStore';
 import { PluginRepoStore } from './PluginRepoStore';
 import { RepoPluginEntry } from './PluginRepoService';
+import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 
 const PM_TAG: string = 'MohenPlugin';
 /**
  * 导入插件 id 起点（避开内置插件 1001xx 与原生源 1000xx）。
- * ⚠️ 不可逆约定（ADR-11）：安装 id 一经分配并写入 registry.json 即永不改变——
+ * 【注意】不可逆约定（ADR-11）：安装 id 一经分配并写入 registry.json 即永不改变——
  * DB 的 manga.sourceId 外键靠它关联收藏/进度/历史，换 id = 用户书架数据脱链。
  * 仓库侧同理：index.json 的插件 id/file 与插件 meta() 内的 200xxx 也永不更改，
  * 仓库更新只换脚本内容、只递增 version，绝不动 id。
@@ -83,6 +84,8 @@ export class PluginManager {
   private static adapters: JSPluginSourceAdapter[] = [];
   private static appContext: common.Context | null = null;
   private static initialized: boolean = false;
+  /** 启动装载中插件计数：全部装载（含失败）完成后广播一次源就绪 */
+  private static pendingMounts: number = 0;
 
   /** Index aboutToAppear 调用：同步创建适配器，异步装载插件代码 */
   public static init(ctx: common.Context): void {
@@ -95,13 +98,29 @@ export class PluginManager {
     for (const entry of PluginManager.entries) {
       const adapter: JSPluginSourceAdapter = new JSPluginSourceAdapter(entry);
       PluginManager.adapters.push(adapter);
-      PluginManager.mount(adapter, entry)
-        .catch((e: BusinessError) => {
-          hilog.error(0x0000, PM_TAG, `插件 ${entry.name} 装载失败: ${e.message}`);
-          adapter.markFailed(new Error(e.message));
-        });
+      PluginManager.trackMount(adapter, entry);
     }
     PluginManager.mountImported(ctx);
+  }
+
+  /**
+   * 启动挂载统一入口：失败标记快速失败，全部结束后广播 EVENT_SOURCE_CHANGED，
+   * 书架页借此重试冷启早期失败的封面解析（插件就绪前网络/JS 瞬断的自愈通道）。
+   */
+  private static trackMount(adapter: JSPluginSourceAdapter, entry: PluginManifestEntry): void {
+    PluginManager.pendingMounts++;
+    PluginManager.mount(adapter, entry)
+      .catch((e: BusinessError) => {
+        hilog.error(0x0000, PM_TAG, `插件 ${entry.name} 装载失败: ${e.message}`);
+        adapter.markFailed(new Error(e.message));
+      })
+      .finally(() => {
+        PluginManager.pendingMounts--;
+        if (PluginManager.pendingMounts === 0) {
+          hilog.info(0x0000, PM_TAG, '全部插件装载流程结束，广播源就绪');
+          LocalEventBus.emit(EVENT_SOURCE_CHANGED);
+        }
+      });
   }
 
   public static getSources(): JSPluginSourceAdapter[] {
@@ -235,7 +254,7 @@ export class PluginManager {
    * 删除插件只摘适配器不回退水位，杜绝「删掉最大 id 插件后新导入（meta.id/name
    * 均不同）拿到复用 id」把旧插件遗留的收藏/进度串到新插件上（ADR-11 根因）。
    * registry/适配器现存 id 仍参与取 max：水位文件丢失或旧版本升级时不回退。
-   * ⚠️ 本方法只服务「全新安装」；已装插件的更新必须复用 registry 里的原 id
+   * 【注意】本方法只服务「全新安装」；已装插件的更新必须复用 registry 里的原 id
    * （见 installFromRepo 原位更新路径），绝不允许经此换号——换号即断链。
    */
   private static nextImportedId(ctx: common.Context): number {
@@ -471,11 +490,7 @@ export class PluginManager {
       };
       const adapter: JSPluginSourceAdapter = new JSPluginSourceAdapter(entry);
       PluginManager.adapters.push(adapter);
-      PluginManager.mount(adapter, entry)
-        .catch((e: BusinessError) => {
-          hilog.error(0x0000, PM_TAG, `导入插件 ${record.name} 装载失败: ${e.message}`);
-          adapter.markFailed(new Error(e.message));
-        });
+      PluginManager.trackMount(adapter, entry);
     }
   }
 

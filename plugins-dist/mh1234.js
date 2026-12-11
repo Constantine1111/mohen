@@ -89,7 +89,7 @@ function cacheGet(url) {
 
 var source = {
   meta: function () {
-    return { id: 100102, name: '漫画1234', lang: 'zh', version: 2 };
+    return { id: 100102, name: '漫画1234', lang: 'zh', version: 3 };
   },
 
   /** v2 筛选器声明（对齐 .kt：题材动态 + 状态 + 排序；题材抓取失败降级为仅 状态+排序） */
@@ -300,7 +300,10 @@ var source = {
         }
       }
       out.description = elText(firstOf(doc, '#mintIntroPanel > div'));
-      var cover = firstOf(doc, 'img.comic-cover') || firstOf(doc, '.comic-cover img');
+      // v3: 站点详情页改版，封面节点由 img.comic-cover 改为 img.mint-work-cover（id=mintWorkCover）；
+      // 旧选择器保留作降级，防旧版页面回滚
+      var cover = firstOf(doc, 'img.mint-work-cover') || firstOf(doc, '#mintWorkCover') ||
+        firstOf(doc, 'img.comic-cover') || firstOf(doc, '.comic-cover img');
       if (cover) {
         var cs = cover.getAttribute('data-src') || cover.getAttribute('src') || '';
         if (cs) {

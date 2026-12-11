@@ -1,3 +1,6 @@
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+
 /**
  * 墨痕 Mohen - 漫画封面卡片（书架/探索网格共用）
  * 交互细节：按压缩放反馈（0.96）、封面加载完成淡入、长按回调（书架长按菜单）。
@@ -35,9 +38,11 @@ export struct MangaCard {
             .opacity(this.imgLoaded ? 1 : 0)
             .animation({ duration: 250, curve: Curve.FastOutSlowIn })
             .onComplete(() => {
+              hilog.info(0x0000, 'MohenCard', `cover ok url=${this.coverUrl}`);
               this.imgLoaded = true;
             })
-            .onError(() => {
+            .onError((err: ImageError) => {
+              hilog.error(0x0000, 'MohenCard', `cover load error url=${this.coverUrl} err=${err.message}`);
               this.imgLoaded = true;
             })
             .shadow({
