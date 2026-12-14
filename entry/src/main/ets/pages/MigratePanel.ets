@@ -9,7 +9,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ImageFetcher } from '../common/ImageFetcher';
 import { showToast } from '../common/Toast';
-import { LocalEventBus, EVENT_LIBRARY_CHANGED } from '../common/EventBus';
+import { LocalEventBus, EVENT_LIBRARY_CHANGED, EVENT_HISTORY_CHANGED, EVENT_DOWNLOAD_CHANGED } from '../common/EventBus';
 import { getFavoriteManga, getUnreadCounts, getDisabledSourceIds, migrateManga,
   MigrationStats } from '../data/MangaRepository';
 import { Manga } from '../model/MangaModels';
@@ -239,6 +239,8 @@ export struct MigratePanel {
         showToast(this.getUIContext(),
           `迁移完成 · 已读迁移 ${stats.carriedRead} 章 · 历史保留 ${stats.historyKept} 条`);
         LocalEventBus.emit(EVENT_LIBRARY_CHANGED);
+        LocalEventBus.emit(EVENT_HISTORY_CHANGED);
+        LocalEventBus.emit(EVENT_DOWNLOAD_CHANGED);
         this.step = STEP_PICK;
         this.pickedManga = null;
         this.targetSource = null;

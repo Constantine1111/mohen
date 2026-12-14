@@ -153,7 +153,7 @@ export struct HistoryPage {
                   .animation({ duration: 250, curve: Curve.FastOutSlowIn }))
               }
               .padding({ left: 16, right: 16 })
-            }, (item: HistoryItem) => `his-${item.historyId}`)
+            }, (item: HistoryItem) => `his-${item.historyId}-${item.mangaTitle}-${item.chapterName}`)
           }
           .width('100%')
           .constraintSize({ maxWidth: 720 })
