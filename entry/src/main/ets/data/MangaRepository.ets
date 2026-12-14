@@ -539,6 +539,239 @@ export async function syncChapters(mangaId: number, chapters: SChapter[]): Promi
   }
 }
 
+/** 迁移换绑后的统计信息（供 UI toast 展示） */
+export interface MigrationStats {
+  /** 按章节号成功迁移的已读标记数 */
+  carriedRead: number;
+  /** 成功重映射的阅读历史行数 */
+  historyKept: number;
+  /** 成功重映射的下载记录数 */
+  downloadKept: number;
+}
+
+/** 迁移过程中旧章节的进度快照（模块内部用） */
+class MigChapterSnapshot {
+  id: number = 0;
+  remoteNumber: number = 0;
+  read: boolean = false;
+  bookmark: boolean = false;
+  lastPageRead: number = 0;
+}
+
+/** 迁移过程中旧阅读历史的快照 */
+class MigHistorySnapshot {
+  id: number = 0;
+  remoteNumber: number = 0;
+  readAt: number = 0;
+}
+
+/** 迁移过程中旧下载记录的快照 */
+class MigDownloadSnapshot {
+  id: number = 0;
+  remoteNumber: number = 0;
+  updatedAt: number = 0;
+}
+
+/**
+ * 跨源迁移（对应 Mihon MangaMigration 有损迁移的简化版）：
+ * 将 mangaId 对应的收藏漫画从当前源换绑到 newSourceId 下的新地址 s.url，
+ * 在单个事务内完成：
+ *  1. 快照旧章节的进度（user_read/user_bookmark/user_last_page_read）与
+ *     history/download 关联行；
+ *  2. 目标 (source_id, remote_url) 已被其他 manga 行占用时——若该行已收藏则抛错拒绝；
+ *     未收藏（浏览残留）则连章清掉让位（下载文件不删）；
+ *  3. UPDATE manga 行换绑（收藏/分类/笔记等用户字段不动）；
+ *  4. 删旧章、按 SChapter 列表重建章节，旧进度按 remote_chapter_number 匹配迁移；
+ *  5. history/download 换绑：目标章 id 由写语句内子查询即时解析（relationalStore
+ *     的 querySql 在显式事务中读不到未提交写，见 DEVLOG 踩坑），同目标章保留
+ *     read_at/updated_at 最新的一行，其余记录删除，下载文件保留在磁盘。
+ * 失败回滚整表，commit 后回查迁移统计返回。
+ */
+export async function migrateManga(mangaId: number, newSourceId: number, s: SManga,
+  chapters: SChapter[]): Promise<MigrationStats> {
+  const stats: MigrationStats = { carriedRead: 0, historyKept: 0, downloadKept: 0 };
+  const now = Date.now();
+  try {
+    const store = await Database.getInstance().getStore();
+    store.beginTransaction();
+
+    // 0. 目标 (source_id, remote_url) 冲突检查：manga 表 UNIQUE 约束
+    const conflict = await getMangaByUrlAndSource(newSourceId, s.url);
+    if (conflict !== null && conflict.id !== mangaId) {
+      if (conflict.favorite) {
+        throw new Error(`目标源书架已收藏该作品，无法迁移`);
+      }
+      // 未收藏的浏览残留行：连章清掉让位（下载文件保留磁盘）
+      await store.executeSql(
+        `DELETE FROM history WHERE chapter_id IN (SELECT id FROM chapter WHERE manga_id = ?)`,
+        [conflict.id]);
+      await store.executeSql(
+        `DELETE FROM download WHERE chapter_id IN (SELECT id FROM chapter WHERE manga_id = ?)`,
+        [conflict.id]);
+      await store.executeSql(`DELETE FROM chapter WHERE manga_id = ?`, [conflict.id]);
+      await store.executeSql(`DELETE FROM manga_category WHERE manga_id = ?`, [conflict.id]);
+      await store.executeSql(`DELETE FROM manga WHERE id = ?`, [conflict.id]);
+    }
+
+    // 1. 快照旧章节进度
+    const oldChapters: MigChapterSnapshot[] = [];
+    let rs = await store.querySql(
+      `SELECT id, remote_chapter_number, user_read, user_bookmark, user_last_page_read
+       FROM chapter WHERE manga_id = ?`, [mangaId]);
+    try {
+      while (rs.goToNextRow()) {
+        const row: MigChapterSnapshot = new MigChapterSnapshot();
+        row.id = rsLong(rs, 'id');
+        row.remoteNumber = rsDouble(rs, 'remote_chapter_number');
+        row.read = rsLong(rs, 'user_read') !== 0;
+        row.bookmark = rsLong(rs, 'user_bookmark') !== 0;
+        row.lastPageRead = rsLong(rs, 'user_last_page_read');
+        oldChapters.push(row);
+      }
+    } finally {
+      rs.close();
+    }
+    const oldByNumber = new Map<number, MigChapterSnapshot>();
+    for (let i = 0; i < oldChapters.length; i++) {
+      const row = oldChapters[i];
+      if (row.remoteNumber > 0 && !oldByNumber.has(row.remoteNumber)) {
+        oldByNumber.set(row.remoteNumber, row);
+      }
+    }
+
+    // 2. 快照旧阅读历史（按 read_at 新到旧）
+    const oldHistories: MigHistorySnapshot[] = [];
+    rs = await store.querySql(
+      `SELECT h.id AS h_id, h.read_at, c.remote_chapter_number
+       FROM history h JOIN chapter c ON c.id = h.chapter_id
+       WHERE h.manga_id = ? ORDER BY h.read_at DESC`, [mangaId]);
+    try {
+      while (rs.goToNextRow()) {
+        const row: MigHistorySnapshot = new MigHistorySnapshot();
+        row.id = rsLong(rs, 'h_id');
+        row.readAt = rsLong(rs, 'read_at');
+        row.remoteNumber = rsDouble(rs, 'remote_chapter_number');
+        oldHistories.push(row);
+      }
+    } finally {
+      rs.close();
+    }
+
+    // 3. 快照旧下载记录（按 updated_at 新到旧）
+    const oldDownloads: MigDownloadSnapshot[] = [];
+    rs = await store.querySql(
+      `SELECT d.id AS d_id, d.updated_at, c.remote_chapter_number
+       FROM download d JOIN chapter c ON c.id = d.chapter_id
+       WHERE d.manga_id = ? ORDER BY d.updated_at DESC`, [mangaId]);
+    try {
+      while (rs.goToNextRow()) {
+        const row: MigDownloadSnapshot = new MigDownloadSnapshot();
+        row.id = rsLong(rs, 'd_id');
+        row.updatedAt = rsLong(rs, 'updated_at');
+        row.remoteNumber = rsDouble(rs, 'remote_chapter_number');
+        oldDownloads.push(row);
+      }
+    } finally {
+      rs.close();
+    }
+
+    // 4. 换绑 manga 行（收藏/分类/笔记等用户字段不动）
+    await store.executeSql(
+      `UPDATE manga SET source_id = ?, remote_url = ?, remote_title = ?, remote_author = ?,
+       remote_artist = ?, remote_description = ?, remote_genre = ?, remote_status = ?,
+       remote_cover = ?, state_initialized = 1, state_chapter_last_update = ?
+       WHERE id = ?`,
+      [newSourceId, s.url, s.title, s.author, s.artist, s.description, s.genre,
+        s.status, s.thumbnailUrl, now, mangaId]);
+
+    // 5. 删旧章、重建章节并迁移进度
+    await store.executeSql(`DELETE FROM chapter WHERE manga_id = ?`, [mangaId]);
+    for (let i = 0; i < chapters.length; i++) {
+      const c = chapters[i];
+      const old = c.chapterNumber > 0 ? oldByNumber.get(c.chapterNumber) : undefined;
+      const read = old !== undefined && old.read;
+      const bookmark = old !== undefined && old.bookmark;
+      await store.executeSql(
+        `INSERT INTO chapter(manga_id, remote_url, remote_name, remote_scanlator,
+         remote_chapter_number, remote_date_upload, remote_order, user_read,
+         user_bookmark, user_last_page_read, state_date_fetch)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(manga_id, remote_url) DO UPDATE SET
+           remote_name = excluded.remote_name, remote_scanlator = excluded.remote_scanlator,
+           remote_chapter_number = excluded.remote_chapter_number,
+           remote_date_upload = excluded.remote_date_upload, remote_order = excluded.remote_order`,
+        [mangaId, c.url, c.name, c.scanlator, c.chapterNumber, c.dateUpload, i,
+          read ? 1 : 0, bookmark ? 1 : 0, read ? old.lastPageRead : 0, now]);
+    }
+
+    // 6. 重映射阅读历史：目标章 id 由写语句内子查询即时解析。
+    //    陷阱：relationalStore 的 querySql 在显式事务中读不到未提交写（拿到的会是
+    //    删前旧章快照），必须把「查 id」折叠进 UPDATE 的子查询走写连接。
+    //    同号多行：read_at 最新者先重映射成功，其余 UNIQUE(chapter_id) 冲突被
+    //    OR IGNORE 跳过；无匹配章时 COALESCE 置 -id（非 NULL、互不冲突）。
+    for (let i = 0; i < oldHistories.length; i++) {
+      const h = oldHistories[i];
+      await store.executeSql(
+        `UPDATE OR IGNORE history SET chapter_id = COALESCE(
+           (SELECT id FROM chapter WHERE manga_id = ? AND remote_chapter_number = ?
+            ORDER BY remote_order ASC LIMIT 1), -id)
+         WHERE id = ?`,
+        [mangaId, h.remoteNumber, h.id]);
+    }
+
+    // 7. 重映射下载记录（同上；文件保留磁盘，仅记录换绑）
+    for (let i = 0; i < oldDownloads.length; i++) {
+      const d = oldDownloads[i];
+      await store.executeSql(
+        `UPDATE OR IGNORE download SET chapter_id = COALESCE(
+           (SELECT id FROM chapter WHERE manga_id = ? AND remote_chapter_number = ?
+            ORDER BY remote_order ASC LIMIT 1), -id)
+         WHERE id = ?`,
+        [mangaId, d.remoteNumber, d.id]);
+    }
+
+    // 8. 清理：chapter_id 不再指向本 manga 现存章节的 history/download 行
+    //    （含 OR IGNORE 跳过的旧引用、COALESCE 置负的、悬空旧章引用）
+    await store.executeSql(
+      `DELETE FROM history WHERE manga_id = ? AND chapter_id NOT IN
+         (SELECT id FROM chapter WHERE manga_id = ?)`, [mangaId, mangaId]);
+    await store.executeSql(
+      `DELETE FROM download WHERE manga_id = ? AND chapter_id NOT IN
+         (SELECT id FROM chapter WHERE manga_id = ?)`, [mangaId, mangaId]);
+
+    store.commit();
+
+    // 9. commit 后统计（事务中 querySql 读不到未提交写，须提交后再查）
+    const rsStat = await store.querySql(
+      `SELECT (SELECT COUNT(*) FROM chapter WHERE manga_id = ? AND user_read = 1) AS carried,
+              (SELECT COUNT(*) FROM history WHERE manga_id = ?) AS hist,
+              (SELECT COUNT(*) FROM download WHERE manga_id = ?) AS dl`,
+      [mangaId, mangaId, mangaId]);
+    try {
+      if (rsStat.goToNextRow()) {
+        stats.carriedRead = rsLong(rsStat, 'carried');
+        stats.historyKept = rsLong(rsStat, 'hist');
+        stats.downloadKept = rsLong(rsStat, 'dl');
+      }
+    } finally {
+      closeRs(rsStat);
+    }
+    return stats;
+  } catch (e) {
+    try {
+      const store = await Database.getInstance().getStore();
+      store.rollBack();
+    } catch (rollbackError) {
+      // 回滚失败不掩盖原始异常
+    }
+    // 业务错误（目标源已收藏等）原样抛出，保持用户可读文案
+    if (e instanceof Error && e.message.indexOf('无法迁移') >= 0) {
+      throw e;
+    }
+    throw dbWrap(`migrateManga ${mangaId}`, e);
+  }
+}
+
 /** 阅读历史（历史页，三表联查） */
 export async function getHistory(): Promise<HistoryItem[]> {
   try {

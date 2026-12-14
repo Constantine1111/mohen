@@ -446,7 +446,7 @@ export struct LibraryPage {
               .bindMenu(this.menuItemsFor(m))
               .transition(TransitionEffect.OPACITY
                 .animation({ duration: 250, curve: Curve.FastOutSlowIn }))
-            }, (m: Manga) => `manga-${m.id}`)
+            }, (m: Manga) => `manga-${m.id}-${m.title}`)
           }
           .columnsTemplate(this.gridColumns)
           .columnsGap(12)

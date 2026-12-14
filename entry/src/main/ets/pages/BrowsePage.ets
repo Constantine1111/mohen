@@ -3,7 +3,7 @@
  * 对应 Mihon 的 BrowseScreen（SourcesScreen / ExtensionsScreen / MigrateScreen）。
  *  - 图源：启用源分类列表（最近使用 / 中文 / 其他），点源进入源浏览页（热门/最新/搜索）
  *  - 插件：就地管理（点击行弹菜单：浏览/源设置/调试/删除，开关直切）+ 仓库/本地导入入口
- *  - 迁移：占位（Phase 3 实装：书架漫画跨源换绑，保留收藏与进度）
+ *  - 迁移：跨源换绑流程（书架漫画从 A 源迁到 B 源，保留收藏与进度）
  */
 
 import { picker } from '@kit.CoreFileKit';
@@ -18,6 +18,7 @@ import { ImportedPluginStore } from '../plugin/ImportedPluginStore';
 import { JSPluginSourceAdapter } from '../plugin/JSPluginSourceAdapter';
 import { PluginManager } from '../plugin/PluginManager';
 import { SourcePrefsSheet } from '../plugin/SourcePrefsSheet';
+import { MigratePanel } from './MigratePanel';
 import { showToast } from '../common/Toast';
 
 /** 图源分组（图源子页渲染用） */
@@ -465,25 +466,9 @@ export struct BrowsePage {
     .height('100%')
   }
 
-  /** 迁移子页：占位（Phase 3 实装） */
+  /** 迁移子页：跨源换绑流程（收藏列表 → 选目标源 → 搜索匹配 → 确认迁移） */
   @Builder
   migratePanelBuilder() {
-    Column({ space: 12 }) {
-      Text('迁移')
-        .fontSize(18)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_primary'))
-        .margin({ top: 80 })
-      Text('迁移功能即将推出')
-        .fontSize(14)
-        .fontColor($r('app.color.text_secondary'))
-      Text('将书架漫画从 A 源换绑到 B 源，保留收藏与阅读进度。')
-        .fontSize(12)
-        .fontColor($r('app.color.text_secondary'))
-        .textAlign(TextAlign.Center)
-        .padding({ left: 40, right: 40 })
-    }
-    .width('100%')
-    .height('100%')
+    MigratePanel()
   }
 }
