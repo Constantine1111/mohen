@@ -3,7 +3,7 @@
  * 对应 Mihon 的 MoreScreen：图源管理、阅读器默认设置、备份恢复、关于。
  */
 
-import { bundleManager } from '@kit.AbilityKit';
+import { bundleManager, ConfigurationConstant } from '@kit.AbilityKit';
 import { BackupService } from '../common/BackupService';
 import { SourceManager } from '../source/SourceManager';
 import { showToast } from '../common/Toast';
@@ -21,6 +21,7 @@ export struct SettingsPage {
   @State versionName: string = '';
   @State sourceCount: number = 0;
   @State readerMode: string = 'webtoon';
+  @State appTheme: string = 'system';
   @State aboutVisible: boolean = false;
   @State backupVisible: boolean = false;
   @State backupBusy: boolean = false;
@@ -31,6 +32,10 @@ export struct SettingsPage {
     if (typeof stored === 'string' && stored !== '') {
       this.readerMode = stored;
     }
+    const theme = AppStorage.get<string>('appTheme');
+    if (theme === 'light' || theme === 'dark') {
+      this.appTheme = theme;
+    }
     try {
       const info = bundleManager.getBundleInfoForSelfSync(
         bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
@@ -38,10 +43,6 @@ export struct SettingsPage {
     } catch (e) {
       this.versionName = '';
     }
-  }
-
-  private showWipToast(): void {
-    showToast(this.getUIContext(), '该功能正在开发中');
   }
 
   /** 切换默认阅读模式（AppStorage 全局生效，阅读器 @StorageLink 同步） */
@@ -66,6 +67,44 @@ export struct SettingsPage {
       return 1;
     }
     if (mode === 'vertical') {
+      return 2;
+    }
+    return 0;
+  }
+
+  /** 切换外观主题：持久化 + 立即生效（COLOR_MODE_NOT_SET = 跟随系统） */
+  private setAppTheme(theme: string): void {
+    this.appTheme = theme;
+    AppStorage.setOrCreate('appTheme', theme);
+    let mode = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+    if (theme === 'light') {
+      mode = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
+    } else if (theme === 'dark') {
+      mode = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    }
+    try {
+      this.getUIContext().getHostContext()?.getApplicationContext().setColorMode(mode);
+    } catch (e) {
+      // 主题切换失败不阻断设置流程，下次启动仍按持久化值重试
+    }
+  }
+
+  private appThemeLabel(theme: string): string {
+    if (theme === 'light') {
+      return '浅色';
+    }
+    if (theme === 'dark') {
+      return '深色';
+    }
+    return '跟随系统';
+  }
+
+  /** 外观主题 ↔ Select 下拉索引（跟随系统/浅色/深色） */
+  private appThemeIndex(theme: string): number {
+    if (theme === 'light') {
+      return 1;
+    }
+    if (theme === 'dark') {
       return 2;
     }
     return 0;
@@ -145,9 +184,48 @@ export struct SettingsPage {
         })
         .padding({ left: 14, right: 14, top: 10, bottom: 10 })
 
-        this.settingRowBuilder({ title: '外观主题', subtitle: '跟随系统' }, (): void => {
-          this.showWipToast();
+        /** 外观主题：一行式卡片（同阅读器设置款）——左标题右紧凑 Select，切换即生效并持久化 */
+        Row({ space: 12 }) {
+          Text('外观主题')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+            .layoutWeight(1)
+          Select([
+            { value: '跟随系统' },
+            { value: '浅色' },
+            { value: '深色' }
+          ])
+            .selected(this.appThemeIndex(this.appTheme))
+            .value(this.appThemeLabel(this.appTheme))
+            .controlSize(ControlSize.SMALL)
+            .font({ size: 13 })
+            .fontColor($r('app.color.text_primary'))
+            .width(150)
+            .onSelect((index: number) => {
+              if (index === 1) {
+                this.setAppTheme('light');
+              } else if (index === 2) {
+                this.setAppTheme('dark');
+              } else {
+                this.setAppTheme('system');
+              }
+            })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.surface_translucent'))
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+        .borderRadius(16)
+        .border({ width: 0.5, color: $r('app.color.surface_border') })
+        .shadow({
+          radius: 10,
+          color: $r('app.color.shadow_soft'),
+          offsetX: 0,
+          offsetY: 4
         })
+        .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+
         this.settingRowBuilder({ title: '备份与恢复', subtitle: 'JSON 备份导入导出' }, (): void => {
           this.backupVisible = true;
         })

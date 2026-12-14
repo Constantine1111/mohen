@@ -909,7 +909,15 @@ entry/src/main/ets/
 - **诊断方法论沉淀**（见新踩坑 #52）：fnv1a 缓存文件名必须按 JS 有符号语义复算；真机/模拟器沙箱 shell 可直读（imgcache/插件/RDB），RDB 拉取须带 `-wal`；失败注入通道 = force-stop → 拉 db+wal → Python 改写 + `wal_checkpoint(TRUNCATE)` → 推回 + 删设备 wal/shm → 冷启观察自愈。
 - **遗留**：真机 mh1234 仍 v2（设备 WiFi 掉线未完成在线更新）——设备回来走 App 内插件仓库更新即可，App 侧修复不依赖插件版本；封面诊断日志后续可按需收敛。
 
+### ✅ 已完成（2026-12-14 外观主题实装 + persistProp 时序存量隐患修复，模拟器全项回归 PASS）
+- **外观主题**（设置页最后一个「开发中」占位清零）：「外观主题」行改一行式卡片（同阅读器设置款，左标题右紧凑 Select）——跟随系统/浅色/深色三档；切换即 `ApplicationContext.setColorMode`（COLOR_MODE_NOT_SET/LIGHT/DARK）+ AppStorage 持久化；setColorMode 补 try-catch（may-throw 防护）。
+- **架构**（官方深色模式 FAQ faqs-arkui-1266 模式）：EntryAbility loadContent 回调内注册 persistProp → 同步读回 AppStorage → setColorMode；设置页 onSelect 即时生效；Index 页不参与（Entry 页属性不能早于 loadContent 回调绑定持久化键，见踩坑 #53）。
+- **persistProp 时序存量隐患修复（踩坑 #53）**：v0.2 起 `PersistentStorage.persistProp` 一直错放 `onCreate`——写路径正常、启动回填永不发生：外观主题冷启失效仅是显影剂，**readerMode/readerOrientation 同病**（改阅读模式后冷启静默重置回默认，因默认值即测试值 + 历次验证均为会话内跨页同步而从未暴露）。三个 persistProp 全部迁至 loadContent 回调，回填链路治愈（横向翻页冷启保留验证 PASS）。
+- **回归**（模拟器）：深色即时（22.7）/ 浅色即时（239.4）/ 深色冷启持久化（「主题已应用: dark」+ 书架亮度 80.3 vs 浅色 194.6）/ 阅读模式冷启回填 / 三档切换往返 / 环境恢复默认。
+- **取舍**：不用 PersistenceV2 globalConnect（官方推荐迁移方向）——保持与存量 readerMode 的 PersistentStorage 体系一致，最小 diff；后续整体迁移时再统一。
+
 ### 📦 历史状态块（2026-12-08 快照 / 待真机回归 / 旧 Backlog）
+
 
 ### 📦 历史状态块（已归档）
 
@@ -1047,6 +1055,8 @@ entry/src/main/ets/
         51. **`arkts-limited-throw`：catch 变量不能 `throw e as BusinessError` 重抛**（2026-12-11，v0.10.7 lint 收敛）：try-finally 无 catch 的结构被 lint 盯上（may-throw 防护要求），而给 catch 补「捕获后原样重抛」时 `throw e as BusinessError` 编译报错——ArkTS 限定 throw 语句只能抛出受限类型，**as 断言的任意类型值不在此列**。合法写法二选一：① `throw new Error('上下文说明')`（丢失原始错误对象但换上下文）；② 改结构让底层调用点自然落在 catch 处理域内（本轮 HttpHelper.requestOnce 拆回 getString 重试循环内联即此法，重试语义零变化）。判别口诀：**catch 分支里出现 `throw e`（带任何 as）先停**——要么 new Error 带上下文，要么把 try 范围缩小到真正能处理的语句上。
 
         52. **fnv1a 在 JS/ArkTS 里是「有符号语义」：Python 精确整数复算对不上设备缓存文件名**（2026-12-11，封面自愈批次）：ImageFetcher.fileName 用双重 fnv1a（`fnv1a(url, 0x811c9dc5) + fnv1a(url, 0x9747b28c) + len + '.img'`）生成 imgcache 文件名，离线核对设备缓存时用 Python 按教科书 32 位 FNV-1a（无符号、精确整数乘法）复算，**结果与设备文件名对不上**。根因是 JS 语义链：① `h ^= c` 的 `^` 产生**有符号 int32**（可为负）；② `h * 16777619` 中负数 int32 被 ToNumber 转成负 float64，乘法在 float64 域进行，**乘积 >2^53 时精度舍入**（教科书算法无此舍入）；③ 末尾 `>>> 0` 再转回无符号 uint32。Python 精确复现须逐步模拟：`to_int32(h ^ c)` → `float(h) * 16777619.0`（float64 舍入）→ `int(p) % 2**32`，任何一步用 Python 原生大整数运算都会偏离。教训：① **跨语言复现 JS 数值算法，先审计每步的隐式类型转换**（位运算截断/符号化、Number 乘法舍入、`>>>0`），不能按数学定义直译；② 需要预判/核对 imgcache 文件名时用本条的模拟链，或干脆枚举设备目录比对 len 后缀反查；③ fnv1a 双盐 + len 的组合本意是防碰撞，但「可离线复算」也是缓存诊断的刚需——若未来重构，优先选定义即无歧义的哈希（sha256 截断）并保留旧文件名兼容读。
+
+        53. **`PersistentStorage.persistProp` 放 onCreate：「写路径正常、启动回填永不发生」的静默半失效**（2026-12-14，外观主题批次）：外观主题冷启失效排查——`persistent_storage` 文件里明确是 `dark`，loadContent 回调里 `AppStorage.get('appTheme')` 却恒读回默认 `system`。根因是官方指南限制条件：**PersistentStorage 与 UI 实例绑定，persistProp 必须在 UI 实例初始化成功后（loadContent 回调被调用时）调用，早于该时机（onCreate/onWindowStageCreate 里 loadContent 之前）调用会「持久化失败」**——但这个「失败」是极其隐蔽的半失效：**写路径完好**（AppStorage 变更照常落盘，文件内容正确），**唯独启动时磁盘→AppStorage 的回填链路整个不存在**（persistProp 压根没注册成功）。危害在于三层迷惑：① 看文件以为持久化正常；② 会话内跨页同步全好（走 AppStorage，与持久化无关）；③ 冷启重置回默认在「默认值=常用值」的功能上毫无感知（本项目 readerMode/readerOrientation 自 v0.2 带病至今：用户改了阅读模式，冷启静默重置，因默认 webtoon/auto 即多数人用法而从未暴露）。正确写法：persistProp 全部放 `loadContent` 回调内（err 检查后），persistProp 内部**同步**回填，回调内紧跟着 `AppStorage.get` 读到的就是磁盘值；Entry 页组件**不要**用 `@StorageProp/@StorageLink` 绑持久化键——页面 build 早于回调，@StorageProp 会用本地默认值创建 AppStorage 属性，若 persistProp 晚于它注册，还会按「AppStorage 已存在该属性→AppStorage 值写盘」语义**用默认值反向覆盖磁盘持久值**。教训：① persistProp 的调用位置是硬约束，入 EntryAbility 必须进 loadContent 回调；② 「写成功 + 读失败」型半失效，验证持久化必须**冷启后读**，文件内容与会话内同步都不能作数；③ 默认值掩盖病态——持久化修复的回归用例必须显式改成非默认值再冷启。
 
 
 

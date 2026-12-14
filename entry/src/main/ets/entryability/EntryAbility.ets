@@ -23,16 +23,9 @@ const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    try {
-      this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
-    } catch (err) {
-      hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
-    }
     Database.getInstance().init(this.context).catch((err: BusinessError) => {
       hilog.error(DOMAIN, 'Mohen', 'Database init failed: %{public}s', err.message);
     });
-    PersistentStorage.persistProp('readerMode', 'webtoon');
-    PersistentStorage.persistProp('readerOrientation', 'auto');
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
 
@@ -48,6 +41,26 @@ export default class EntryAbility extends UIAbility {
       if (err.code) {
         hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
         return;
+      }
+      // PersistentStorage 须在 UI 实例初始化成功后（loadContent 回调内）注册：
+      // 在 onCreate 等更早时机调用会「写路径正常、启动回填永不发生」——存量隐患一并修复
+      PersistentStorage.persistProp('readerMode', 'webtoon');
+      PersistentStorage.persistProp('readerOrientation', 'auto');
+      PersistentStorage.persistProp('appTheme', 'system');
+      // persistProp 内部同步回填磁盘值，此处读到的即持久化主题；随后立即应用
+      // （setColorMode 须在页面加载完成后调用；COLOR_MODE_NOT_SET = 跟随系统）
+      try {
+        const theme = AppStorage.get<string>('appTheme');
+        let mode = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+        if (theme === 'light') {
+          mode = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
+        } else if (theme === 'dark') {
+          mode = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+        }
+        this.context.getApplicationContext().setColorMode(mode);
+        hilog.info(DOMAIN, 'Mohen', '主题已应用: %{public}s', theme ?? 'null');
+      } catch (err) {
+        hilog.error(DOMAIN, 'Mohen', '主题应用失败: %{public}s', JSON.stringify(err));
       }
       hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
     });
