@@ -65,6 +65,8 @@ export struct ReaderScreen {
   @StorageLink('readerMode') readerMode: string = 'webtoon';
   /** auto 跟随系统 / portrait 竖屏 / landscape 横屏（阅读期间锁屏方向，退出恢复） */
   @StorageLink('readerOrientation') readerOrientation: string = 'auto';
+  /** ltr 从左到右 / rtl 从右到左（日漫右开本：paged 模式页序反转渲染+点击分区反转） */
+  @StorageLink('readerDirection') readerDirection: string = 'ltr';
   /** 阅读内容宽度（sm 全宽 / md 70% / lg 56%，大屏限宽居中） */
   @State contentWidth: string = '100%';
   private chapterId: number = 0;
@@ -378,13 +380,15 @@ export struct ReaderScreen {
     if (this.readerMode === 'webtoon') {
       this.scroller.scrollToIndex(i, false);
     } else {
-      this.swiperController.changeIndex(i, false);
+      /** rtl 反转渲染时阅读顺序页码需映射为 Swiper 物理索引 */
+      this.swiperController.changeIndex(this.toSwiperIndex(i), false);
     }
   }
 
   /**
    * 内容区点击（Mihon tap zones）：
-   * - paged：左 1/3 上一页，右 1/3 下一页，中间切菜单
+   * - paged ltr：左 1/3 上一页，右 1/3 下一页，中间切菜单
+   * - paged rtl：左 1/3 下一页，右 1/3 上一页（页序反转渲染，物理手势相反）
    * - vertical / webtoon：点击切菜单
    * 注意：ClickEvent.windowX 单位是 vp，display.width 是 px，必须 px2vp 换算后比较
    */
@@ -397,6 +401,22 @@ export struct ReaderScreen {
         return;
       }
       const x: number = event.windowX;
+      if (this.isRtlPaged()) {
+        if (x < widthVp / 3) {
+          if (this.currentPageIndex < this.pageList.length - 1) {
+            this.swiperController.showPrevious();
+          }
+          return;
+        }
+        if (x > widthVp * 2 / 3) {
+          if (this.currentPageIndex > 0) {
+            this.swiperController.showNext();
+          }
+          return;
+        }
+        this.menuVisible = !this.menuVisible;
+        return;
+      }
       if (x < widthVp / 3) {
         if (this.currentPageIndex > 0) {
           this.swiperController.showPrevious();
@@ -443,7 +463,11 @@ export struct ReaderScreen {
           } else {
             Stack({ alignContent: Alignment.Center }) {
               if (this.readerMode === 'paged') {
-                this.pagedBuilder()
+                if (this.isRtlPaged()) {
+                  this.pagedRtlBuilder()
+                } else {
+                  this.pagedBuilder()
+                }
               } else if (this.readerMode === 'vertical') {
                 this.verticalBuilder()
               } else {
@@ -594,6 +618,31 @@ export struct ReaderScreen {
     })
   }
 
+  /**
+   * paged RTL（日漫右开本）：页序反转渲染（第 1 页在最右），滑动手势自然右开；
+   * currentPageIndex/进度/滑杆统一保持「阅读顺序页码」语义，与 Swiper 物理索引经
+   * toSwiperIndex/toPageIndex 双向映射隔离
+   */
+  @Builder
+  pagedRtlBuilder() {
+    Swiper(this.swiperController) {
+      ForEach(this.reversedPages(), (p: ReaderPage) => {
+        ReaderPageItem({ page: p, mangaTitle: this.manga.title, chapterName: this.chapter.name,
+          onRetry: (): void => {
+            this.retryPage(p);
+          } })
+      }, (p: ReaderPage) => `rp-${this.chapter.id}-${p.index}`)
+    }
+    .loop(false)
+    .indicator(false)
+    .index(this.toSwiperIndex(this.currentPageIndex))
+    .width(this.contentWidth)
+    .height('100%')
+    .onChange((index: number) => {
+      this.onPageChanged(this.toPageIndex(index));
+    })
+  }
+
   /** 垂直翻页（Swiper vertical）：上下滑动翻页，点击切菜单 */
   @Builder
   verticalBuilder() {
@@ -645,6 +694,47 @@ export struct ReaderScreen {
       return '垂直翻页';
     }
     return '纵向滚动';
+  }
+
+  /** rtl 仅对 paged 生效（webtoon/vertical 纵向滚动无左右方向概念） */
+  private isRtlPaged(): boolean {
+    return this.readerMode === 'paged' && this.readerDirection === 'rtl';
+  }
+
+  /** 阅读顺序页码 → Swiper 物理索引（rtl 反转渲染时第 0 页在最右） */
+  private toSwiperIndex(pageIdx: number): number {
+    if (this.isRtlPaged() && this.pageList.length > 0) {
+      return this.pageList.length - 1 - pageIdx;
+    }
+    return pageIdx;
+  }
+
+  /** Swiper 物理索引 → 阅读顺序页码 */
+  private toPageIndex(swiperIdx: number): number {
+    if (this.isRtlPaged() && this.pageList.length > 0) {
+      return this.pageList.length - 1 - swiperIdx;
+    }
+    return swiperIdx;
+  }
+
+  /** rtl 页序反转副本（仅 pagedRtlBuilder 渲染用，原 pageList 不动） */
+  private reversedPages(): ReaderPage[] {
+    const rev: ReaderPage[] = this.pageList.slice();
+    rev.reverse();
+    return rev;
+  }
+
+  /** 阅读方向（ltr / rtl）↔ Select 下拉索引/文案 */
+  private directionIndexOf(d: string): number {
+    return d === 'rtl' ? 1 : 0;
+  }
+
+  private directionOfIndex(index: number): string {
+    return index === 1 ? 'rtl' : 'ltr';
+  }
+
+  private directionLabelOf(d: string): string {
+    return d === 'rtl' ? '从右到左' : '从左到右';
   }
 
   /** 屏幕方向 ↔ Select 下拉索引/文案（auto / portrait / landscape） */
@@ -792,6 +882,29 @@ export struct ReaderScreen {
             })
         }
         .width('100%')
+
+        /** 阅读方向（日漫右开本）：仅 paged 显示，webtoon/vertical 纵向滚动无左右概念 */
+        if (this.readerMode === 'paged') {
+          Column({ space: 8 }) {
+            Text('阅读方向')
+              .fontSize(12)
+              .fontColor('#99FFFFFF')
+              .width('100%')
+            Select([
+              { value: '从左到右' },
+              { value: '从右到左' }
+            ])
+              .selected(this.directionIndexOf(this.readerDirection))
+              .value(this.directionLabelOf(this.readerDirection))
+              .font({ size: 14 })
+              .fontColor(Color.White)
+              .width('100%')
+              .onSelect((index: number) => {
+                this.readerDirection = this.directionOfIndex(index);
+              })
+          }
+          .width('100%')
+        }
 
         /** 屏幕方向（阅读期间锁定，退出恢复系统方向）：Select 下拉同上 */
         Column({ space: 8 }) {
