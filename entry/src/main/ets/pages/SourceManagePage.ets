@@ -7,12 +7,14 @@ import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { pageGlowColors } from '../components/Glass';
 import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
+import { LocalImportResult, LocalImportService } from '../common/LocalImportService';
 import { getDisabledSourceIds, setSourceEnabled } from '../data/MangaRepository';
 import { ImportedPluginStore } from '../plugin/ImportedPluginStore';
 import { JSPluginSourceAdapter } from '../plugin/JSPluginSourceAdapter';
 import { PluginManager } from '../plugin/PluginManager';
 import { SourcePrefsSheet } from '../plugin/SourcePrefsSheet';
 import { CatalogueSource } from '../source/CatalogueSource';
+import { LocalSource } from '../source/LocalSource';
 import { SourceManager } from '../source/SourceManager';
 import { showToast } from '../common/Toast';
 
@@ -21,6 +23,9 @@ struct SourceManagePage {
   @State sources: CatalogueSource[] = [];
   @State disabledIds: Set<number> = new Set();
   @State importing: boolean = false;
+  /** 本地漫画文件夹导入进行中（行内入口文案切换 + 防重入） */
+  @State importingLocal: boolean = false;
+  @State localImportLabel: string = '导入漫画';
   /** 源设置编辑弹层（v0.9.5 抽取为共享组件 SourcePrefsSheet，宿主只持目标 id） */
   @State prefsTargetId: number = -1;
   private pathStack: NavPathStack = new NavPathStack();
@@ -67,6 +72,47 @@ struct SourceManagePage {
   /** 打开源设置弹层：赋值目标 id，SourcePrefsSheet 经 @Watch 自动加载 */
   private openPrefs(id: number): void {
     this.prefsTargetId = id;
+  }
+
+  /** 选文件夹导入本地漫画（结构判定/拷贝见 LocalImportService） */
+  private async pickAndImportLocal(): Promise<void> {
+    if (this.importingLocal) {
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext();
+    if (ctx === undefined) {
+      showToast(this.getUIContext(), '导入失败');
+      return;
+    }
+    // picker 阶段不置 importingLocal：picker 被系统中断时 select() 永不 settle，
+    // 若此时禁用入口会卡死到重启；改为扫描/拷贝阶段（onProgress 首次回调）才防重入
+    this.localImportLabel = '选择文件夹…';
+    try {
+      const results: LocalImportResult[] = await LocalImportService.importFromFolder(ctx.filesDir,
+        (label: string) => {
+          this.importingLocal = true;
+          this.localImportLabel = label;
+        });
+      if (results.length === 1) {
+        showToast(this.getUIContext(),
+          `已导入「${results[0].title}」：${results[0].chapters} 章 ${results[0].pages} 页`);
+      } else if (results.length > 1) {
+        let chapters: number = 0;
+        let pages: number = 0;
+        for (const r of results) {
+          chapters += r.chapters;
+          pages += r.pages;
+        }
+        showToast(this.getUIContext(), `已导入 ${results.length} 部作品，共 ${chapters} 章 ${pages} 页`);
+      }
+      // 空数组 = 用户取消，不提示
+    } catch (e) {
+      const err = e as BusinessError;
+      showToast(this.getUIContext(), err.message ?? '导入失败');
+    } finally {
+      this.importingLocal = false;
+      this.localImportLabel = '导入漫画';
+    }
   }
 
   /** 选 .js 文件 → 校验导入 → 刷新列表 */
@@ -173,6 +219,17 @@ struct SourceManagePage {
                         this.confirmRemove(s.getId(), s.getName());
                       })
                   }
+                }
+
+                if (s instanceof LocalSource) {
+                  Text(this.localImportLabel)
+                    .fontSize(13)
+                    .fontColor($r('app.color.accent'))
+                    .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                    .enabled(!this.importingLocal)
+                    .onClick(() => {
+                      this.pickAndImportLocal();
+                    })
                 }
 
                 Toggle({ type: ToggleType.Switch, isOn: !this.disabledIds.has(s.getId()) })
