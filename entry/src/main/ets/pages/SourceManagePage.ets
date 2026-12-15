@@ -24,9 +24,18 @@ struct SourceManagePage {
   /** 源设置编辑弹层（v0.9.5 抽取为共享组件 SourcePrefsSheet，宿主只持目标 id） */
   @State prefsTargetId: number = -1;
   private pathStack: NavPathStack = new NavPathStack();
+  /** 源列表刷新监听（造源工坊/仓库安装后返回本页时列表即时更新） */
+  private reloadListener: () => void = (): void => {
+    this.load();
+  };
 
   aboutToAppear(): void {
     this.load();
+    LocalEventBus.on(EVENT_SOURCE_CHANGED, this.reloadListener);
+  }
+
+  aboutToDisappear(): void {
+    LocalEventBus.off(EVENT_SOURCE_CHANGED, this.reloadListener);
   }
 
   private async load(): Promise<void> {
@@ -207,6 +216,16 @@ struct SourceManagePage {
             .border({ width: 0.5, color: $r('app.color.surface_border') })
             .onClick(() => {
               this.pathStack.pushPathByName('pluginRepo', '');
+            })
+          Button('造源工坊')
+            .fontSize(14)
+            .height(42)
+            .layoutWeight(1)
+            .backgroundColor($r('app.color.surface_translucent'))
+            .fontColor($r('app.color.accent'))
+            .border({ width: 0.5, color: $r('app.color.surface_border') })
+            .onClick(() => {
+              this.pathStack.pushPathByName('sourceWorkshop', '');
             })
           Button(this.importing ? '导入中…' : '导入插件 (.js)')
             .fontSize(14)
