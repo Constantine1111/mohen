@@ -1,6 +1,6 @@
 # 墨痕 Mohen
 
-HarmonyOS（NEXT）原生**开放内容聚合阅读平台**：JS 插件源（网络站点）与本地源（文件夹/CBZ）统一为一个「源」体系；服务器源（WebDAV/SMB）规划中。全部代码原创；受 [Mihon](https://github.com/mihonapp/mihon) / Tachiyomi（插件生态模式）与 [Legado](https://github.com/gedoor/legado)（JS 书源模式）启发，非任何项目的移植。
+HarmonyOS（NEXT）原生**开放内容聚合阅读平台**：JS 插件源（网络站点）与本地源（文件夹）统一为一个「源」体系；服务器源（WebDAV/SMB）与 CBZ/ZIP 压缩包导入规划中。全部代码原创；受 [Mihon](https://github.com/mihonapp/mihon) / Tachiyomi（插件生态模式）与 [Legado](https://github.com/gedoor/legado)（JS 书源模式）启发，非任何项目的移植。
 
 ## 文档导航
 
@@ -8,19 +8,20 @@ HarmonyOS（NEXT）原生**开放内容聚合阅读平台**：JS 插件源（网
 |---|---|---|
 | 本文件（README） | 项目门面：定位、特性、构建、路线图 | ✅ |
 | `STATUS.md` | **当前状态**：版本/下一步/关键约束/验收/工具链（本地工作文档，随时更新） | ❌ 本地 |
-| `DEVLOG.md` | 历史档案：版本编年史、ADR、踩坑 #1-49、环境与对照表 | ✅ |
+| `DEVLOG.md` | 历史档案：版本编年史、ADR、踩坑 #1-57、环境与对照表 | ✅ |
 | `mohen-plugins/README.md` | 专题：插件仓库格式与插件开发指南 | ✅ |
 
 ## 特性
 
 - **书架**：收藏网格、分类/收藏夹、未读角标、单击直达续读、最近阅读置顶卡、检查更新（新章角标）
-- **探索**：多图源浏览（人气/最新/搜索）、图源启用切换、**全局搜索**（一次并发查所有源、按源分组、结果卡直接收藏）
-- **阅读器**：webtoon 长条 + paged 翻页双模式、懒加载管线、页码滑杆、点击分区翻页、阅读进度记忆、离线读本地页
+- **探索**：多图源浏览（人气/最新/搜索）、图源启用切换、**全局搜索**（一次并发查所有源、按源分组、结果卡直接收藏）、**跨源迁移**（收藏漫画从 A 源换绑 B 源，收藏/分类/进度/历史/下载记录全保留）
+- **阅读器**：webtoon 长条 / paged 翻页 / vertical 垂直翻页三模式、**阅读方向 LTR/RTL**（日漫右开：页序反转、手势与点击分区反转）、屏幕方向锁定、懒加载管线、页码滑杆、点击分区翻页、续读恢复、阅读进度记忆、离线读本地页
+- **外观**：跟随系统/浅色/深色三档主题即时切换
 - **历史**：阅读记录
 - **下载**：章节队列（全局串行/章内 3 并发、断点续传）、后台长时任务、队列页批量管理、落盘即本地源目录格式
-- **本地源**：扫描 downloads 目录，作品/章节/CBZ + ComicInfo.xml 元数据，独立 id 900001
+- **本地源**：扫描 downloads 目录，作品/章节目录 + ComicInfo.xml 元数据，独立 id 900001
 - **备份**：JSON 全量导出/导入
-- **JS 插件图源**：沙箱运行时（`mochen.http.get` + DOMParser），Legado 式「一个 .js 文件即一个源」；内置插件调试器（实时日志）
+- **JS 插件图源**：沙箱运行时（`mochen.http.get/post` + DOMParser，登录源插件 prefs），Legado 式「一个 .js 文件即一个源」；内置插件调试器（实时日志）
 - **插件仓库**：在线添加仓库 → 探测预览 → 确认入库 → 浏览索引 → 一键安装/更新（兼容 Gitee/GitHub/任意静态 HTTP 目录）；支持粘贴控件添加
 - **首启引导**：三屏可跳过，讲清框架定位与添加仓库路径
 
@@ -43,8 +44,9 @@ entry/src/main/ets/
 ├── data/            # RelationalStore DB + Repository（SQLite，schema 平移自 Mihon）
 ├── model/           # SManga/SChapter/Page/MangasPage 等领域模型
 ├── plugin/          # JS 插件运行时：JSRuntimeHub（沙箱）/ PluginManager / 仓库服务
-├── source/          # CatalogueSource 抽象 + HttpHelper（重试/节流）
-├── pages/           # 书架/探索/历史/详情/阅读器/设置/图源管理/插件仓库/调试器
+├── source/          # CatalogueSource 抽象 + HttpHelper（重试/节流）+ LocalSource
+├── common/          # EventBus / DownloadManager / LibraryUpdateService / ImageFetcher / 备份
+├── pages/           # 书架/探索/历史/详情/阅读器/设置/图源管理/插件仓库/迁移/全局搜索/下载队列/调试器
 └── entryability/    # EntryAbility
 ```
 
@@ -66,8 +68,11 @@ entry/src/main/ets/
 - [x] v0.9 浏览页重构（图源/插件/迁移）+ 全源筛选系统 + 仓库一键更新 + 沙箱 token 安全加固
 - [x] v0.10 下载管理（章节队列/断点续传/后台下载/队列页）+ 本地源 900001（落盘格式即本地源目录约定、ComicInfo.xml）；WebDAV 源顺延
 - [x] v0.10.1–0.10.5 操作流压缩（单击直达/收藏自动返回/置顶续读卡）、全局搜索、首启引导、仓库探测预览、检查更新角标
-- [ ] v0.11 造源工坊（网址 → DOM 摊开 → 点选映射 → 插件骨架，一站式造源）
-- [ ] v0.12+ Legado 漫画源导入器、SMB、WebDAV、AppGallery 上架评估
+- [x] v0.10.6–0.10.7 沉浸光感 + 选项组 Select 化（UI 审计五类闭环）、弃用 API/异常防护 lint 收敛
+- [x] v0.10.8 外观主题 + persistProp 时序修复、**跨源迁移**（探索页「迁移」Tab，单事务换绑）
+- [x] v0.10.9 阅读方向 LTR/RTL（完整物理反转）
+- [ ] v0.11 造源工坊（网址 → DOM 摊开 → 点选映射 → 插件骨架，一站式造源）；迁移刷新链路待真机回归
+- [ ] v0.12+ Legado 漫画源导入器、SMB、WebDAV、CBZ/ZIP 导入、AppGallery 上架评估
 
 ## 致谢
 
