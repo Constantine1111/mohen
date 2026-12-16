@@ -39,6 +39,11 @@
       "buildFunction": "GlobalSearchBuilder",
       "name": "globalSearch",
       "pageSourceFile": "src/main/ets/pages/GlobalSearchPage.ets"
+    },
+    {
+      "buildFunction": "WebDAVManageBuilder",
+      "name": "webdavManage",
+      "pageSourceFile": "src/main/ets/pages/WebDAVManagePage.ets"
     }
   ]
 }

@@ -48,6 +48,9 @@ import { showToast } from '../common/Toast';
 
 /** 页面管线并发数（解析 + 下载合一） */
 const PAGE_CONCURRENCY: number = 4;
+/** 预加载窗口：当前页前后各 N 页优先预热（缓存命中后翻页零等待） */
+const PRELOAD_AHEAD: number = 3;
+const PRELOAD_BEHIND: number = 1;
 
 @Component
 export struct ReaderScreen {
@@ -275,24 +278,51 @@ export struct ReaderScreen {
   private startPagePipeline(src: CatalogueSource, sch: SChapter, pages: ReaderPage[], seq: number): void {
     this.activeSrc = src;
     this.activeSch = sch;
+    /** 加载顺序：当前页 → 向后 PRELOAD_AHEAD → 向前 PRELOAD_BEHIND → 其余。
+     *  续读恢复页优先，用户翻页方向（向后读）次之，回看页再次；避免从第 1 页
+     *  线性预热导致续读位置长时间白屏。 */
+    const order: number[] = ReaderScreen.pageOrder(pages.length, this.currentPageIndex);
     let next: number = 0;
     for (let w = 0; w < PAGE_CONCURRENCY; w++) {
       const step: () => void = (): void => {
         if (this.disposed || seq !== this.pipelineSeq) {
           return;
         }
-        const i: number = next;
+        const cursor: number = next;
         next++;
-        if (i >= pages.length) {
+        if (cursor >= order.length) {
           return;
         }
-        this.processPage(src, sch, pages[i])
+        this.processPage(src, sch, pages[order[cursor]])
           .finally(() => {
             step();
           });
       };
       step();
     }
+  }
+
+  /** 生成页加载顺序：当前 → 后 3 → 前 1 → 全量剩余（去重、保序） */
+  private static pageOrder(total: number, current: number): number[] {
+    const order: number[] = [];
+    const seen: Set<number> = new Set();
+    const push = (i: number): void => {
+      if (i >= 0 && i < total && !seen.has(i)) {
+        seen.add(i);
+        order.push(i);
+      }
+    };
+    push(current);
+    for (let d = 1; d <= PRELOAD_AHEAD; d++) {
+      push(current + d);
+    }
+    for (let d = 1; d <= PRELOAD_BEHIND; d++) {
+      push(current - d);
+    }
+    for (let i = 0; i < total; i++) {
+      push(i);
+    }
+    return order;
   }
 
   /** 失败页点击重试（单页重新走解析 + 下载） */
@@ -363,6 +393,40 @@ export struct ReaderScreen {
     if (this.chapter.id > 0) {
       updateLastPageRead(this.chapter.id, index).catch(() => {
       });
+    }
+    this.prefetchAround(index);
+  }
+
+  /**
+   * 翻页预热：把当前页之后 PRELOAD_AHEAD 页提前下载进缓存。
+   * 只对「懒解析型」页（imageUrl 为空、需逐页 fetchPageImageUrl）预热——
+   * 一次性带回全部 URL 的源其管线已全量加载，无需重复。
+   */
+  private prefetchAround(index: number): void {
+    const src: CatalogueSource | null = this.activeSrc;
+    const sch: SChapter | null = this.activeSch;
+    if (src === null || sch === null || this.disposed) {
+      return;
+    }
+    const pages: ReaderPage[] = this.pageList;
+    for (let d = 1; d <= PRELOAD_AHEAD; d++) {
+      const i: number = index + d;
+      if (i >= pages.length) {
+        break;
+      }
+      const p: ReaderPage = pages[i];
+      if (p.imageUrl !== '' || p.state === PageState.READY) {
+        continue;
+      }
+      src.fetchPageImageUrl(sch, p)
+        .then((remote: string): void => {
+          if (remote !== '') {
+            ImageFetcher.preload(remote, src);
+          }
+        })
+        .catch(() => {
+          // 预热失败静默，真正翻到时走 processPage 重试
+        });
     }
   }
 

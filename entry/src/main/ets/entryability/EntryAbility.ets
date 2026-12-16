@@ -18,6 +18,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { Database } from '../data/Database';
+import { LocalEventBus, EVENT_APP_FOREGROUND } from '../common/EventBus';
 
 const DOMAIN = 0x0000;
 
@@ -75,6 +76,9 @@ export default class EntryAbility extends UIAbility {
   onForeground(): void {
     // Ability has brought to foreground
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
+    // 前台触发自动检查更新（冷启动也会广播：Index 监听器此时已注册；
+    // 极早期广播的边界由 Index.aboutToAppear 内的兜底检查覆盖）
+    LocalEventBus.emit(EVENT_APP_FOREGROUND);
   }
 
   onBackground(): void {

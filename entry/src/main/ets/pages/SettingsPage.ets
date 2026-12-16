@@ -5,6 +5,7 @@
 
 import { bundleManager, ConfigurationConstant } from '@kit.AbilityKit';
 import { BackupService } from '../common/BackupService';
+import { AutoUpdateConfig, AutoUpdateService } from '../common/AutoUpdateService';
 import { SourceManager } from '../source/SourceManager';
 import { showToast } from '../common/Toast';
 import { GlassModal } from '../components/Glass';
@@ -22,6 +23,8 @@ export struct SettingsPage {
   @State sourceCount: number = 0;
   @State readerMode: string = 'webtoon';
   @State appTheme: string = 'system';
+  /** 前台自动检查更新间隔（0=关闭 / 6 / 12 / 24 小时） */
+  @State autoUpdateInterval: number = 0;
   @State aboutVisible: boolean = false;
   @State backupVisible: boolean = false;
   @State backupBusy: boolean = false;
@@ -35,6 +38,11 @@ export struct SettingsPage {
     const theme = AppStorage.get<string>('appTheme');
     if (theme === 'light' || theme === 'dark') {
       this.appTheme = theme;
+    }
+    const ctx = this.getUIContext().getHostContext();
+    if (ctx !== undefined) {
+      const cfg: AutoUpdateConfig = AutoUpdateService.load(ctx);
+      this.autoUpdateInterval = cfg.enabled ? cfg.intervalHours : 0;
     }
     try {
       const info = bundleManager.getBundleInfoForSelfSync(
@@ -70,6 +78,29 @@ export struct SettingsPage {
       return 2;
     }
     return 0;
+  }
+
+  /** 前台自动检查更新间隔 ↔ Select 索引（0/6/12/24 → 0/1/2/3） */
+  private autoUpdateIndex(): number {
+    if (this.autoUpdateInterval === 6) {
+      return 1;
+    }
+    if (this.autoUpdateInterval === 12) {
+      return 2;
+    }
+    if (this.autoUpdateInterval === 24) {
+      return 3;
+    }
+    return 0;
+  }
+
+  private setAutoUpdateInterval(index: number): void {
+    const hours: number = index === 1 ? 6 : index === 2 ? 12 : index === 3 ? 24 : 0;
+    this.autoUpdateInterval = hours;
+    const ctx = this.getUIContext().getHostContext();
+    if (ctx !== undefined) {
+      AutoUpdateService.save(ctx, new AutoUpdateConfig(hours > 0, hours === 0 ? 12 : hours));
+    }
   }
 
   /** 切换外观主题：持久化 + 立即生效（COLOR_MODE_NOT_SET = 跟随系统） */
@@ -234,6 +265,51 @@ export struct SettingsPage {
         this.settingRowBuilder({ title: '下载管理', subtitle: '离线下载队列与已下载章节' }, (): void => {
           this.navPathStack.pushPathByName('downloadQueue', '');
         })
+
+        /** 前台自动检查更新：一行式 Select（关闭/6/12/24 小时） */
+        Row({ space: 12 }) {
+          Column({ space: 2 }) {
+            Text('自动检查更新')
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+            Text('打开应用时按间隔静默检查新章')
+              .fontSize(11)
+              .fontColor($r('app.color.text_secondary'))
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Select([
+            { value: '关闭' },
+            { value: '每 6 小时' },
+            { value: '每 12 小时' },
+            { value: '每天' }
+          ])
+            .selected(this.autoUpdateIndex())
+            .value(this.autoUpdateInterval === 0 ? '关闭' :
+              this.autoUpdateInterval === 6 ? '每 6 小时' :
+                this.autoUpdateInterval === 12 ? '每 12 小时' : '每天')
+            .controlSize(ControlSize.SMALL)
+            .font({ size: 13 })
+            .fontColor($r('app.color.text_primary'))
+            .width(120)
+            .onSelect((index: number) => {
+              this.setAutoUpdateInterval(index);
+            })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.surface_translucent'))
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+        .borderRadius(16)
+        .border({ width: 0.5, color: $r('app.color.surface_border') })
+        .shadow({
+          radius: 10,
+          color: $r('app.color.shadow_soft'),
+          offsetX: 0,
+          offsetY: 4
+        })
+        .padding({ left: 14, right: 14, top: 10, bottom: 10 })
 
         Divider()
           .color($r('app.color.divider'))

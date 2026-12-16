@@ -16,9 +16,12 @@ import { JSPluginHost } from '../plugin/JSPluginHost';
 import { PluginManager } from '../plugin/PluginManager';
 import { LocalSource } from '../source/LocalSource';
 import { SourceManager } from '../source/SourceManager';
+import { WebDAVSource } from '../source/WebDAVSource';
+import { WebDAVServer, WebDAVStore } from '../source/WebDAVStore';
 import { pageGlowColors } from '../components/Glass';
-import { LocalEventBus, EVENT_SWITCH_TAB, EVENT_SHOW_ONBOARDING } from '../common/EventBus';
+import { LocalEventBus, EVENT_SWITCH_TAB, EVENT_SHOW_ONBOARDING, EVENT_APP_FOREGROUND } from '../common/EventBus';
 import { AppFlagsStore } from '../common/AppFlagsStore';
+import { AutoUpdateService } from '../common/AutoUpdateService';
 import { BrowsePage } from './BrowsePage';
 import { HistoryPage } from './HistoryPage';
 import { LibraryPage } from './LibraryPage';
@@ -41,6 +44,13 @@ struct Index {
   private showOnboardingListener: () => void = (): void => {
     this.onboardingVisible = true;
   };
+  /** 回前台触发前台自动检查更新（v0.13） */
+  private foregroundListener: () => void = (): void => {
+    const ctx = this.getUIContext().getHostContext();
+    if (ctx !== undefined) {
+      AutoUpdateService.checkIfDue(ctx);
+    }
+  };
 
   aboutToAppear(): void {
     const ctx = this.getUIContext().getHostContext();
@@ -50,18 +60,27 @@ struct Index {
       PluginManager.init(ctx);
       /** 本地源注册（v0.10 Phase C：固定 id 900001；rootDir 惰性取自 DownloadManager） */
       SourceManager.registerLocal(new LocalSource());
+      /** WebDAV 源注册（v0.13：用户配置的 NAS/网盘） */
+      const davServers: WebDAVServer[] = WebDAVStore.load(ctx);
+      const davSources: WebDAVSource[] = davServers.map((s: WebDAVServer): WebDAVSource =>
+        new WebDAVSource(s));
+      SourceManager.setWebDavSources(davSources);
       /** 首启引导：未看过才全屏覆盖 */
       if (!AppFlagsStore.isFirstLaunchDone(ctx)) {
         this.onboardingVisible = true;
       }
+      /** 冷启动兜底：onForeground 的广播可能早于本监听器注册，此处补一次（服务内节流去重） */
+      AutoUpdateService.checkIfDue(ctx);
     }
     LocalEventBus.on(EVENT_SWITCH_TAB, this.switchTabListener);
     LocalEventBus.on(EVENT_SHOW_ONBOARDING, this.showOnboardingListener);
+    LocalEventBus.on(EVENT_APP_FOREGROUND, this.foregroundListener);
   }
 
   aboutToDisappear(): void {
     LocalEventBus.off(EVENT_SWITCH_TAB, this.switchTabListener);
     LocalEventBus.off(EVENT_SHOW_ONBOARDING, this.showOnboardingListener);
+    LocalEventBus.off(EVENT_APP_FOREGROUND, this.foregroundListener);
   }
 
   /** 引导结束（跳过 = 看完）：写标记即可；剪贴板检测由插件仓库页粘贴控件承担 */

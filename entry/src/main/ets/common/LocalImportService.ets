@@ -15,6 +15,7 @@
 
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { DownloadManager, IMAGE_EXTS } from './DownloadManager';
 
 const TAG: string = 'MohenImport';
@@ -164,6 +165,42 @@ export class LocalImportService {
     }
     if (found === 0) {
       throw new Error('所选文件夹中未发现图片文件');
+    }
+    return results;
+  }
+
+  /**
+   * 从已就位的沙箱目录导入（CBZ/ZIP 解压后调用，v0.13）。
+   * 结构与文件夹导入同规则：直接有图=单作品，否则降一级批量，均无图报错。
+   * @param base 沙箱内已解压好的目录（绝对路径）
+   * @param rawTitle 作品标题（压缩包去掉扩展名后的名字；批量时各子目录用自己的名字）
+   */
+  static async importFromExtracted(base: string, rawTitle: string, filesDir: string,
+    onProgress: (label: string) => void): Promise<LocalImportResult[]> {
+    onProgress('扫描中…');
+    const scan: WorkScan = LocalImportService.scanWork(base);
+    const results: LocalImportResult[] = [];
+    if (scan.hasContent()) {
+      results.push(await LocalImportService.importOne(base, scan, rawTitle, filesDir, onProgress));
+      return results;
+    }
+    /** 降一级探测：压缩包常见「作品名/章节/图」或「多部作品/」两种布局 */
+    const entries: string[] = listDirSafe(base);
+    let found: number = 0;
+    for (const name of entries) {
+      if (isSkippedDirName(name) || !isDirSafe(`${base}/${name}`)) {
+        continue;
+      }
+      const childBase: string = `${base}/${name}`;
+      const childScan: WorkScan = LocalImportService.scanWork(childBase);
+      if (!childScan.hasContent()) {
+        continue;
+      }
+      found++;
+      results.push(await LocalImportService.importOne(childBase, childScan, name, filesDir, onProgress));
+    }
+    if (found === 0) {
+      throw new Error('压缩包中未发现图片文件');
     }
     return results;
   }

@@ -8,6 +8,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { pageGlowColors } from '../components/Glass';
 import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { LocalImportResult, LocalImportService } from '../common/LocalImportService';
+import { ArchiveImportService } from '../common/ArchiveImportService';
+import { LegadoImportService, LegadoImportResult } from '../common/LegadoImportService';
 import { getDisabledSourceIds, setSourceEnabled } from '../data/MangaRepository';
 import { ImportedPluginStore } from '../plugin/ImportedPluginStore';
 import { JSPluginSourceAdapter } from '../plugin/JSPluginSourceAdapter';
@@ -26,6 +28,9 @@ struct SourceManagePage {
   /** 本地漫画文件夹导入进行中（行内入口文案切换 + 防重入） */
   @State importingLocal: boolean = false;
   @State localImportLabel: string = '导入漫画';
+  /** CBZ/ZIP 导入进行中（防重入 + 文案） */
+  @State importingArchive: boolean = false;
+  @State archiveImportLabel: string = '导入 ZIP';
   /** 源设置编辑弹层（v0.9.5 抽取为共享组件 SourcePrefsSheet，宿主只持目标 id） */
   @State prefsTargetId: number = -1;
   private pathStack: NavPathStack = new NavPathStack();
@@ -112,6 +117,67 @@ struct SourceManagePage {
     } finally {
       this.importingLocal = false;
       this.localImportLabel = '导入漫画';
+    }
+  }
+
+  /** 选 .cbz/.zip → 解压 → 走本地源导入（v0.13） */
+  private async pickAndImportArchive(): Promise<void> {
+    if (this.importingArchive) {
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext();
+    if (ctx === undefined) {
+      showToast(this.getUIContext(), '导入失败');
+      return;
+    }
+    this.archiveImportLabel = '选择文件…';
+    try {
+      const results: LocalImportResult[] = await ArchiveImportService.importArchive(
+        ctx.filesDir, (label: string): void => {
+          this.importingArchive = true;
+          this.archiveImportLabel = label.length > 12 ? label.substring(0, 12) : label;
+        });
+      if (results.length === 1) {
+        showToast(this.getUIContext(),
+          `已导入「${results[0].title}」：${results[0].chapters} 章 ${results[0].pages} 页`);
+      } else if (results.length > 1) {
+        showToast(this.getUIContext(), `已导入 ${results.length} 部作品`);
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      showToast(this.getUIContext(), err.message ?? '导入失败');
+    } finally {
+      this.importingArchive = false;
+      this.archiveImportLabel = '导入 ZIP';
+    }
+  }
+
+  /** 选 Legado 书源 JSON → 转换 CSS 子集 → 导入（v0.13） */
+  private async pickAndImportLegado(): Promise<void> {
+    if (this.importing) {
+      return;
+    }
+    this.importing = true;
+    try {
+      const result: LegadoImportResult = await LegadoImportService.importFromPicker();
+      if (result.imported > 0) {
+        SourceManager.invalidate();
+        LocalEventBus.emit(EVENT_SOURCE_CHANGED);
+        this.load();
+      }
+      let msg: string = `Legado: 导入 ${result.imported} 个`;
+      if (result.failed > 0) {
+        msg += `，跳过 ${result.failed} 个`;
+      }
+      if (result.skippedRules.length > 0) {
+        msg += `（不兼容规则 ${result.skippedRules.length} 条）`;
+      }
+      showToast(this.getUIContext(), msg);
+    } catch (e) {
+      const err = e as BusinessError;
+      showToast(this.getUIContext(), `导入失败: ${err.message ?? '格式错误'}`);
+    } finally {
+      this.importing = false;
     }
   }
 
@@ -230,6 +296,14 @@ struct SourceManagePage {
                     .onClick(() => {
                       this.pickAndImportLocal();
                     })
+                  Text(this.archiveImportLabel)
+                    .fontSize(13)
+                    .fontColor($r('app.color.accent'))
+                    .padding({ left: 6, right: 6, top: 6, bottom: 6 })
+                    .enabled(!this.importingArchive)
+                    .onClick(() => {
+                      this.pickAndImportArchive();
+                    })
                 }
 
                 Toggle({ type: ToggleType.Switch, isOn: !this.disabledIds.has(s.getId()) })
@@ -262,27 +336,53 @@ struct SourceManagePage {
         .padding({ bottom: 4 })
         .scrollBar(BarState.Off)
 
-        // 底部导入入口
-        Row({ space: 10 }) {
-          Button('插件仓库')
-            .fontSize(14)
-            .height(42)
-            .layoutWeight(1)
-            .backgroundColor($r('app.color.surface_translucent'))
-            .fontColor($r('app.color.accent'))
-            .border({ width: 0.5, color: $r('app.color.surface_border') })
-            .onClick(() => {
-              this.pathStack.pushPathByName('pluginRepo', '');
-            })
-          Button(this.importing ? '导入中…' : '导入插件 (.js)')
-            .fontSize(14)
-            .height(42)
-            .layoutWeight(1)
-            .backgroundColor($r('app.color.accent'))
-            .enabled(!this.importing)
-            .onClick(() => {
-              this.pickAndImport();
-            })
+        // 底部入口：插件仓库 / WebDAV（覆盖 NAS）/ 导入插件 / 导入 Legado
+        Column({ space: 8 }) {
+          Row({ space: 8 }) {
+            Button('插件仓库')
+              .fontSize(13)
+              .height(40)
+              .layoutWeight(1)
+              .backgroundColor($r('app.color.surface_translucent'))
+              .fontColor($r('app.color.accent'))
+              .border({ width: 0.5, color: $r('app.color.surface_border') })
+              .onClick(() => {
+                this.pathStack.pushPathByName('pluginRepo', '');
+              })
+            Button('WebDAV 服务器')
+              .fontSize(13)
+              .height(40)
+              .layoutWeight(1)
+              .backgroundColor($r('app.color.surface_translucent'))
+              .fontColor($r('app.color.accent'))
+              .border({ width: 0.5, color: $r('app.color.surface_border') })
+              .onClick(() => {
+                this.pathStack.pushPathByName('webdavManage', '');
+              })
+          }
+          .width('100%')
+          Row({ space: 8 }) {
+            Button(this.importing ? '导入中…' : '导入插件 (.js)')
+              .fontSize(13)
+              .height(40)
+              .layoutWeight(1)
+              .backgroundColor($r('app.color.accent'))
+              .enabled(!this.importing)
+              .onClick(() => {
+                this.pickAndImport();
+              })
+            Button('导入 Legado 源')
+              .fontSize(13)
+              .height(40)
+              .layoutWeight(1)
+              .backgroundColor($r('app.color.chip_bg'))
+              .fontColor($r('app.color.text_primary'))
+              .enabled(!this.importing)
+              .onClick(() => {
+                this.pickAndImportLegado();
+              })
+          }
+          .width('100%')
         }
         .width('100%')
         .constraintSize({ maxWidth: 720 })

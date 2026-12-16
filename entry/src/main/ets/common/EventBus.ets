@@ -14,6 +14,8 @@ export const EVENT_DEBUG_LOG: string = 'debug_log';
 export const EVENT_SWITCH_TAB: string = 'switch_tab';
 /** 请求主框架打开新手引导（设置页「关于」重看入口） */
 export const EVENT_SHOW_ONBOARDING: string = 'show_onboarding';
+/** App 回到前台（EntryAbility.onForeground 广播；前台自动检查更新等订阅） */
+export const EVENT_APP_FOREGROUND: string = 'app_foreground';
 
 export class LocalEventBus {
   private static listeners: Map<string, Array<() => void>> =

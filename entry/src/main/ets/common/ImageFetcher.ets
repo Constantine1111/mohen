@@ -13,7 +13,9 @@
  * 约定：
  * - 命中缓存（文件已存在）直接返回，不重复下载
  * - 相同 URL 的并发请求合并为一次（in-flight 去重）
- * - 缓存不做 LRU 淘汰（cacheDir 低存储时系统可回收），后续版本再补
+ * - v0.13 缓存优化：所有源（含无头直连源）统一落盘缓存，预加载可命中；
+ *   容量上限 + FIFO 淘汰（按 mtime 升序删最旧），防缓存无限膨胀
+ * - v0.13 预加载：preload(url, src) 后台预热，失败静默（不阻塞阅读器）
  */
 
 import { fileIo } from '@kit.CoreFileKit';
@@ -26,6 +28,17 @@ import { JSRuntimeHub } from '../plugin/JSRuntimeHub';
 
 const FETCH_TAG: string = 'MohenImage';
 const CACHE_DIR_NAME: string = 'imgcache';
+/** 缓存容量上限 512MB（超限淘汰最旧 20%，约 100MB 一批） */
+const CACHE_LIMIT_BYTES: number = 512 * 1024 * 1024;
+/** 每 N 次缓存写入触发一次容量检查（避免每次 stat 全目录） */
+const TRIM_EVERY: number = 16;
+
+/** 淘汰条目（路径 + 修改时间 + 大小） */
+interface CacheEntry {
+  path: string;
+  mtime: number;
+  size: number;
+}
 
 /** FNV-1a 32 位哈希，用于把 URL 映射为缓存文件名 */
 function fnv1a(input: string, seed: number): string {
@@ -42,6 +55,8 @@ export class ImageFetcher {
   private static cacheRoot: string = '';
   /** URL -> 下载中的 Promise，去重并发请求 */
   private static inflight: Map<string, Promise<string>> = new Map();
+  /** 自上次容量检查以来的写入次数 */
+  private static writesSinceTrim: number = 0;
 
   public static init(cacheDir: string): void {
     ImageFetcher.cacheRoot = cacheDir;
@@ -55,27 +70,65 @@ export class ImageFetcher {
     }
   }
 
+  /**
+   * 后台预热：把图下载进缓存（命中即跳过），失败静默。
+   * 阅读器翻页前调用，使真正显示的 fetchForSource 直接命中 file://。
+   */
+  public static preload(url: string, src: CatalogueSource): void {
+    if (url === '' || ImageFetcher.cacheRoot === '') {
+      return;
+    }
+    ImageFetcher.fetchForSource(url, src).catch(() => {
+      // 预热失败不影响显示，真正加载时 fetchForSource 会重试
+    });
+  }
+
+  /** 清空图片缓存（设置页手动释放空间用；正在显示的内存图不受影响） */
+  public static clearCache(): number {
+    let removed: number = 0;
+    try {
+      const dir: string = ImageFetcher.cacheDir();
+      if (!fileIo.accessSync(dir)) {
+        return 0;
+      }
+      for (const name of fileIo.listFileSync(dir)) {
+        if (!name.endsWith('.img')) {
+          continue;
+        }
+        try {
+          fileIo.unlinkSync(`${dir}/${name}`);
+          removed++;
+        } catch (e) {
+          // 单文件删除失败跳过
+        }
+      }
+    } catch (e) {
+      hilog.warn(0x0000, FETCH_TAG, `clearCache failed: ${(e as BusinessError).message}`);
+    }
+    ImageFetcher.inflight.clear();
+    return removed;
+  }
+
   private static cacheDir(): string {
     return `${ImageFetcher.cacheRoot}/${CACHE_DIR_NAME}`;
   }
 
   /**
    * 按源取图（统一入口）：
-   * 图片头 + 动态 DNS 规则均由源提供；两者皆无时直接返回原 URL。
+   * v0.13 起所有源的图片都落盘缓存（含无头直连源），使翻页预热/回看命中本地，
+   * 且封面/正文走同一条「带头 + 动态 DNS」通道行为一致。
+   * 命中缓存直接返回 file://；同 URL 并发合并为一次下载。
    */
   public static async fetchForSource(url: string, src: CatalogueSource): Promise<string> {
-    if (ImageFetcher.cacheRoot === '') {
-      return url;
-    }
-    const headers: Record<string, string> = src.getImageHeaders();
-    const rule: ImageResolveRule | null = await src.getImageResolve(ImageFetcher.hostOf(url));
-    if (Object.keys(headers).length === 0 && rule === null) {
+    if (ImageFetcher.cacheRoot === '' || url.startsWith('file://')) {
       return url;
     }
     const pending: Promise<string> | undefined = ImageFetcher.inflight.get(url);
     if (pending !== undefined) {
       return pending;
     }
+    const headers: Record<string, string> = src.getImageHeaders();
+    const rule: ImageResolveRule | null = await src.getImageResolve(ImageFetcher.hostOf(url));
     const task: Promise<string> = ImageFetcher.download(url, headers, rule)
       .finally(() => {
         ImageFetcher.inflight.delete(url);
@@ -126,7 +179,60 @@ export class ImageFetcher {
       const err = e as BusinessError;
       throw new Error(`image cache write failed: ${err.message}`);
     }
+    ImageFetcher.writesSinceTrim++;
+    if (ImageFetcher.writesSinceTrim >= TRIM_EVERY) {
+      ImageFetcher.writesSinceTrim = 0;
+      ImageFetcher.trimCache();
+    }
     return `file://${filePath}`;
+  }
+
+  /**
+   * FIFO 容量淘汰：目录总大小超上限时按 mtime 升序删除最旧的一批，
+   * 降到上限的 80% 即停（避免每批写入都触发一次删除）。
+   */
+  private static trimCache(): void {
+    try {
+      const dir: string = ImageFetcher.cacheDir();
+      if (!fileIo.accessSync(dir)) {
+        return;
+      }
+      const names: string[] = fileIo.listFileSync(dir);
+      const entries: CacheEntry[] = [];
+      let total: number = 0;
+      for (const name of names) {
+        if (!name.endsWith('.img')) {
+          continue;
+        }
+        const path: string = `${dir}/${name}`;
+        try {
+          const stat: fileIo.Stat = fileIo.statSync(path);
+          total += stat.size;
+          entries.push({ path: path, mtime: stat.mtime, size: stat.size });
+        } catch (e) {
+          // stat 失败跳过
+        }
+      }
+      if (total <= CACHE_LIMIT_BYTES) {
+        return;
+      }
+      entries.sort((a: CacheEntry, b: CacheEntry): number => a.mtime - b.mtime);
+      const target: number = Math.floor(CACHE_LIMIT_BYTES * 0.8);
+      for (const entry of entries) {
+        if (total <= target) {
+          break;
+        }
+        try {
+          fileIo.unlinkSync(entry.path);
+          total -= entry.size;
+        } catch (e) {
+          // 删除失败跳过
+        }
+      }
+      hilog.info(0x0000, FETCH_TAG, `cache trimmed to ${Math.floor(total / 1024 / 1024)}MB`);
+    } catch (e) {
+      hilog.warn(0x0000, FETCH_TAG, `trimCache failed: ${(e as BusinessError).message}`);
+    }
   }
 
   /** 常规通道：@ohos.net.http 带头下载 */

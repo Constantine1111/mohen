@@ -15,10 +15,12 @@ export class SourceManager {
    * DownloadManager 又依赖 SourceManager——直接 import 会成环。
    */
   private static localSource: CatalogueSource | null = null;
+  /** WebDAV 源（v0.13，用户配置的 NAS/网盘；每次配置变更整体替换） */
+  private static webdavSources: CatalogueSource[] = [];
 
   /**
    * v0.6 全源插件化：原生源（MangaDex/拷贝/漫画160）不再注册，
-   * 源列表 = 本地源（若注册）+ 插件源（用户导入）全部。
+   * 源列表 = 本地源（若注册）+ WebDAV 源 + 插件源（用户导入）。
    */
   public static getSources(): CatalogueSource[] {
     if (SourceManager.sources === null) {
@@ -26,9 +28,16 @@ export class SourceManager {
       if (SourceManager.localSource !== null) {
         list.push(SourceManager.localSource);
       }
+      list.push(...SourceManager.webdavSources);
       SourceManager.sources = list.concat(PluginManager.getSources());
     }
     return SourceManager.sources;
+  }
+
+  /** 整体替换 WebDAV 源列表（配置增删改后调用，v0.13） */
+  public static setWebDavSources(sources: CatalogueSource[]): void {
+    SourceManager.webdavSources = sources;
+    SourceManager.invalidate();
   }
 
   /** 注册本地源（Index 初始化时调用一次；重复调用覆盖旧实例并失效缓存） */
