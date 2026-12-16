@@ -6,6 +6,7 @@
  */
 
 import { BusinessError } from '@kit.BasicServicesKit';
+import { ChipGroup, ChipGroupItemOptions, ChipSize } from '@kit.ArkUI';
 import { pageGlowColors } from '../components/Glass';
 import { LocalEventBus, EVENT_SOURCE_CHANGED } from '../common/EventBus';
 import { SourceManager } from '../source/SourceManager';
@@ -253,6 +254,15 @@ struct SourceWorkshopPage {
     return WORKSHOP_ROLES[idx] + (picked ? ' ✓' : '');
   }
 
+  /** 角色切换 ChipGroup 选项（含已点选 ✓ 标记） */
+  private roleChipItems(): ChipGroupItemOptions[] {
+    const items: ChipGroupItemOptions[] = [];
+    for (let i = 0; i < WORKSHOP_ROLES.length; i++) {
+      items.push({ label: { text: this.roleChipLabel(i) } });
+    }
+    return items;
+  }
+
   build() {
     NavDestination() {
       Column() {
@@ -335,19 +345,25 @@ struct SourceWorkshopPage {
         } else if (this.step === 2) {
           // ── 步骤 2：点选映射 ──
           Column() {
-            // 角色状态 + 切换
-            Row({ space: 8 }) {
-              ForEach(WORKSHOP_ROLES, (role: string, idx: number) => {
-                Text(this.roleChipLabel(idx))
-                  .fontSize(12)
-                  .fontColor(this.activeRole === idx ? Color.White : $r('app.color.text_primary'))
-                  .backgroundColor(this.activeRole === idx ? $r('app.color.accent') : $r('app.color.chip_bg'))
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .borderRadius(14)
-                  .onClick(() => {
-                    this.activeRole = idx;
-                  })
-              }, (role: string, idx: number) => `role-${idx}`)
+            // 角色状态 + 切换（系统 ChipGroup，可获沉浸光感）
+            Row() {
+              ChipGroup({
+                items: this.roleChipItems(),
+                itemStyle: {
+                  size: ChipSize.SMALL,
+                  backgroundColor: $r('app.color.chip_bg'),
+                  selectedBackgroundColor: $r('app.color.accent'),
+                  fontColor: $r('app.color.text_primary'),
+                  selectedFontColor: Color.White
+                },
+                selectedIndexes: [this.activeRole],
+                multiple: false,
+                chipGroupSpace: { itemSpace: 8, startSpace: 0, endSpace: 0 },
+                chipGroupPadding: { top: 0, bottom: 0 },
+                onChange: (indexes: Array<number>): void => {
+                  this.activeRole = indexes.length > 0 ? indexes[0] : 0;
+                }
+              })
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 6 })

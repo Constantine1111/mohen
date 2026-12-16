@@ -6,6 +6,7 @@
  */
 
 import { common } from '@kit.AbilityKit';
+import { ChipGroup, ChipGroupItemOptions, ChipSize } from '@kit.ArkUI';
 import { ImageFetcher } from '../common/ImageFetcher';
 import { MangaCard } from '../components/MangaCard';
 import { SkeletonBlock } from '../components/Skeleton';
@@ -434,37 +435,29 @@ struct SourceBrowsePage {
 
   @Builder
   tabBarBuilder() {
-    Row({ space: 8 }) {
-      Text('热门')
-        .fontSize(14)
-        .fontWeight(this.mode === 0 ? FontWeight.Bold : FontWeight.Normal)
-        .fontColor(this.mode === 0 ? $r('app.color.accent') : $r('app.color.text_secondary'))
-        .padding({ left: 14, right: 14, top: 6, bottom: 6 })
-        .borderRadius(14)
-        .backgroundColor(this.mode === 0 ? $r('app.color.chip_bg') : Color.Transparent)
-        .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-        .onClick(() => {
-          if (this.mode !== 0) {
-            this.mode = 0;
+    Row() {
+      ChipGroup({
+        items: this.modeChipItems(),
+        itemStyle: {
+          size: ChipSize.SMALL,
+          backgroundColor: $r('app.color.chip_bg'),
+          selectedBackgroundColor: $r('app.color.chip_bg'),
+          fontColor: $r('app.color.text_secondary'),
+          selectedFontColor: $r('app.color.accent')
+        },
+        selectedIndexes: [this.mode],
+        multiple: false,
+        chipGroupSpace: { itemSpace: 8, startSpace: 0, endSpace: 8 },
+        chipGroupPadding: { top: 0, bottom: 0 },
+        onChange: (indexes: Array<number>): void => {
+          const m: number = indexes.length > 0 ? indexes[0] : 0;
+          if (this.mode !== m) {
+            this.mode = m;
             this.filterApplied = false;
             this.resetAndLoad();
           }
-        })
-      Text('最新')
-        .fontSize(14)
-        .fontWeight(this.mode === 1 ? FontWeight.Bold : FontWeight.Normal)
-        .fontColor(this.mode === 1 ? $r('app.color.accent') : $r('app.color.text_secondary'))
-        .padding({ left: 14, right: 14, top: 6, bottom: 6 })
-        .borderRadius(14)
-        .backgroundColor(this.mode === 1 ? $r('app.color.chip_bg') : Color.Transparent)
-        .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-        .onClick(() => {
-          if (this.mode !== 1) {
-            this.mode = 1;
-            this.filterApplied = false;
-            this.resetAndLoad();
-          }
-        })
+        }
+      })
       if (this.filterDefs.length > 0) {
         Blank()
         Text(this.hasActiveFilter() ? '筛选 ●' : '筛选')
@@ -482,6 +475,14 @@ struct SourceBrowsePage {
     .padding({ left: 16, right: 16, bottom: 10 })
     .bindSheet($$this.filterSheetVisible, this.filterSheetBuilder(),
       { detents: [SheetSize.MEDIUM, SheetSize.LARGE], dragBar: true, showClose: false })
+  }
+
+  /** 热门/最新双 chip（系统 ChipGroup，可获沉浸光感） */
+  private modeChipItems(): ChipGroupItemOptions[] {
+    const items: ChipGroupItemOptions[] = [];
+    items.push({ label: { text: '热门' } });
+    items.push({ label: { text: '最新' } });
+    return items;
   }
 
   /** 筛选面板（对齐 Mihon SourceFilterDialog）：顶部常驻 重置|筛选，条目按类型渲染 */

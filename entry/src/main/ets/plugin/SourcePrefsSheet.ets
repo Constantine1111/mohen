@@ -8,7 +8,7 @@
  * 源名称由 SourceManager 按 id 现查（不依赖 @Prop 传值时序）。
  */
 
-import { display } from '@kit.ArkUI';
+import { ChipGroup, ChipGroupItemOptions, ChipSize, display } from '@kit.ArkUI';
 import { PrefField, PrefOption, PluginManager } from './PluginManager';
 import { PrefsValue } from './PluginPrefsStore';
 import { CatalogueSource } from '../source/CatalogueSource';
@@ -80,6 +80,26 @@ export struct SourcePrefsSheet {
     this.targetId = -1;
   }
 
+  /** select 字段 ChipGroup 选项 */
+  private prefChipItems(i: number): ChipGroupItemOptions[] {
+    const items: ChipGroupItemOptions[] = [];
+    for (const opt of this.fields[i].options) {
+      items.push({ label: { text: opt.label } });
+    }
+    return items;
+  }
+
+  /** select 字段选中下标（值不在选项中时默认第 0 项） */
+  private prefSelectedIndexes(i: number): Array<number> {
+    const options: PrefOption[] = this.fields[i].options;
+    for (let k = 0; k < options.length; k++) {
+      if (options[k].value === this.values[i]) {
+        return [k];
+      }
+    }
+    return [0];
+  }
+
   /** 保存源设置（整表覆写） */
   private save(): void {
     const id: number = this.targetId;
@@ -119,23 +139,25 @@ export struct SourcePrefsSheet {
                       .width('100%')
                   }
                   if (f.type === 'select' && f.options.length > 0) {
-                    Flex({ wrap: FlexWrap.Wrap }) {
-                      ForEach(f.options, (opt: PrefOption) => {
-                        Text(opt.label)
-                          .fontSize(13)
-                          .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-                          .borderRadius(14)
-                          .backgroundColor(this.values[i] === opt.value
-                            ? $r('app.color.accent') : $r('app.color.chip_bg'))
-                          .fontColor(this.values[i] === opt.value
-                            ? Color.White : $r('app.color.text_secondary'))
-                          .margin({ right: 8, bottom: 8 })
-                          .onClick(() => {
-                            this.values[i] = opt.value;
-                          })
-                      }, (opt: PrefOption) => `${f.key}-${opt.value}`)
-                    }
-                    .width('100%')
+                    /** 有界容器直排（ChipGroup 在横向 Scroll 无限宽约束下高度塌陷，不可包 Scroll） */
+                    ChipGroup({
+                      items: this.prefChipItems(i),
+                      itemStyle: {
+                        size: ChipSize.SMALL,
+                        backgroundColor: $r('app.color.chip_bg'),
+                        selectedBackgroundColor: $r('app.color.accent'),
+                        fontColor: $r('app.color.text_secondary'),
+                        selectedFontColor: Color.White
+                      },
+                      selectedIndexes: this.prefSelectedIndexes(i),
+                      multiple: false,
+                      chipGroupSpace: { itemSpace: 8, startSpace: 0, endSpace: 0 },
+                      chipGroupPadding: { top: 0, bottom: 0 },
+                      onChange: (indexes: Array<number>): void => {
+                        const idx: number = indexes.length > 0 ? indexes[0] : 0;
+                        this.values[i] = f.options[idx].value;
+                      }
+                    })
                   } else {
                     TextInput({ text: this.values[i], placeholder: f.def !== '' ? f.def : f.title })
                       .fontSize(14)

@@ -129,6 +129,8 @@ export struct SettingsPage {
     }
     .width('100%')
     .height('100%')
+    /** 底部悬浮页签栏让位（barOverlap 叠加，内容不被遮挡） */
+    .padding({ bottom: 72 })
   }
 
   @Builder

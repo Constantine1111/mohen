@@ -1,14 +1,15 @@
 /**
  * 墨痕 Mohen - 主页面
- * Navigation + 自定义悬浮玻璃 Dock 四页布局：书架 / 探索 / 历史 / 我的。
- * 鸿蒙风格：底部 Dock 悬浮透明化（磨砂+发丝边框），页面背景三段式光感渐变。
- * Dock 选中指示器胶囊随 tab 滑动（Friction 曲线），点击/左右滑均联动。
+ * Navigation + 系统悬浮底部 TabBar 四页布局：书架 / 探索 / 历史 / 我的。
+ * v0.12：底部导航迁系统悬浮页签栏（barFloatingStyle + 沉浸光感材质，
+ *   交互形变 interactive + 点光源 lightEffect 跟随手指，API 26）。
  * 漫画详情页通过系统路由表 (router_map.json) 注册为 NavDestination。
  * v0.10.4：首启新手引导（OnboardingPage 全屏覆盖，AppFlagsStore 标记）。
  *   注：剪贴板自动检测需 ACL 受限权限 READ_PASTEBOARD（第三方不可用），
  *   改为 PluginRepoPage 粘贴控件（PasteButton 点击授权，系统合规路径）。
  */
 
+import { uiMaterial } from '@kit.ArkUI';
 import { ImageFetcher } from '../common/ImageFetcher';
 import { DownloadManager } from '../common/DownloadManager';
 import { JSPluginHost } from '../plugin/JSPluginHost';
@@ -24,11 +25,6 @@ import { LibraryPage } from './LibraryPage';
 import { OnboardingPage } from './OnboardingPage';
 import { SettingsPage } from './SettingsPage';
 
-interface DockItem {
-  index: number;
-  label: string;
-}
-
 @Entry
 @Component
 struct Index {
@@ -37,12 +33,6 @@ struct Index {
   /** 首启引导全屏覆盖层（首启自动 / 设置页重看） */
   @State onboardingVisible: boolean = false;
   private tabsController: TabsController = new TabsController();
-  private dockItems: DockItem[] = [
-    { index: 0, label: '书架' },
-    { index: 1, label: '探索' },
-    { index: 2, label: '历史' },
-    { index: 3, label: '我的' }
-  ];
   /** 跨页请求切 tab（书架空态「去探索」直达浏览页） */
   private switchTabListener: () => void = (): void => {
     this.switchTab(1);
@@ -96,32 +86,47 @@ struct Index {
       Navigation(this.navPathStack) {
         Stack({ alignContent: Alignment.Bottom }) {
           JSPluginHost()
-          Column() {
-            Tabs({ controller: this.tabsController }) {
-              TabContent() {
-                LibraryPage()
-              }
-              TabContent() {
-                BrowsePage()
-              }
-              TabContent() {
-                HistoryPage()
-              }
-              TabContent() {
-                SettingsPage()
-              }
+          Tabs({ controller: this.tabsController }) {
+            TabContent() {
+              LibraryPage()
             }
-            .scrollable(true)
-            .barHeight(0)
-            .layoutWeight(1)
-            .onChange((index: number) => {
-              this.currentTab = index;
-            })
+            .tabBar(this.dockTabBuilder('书架', 0))
 
-            this.dockBuilder()
+            TabContent() {
+              BrowsePage()
+            }
+            .tabBar(this.dockTabBuilder('探索', 1))
+
+            TabContent() {
+              HistoryPage()
+            }
+            .tabBar(this.dockTabBuilder('历史', 2))
+
+            TabContent() {
+              SettingsPage()
+            }
+            .tabBar(this.dockTabBuilder('我的', 3))
           }
           .width('100%')
           .height('100%')
+          .scrollable(true)
+          .barPosition(BarPosition.End)
+          .barMode(BarMode.Fixed)
+          .barHeight(56)
+          /** 悬浮样式约束：barOverlap(true) 让页签栏悬浮于 TabContent 之上（官方 ui-design-hds-tabs-bar-floating） */
+          .barOverlap(true)
+          /** 系统悬浮页签栏 + 沉浸光感：交互形变（按压弹性膨胀）+ 点光源（流光跟随手指，泛 accent 蓝） */
+          .barFloatingStyle({
+            adaptToHandedness: true,
+            systemMaterial: new uiMaterial.ImmersiveMaterial({
+              style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
+              interactive: true,
+              lightEffect: { color: $r('app.color.accent') }
+            })
+          })
+          .onChange((index: number) => {
+            this.currentTab = index;
+          })
         }
       }
       .mode(NavigationMode.Stack)
@@ -141,59 +146,19 @@ struct Index {
     .height('100%')
   }
 
-  /** 悬浮玻璃 Dock：磨砂半透明 + 发丝边框 + 悬浮投影，鸿蒙胶囊造型；
-   * 选中项背后有 accent_soft 胶囊指示器，随 tab 平滑滑动 */
+  /** 底部页签项：文字标签（选中 accent 加粗），材质与光效由页签栏统一承载 */
   @Builder
-  dockBuilder() {
-    Stack({ alignContent: Alignment.Center }) {
-      /** 指示器层：胶囊随 currentTab 滑动（与 items 行同 padding，宽度精确对齐每等分） */
-      Row() {
-        Column()
-          .width('25%')
-          .height(36)
-          .borderRadius(18)
-          .backgroundColor($r('app.color.accent_soft'))
-          .translate({ x: `${this.currentTab * 100}%` })
-          .animation({ duration: 260, curve: Curve.Friction })
-      }
-      .width('100%')
-      .height('100%')
-      .padding({ left: 8, right: 8 })
-
-      Row() {
-        ForEach(this.dockItems, (item: DockItem) => {
-          Column() {
-            Text(item.label)
-              .fontSize(15)
-              .fontWeight(this.currentTab === item.index ? FontWeight.Bold : FontWeight.Normal)
-              .fontColor(this.currentTab === item.index
-                ? $r('app.color.accent') : $r('app.color.text_secondary'))
-              .animation({ duration: 200, curve: Curve.FastOutSlowIn })
-          }
-          .layoutWeight(1)
-          .height('100%')
-          .justifyContent(FlexAlign.Center)
-          .onClick(() => {
-            this.switchTab(item.index);
-          })
-        }, (item: DockItem) => `dock-${item.label}`)
-      }
-      .width('100%')
-      .height('100%')
-      .padding({ left: 8, right: 8 })
+  dockTabBuilder(label: string, index: number) {
+    Column() {
+      Text(label)
+        .fontSize(15)
+        .fontWeight(this.currentTab === index ? FontWeight.Bold : FontWeight.Normal)
+        .fontColor(this.currentTab === index
+          ? $r('app.color.accent') : $r('app.color.text_secondary'))
+        .animation({ duration: 200, curve: Curve.FastOutSlowIn })
     }
-    .height(52)
-    .margin({ left: 28, right: 28, bottom: 12 })
-    .padding({ left: 0, right: 0 })
-    .backgroundColor($r('app.color.surface_translucent'))
-    .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-    .borderRadius(28)
-    .border({ width: 0.5, color: $r('app.color.surface_border') })
-    .shadow({
-      radius: 24,
-      color: $r('app.color.shadow_soft'),
-      offsetX: 0,
-      offsetY: 8
-    })
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
   }
 }

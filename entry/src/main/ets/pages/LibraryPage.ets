@@ -458,6 +458,8 @@ export struct LibraryPage {
     }
     .width('100%')
     .height('100%')
+    /** 底部悬浮页签栏让位（barOverlap 叠加，内容不被遮挡） */
+    .padding({ bottom: 72 })
   }
 
   /** 最近阅读置顶卡（2.6）：无参 @Builder，节点直接绑定 @State 原语（按值传参不刷新的规避） */
@@ -535,7 +537,9 @@ export struct LibraryPage {
     .padding({ left: 20, right: 20, top: 16, bottom: 12 })
   }
 
-  /** 分类切换条：「全部」 + 各分类 + 「+」新建 */
+  /** 分类切换条：「全部」 + 各分类 + 「+」新建。
+   *  自绘 chips（不走系统 ChipGroup）：分类条需横向滚动，ChipGroup 在横向
+   *  Scroll 的无限宽约束下高度塌陷（实测 1px），无法使用；自绘保留滚动能力。 */
   @Builder
   categoryBarBuilder() {
     Scroll() {
