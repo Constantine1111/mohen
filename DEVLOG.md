@@ -964,6 +964,7 @@ entry/src/main/ets/
 - **内容区标签迁系统 ChipGroup**（有界容器内）：SourceBrowsePage 热门/最新双 chip（selectedFontColor accent 保持原下划线式视觉）、SourceWorkshopPage 点选角色 chips（含已选 ✓ 标记）、SourcePrefsSheet select 字段（去掉原横向 Scroll 改直排）；**LibraryPage 分类条保留自绘**——分类条需横向滚动，ChipGroup 在横向 Scroll 无限宽约束下高度塌陷不可用（踩坑 #65），BrowsePage 三 Tab 下划线式按既定决策保留。
 - **验证（模拟器 Pura X Max 1264x1848）**：悬浮胶囊 TabBar 渲染完美（两端留空 bounds x=181..1083、未贴底、书架选中蓝色加粗、四页签齐全）；**无任何 `Material inactive: out of scope` 日志——TabBar 沉浸材质在生效范围内**；热门/最新 ChipGroup 渲染 144x77px 完美（本地漫画源实机 dump 验证）；四页切页 dump 全 PASS（历史标题/我的设置行均在页签栏上方无遮挡）；书架分类条自绘回退后与 v0.11.1 逐字节一致（git diff 仅注释差异，居中为横向 Scroll 既有行为非回归）。**interactive 膨胀形变 + lightEffect 蓝光跟手需真机手指体感——挂账用户验证**（模拟器无法注入真实触摸压感）。
 - **过程记录**：devecocli run 一次 smoke FAIL_CRASH 误报（hilog 显示进程自启动起一直存活、完整走完 DB/runtime 初始化链，`aa start` 幂等拉前台后 ps 确认同 pid 存活）——smoke 判定与实际进程状态偶发脱节，以 hilog/ps 双证据为准；UI 自动化点悬浮 TabBar 页签须按 dumpLayout 实际 TabBar bounds 取坐标（两端留空后「我的」item 中心 x=945 而非屏宽四等分的 1095，踩坑 #66）。
+- **真机体感收官（2026-12-16 用户确认）**：v0.12 包真机手指体验无问题——interactive 膨胀形变 + lightEffect 蓝光流光体感 PASS，沉浸光感批次完整闭环；DEVLOG/STATUS 挂账清除。
 
 ### 📦 历史状态块（2026-12-08 快照 / 待真机回归 / 旧 Backlog）
 
