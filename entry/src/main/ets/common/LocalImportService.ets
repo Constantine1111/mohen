@@ -299,7 +299,8 @@ export class LocalImportService {
   // ==================== 基础工具 ====================
 
   /**
-   * picked 目录基址解析：path 形式（/storage/...）优先（fs 全接口可用），
+   * picked 目录基址解析：path 形式（/storage/...）优先（fs 全接口可用）；
+   * picker 对非 ASCII 名返回百分号编码 URI（磁盘目录名是解码后原文），path 失败后解码重试；
    * URI 形式（file://docs/...）兜底（open 已证实可用）。
    */
   private static resolveBase(uri: string): string {
@@ -309,8 +310,23 @@ export class LocalImportService {
       fileIo.listFileSync(pathForm);
       return pathForm;
     } catch (e) {
-      hilog.info(0x0000, TAG, `path form list failed, fallback to uri: ${uri}`);
+      // 落解码重试
     }
+    let decodedForm: string = '';
+    try {
+      decodedForm = decodeURIComponent(pathForm);
+    } catch (e) {
+      decodedForm = '';
+    }
+    if (decodedForm !== '' && decodedForm !== pathForm) {
+      try {
+        fileIo.listFileSync(decodedForm);
+        return decodedForm;
+      } catch (e) {
+        // 落 URI 兜底
+      }
+    }
+    hilog.info(0x0000, TAG, `path form list failed, fallback to uri: ${uri}`);
     try {
       fileIo.listFileSync(uri);
       return uri;
