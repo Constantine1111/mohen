@@ -953,7 +953,8 @@ entry/src/main/ets/
 - **「无图报错」分支真机闭环**（模拟器未覆盖分支）：真机选 ROM 文件夹→子目录火红先行版_v0.32 无图→降一级无内容→toast「未发现图片文件」1.7s→按钮复位 ✓，hilog 三条日志逐条对上。
 - **真机发现并修复非 ASCII 文件夹名导入失败**（踩坑 #60）：选「相机」picker 返回 `file://docs/.../Download/%E7%9B%B8%E6%9C%BA`——path 形式按编码字面量匹配 ENOENT、URI 形式 listFileSync 不支持 docs URI，双失败误报「无法访问所选文件夹」（ASCII 名如 ROM 不受影响，模拟器测试目录恰为 ASCII 从未暴露）。修法：`resolveBase` path 形式失败后 `decodeURIComponent` 解码重试（三级：path 原始→解码 path→URI 兜底），依据 listFileSync 输出的中文子路径（火红先行版_v0.32）可正常访问证明解码中文路径 fs 域可用。修复后真机复验：相机（内含 .NEF RAW 非白名单）正确走「所选文件夹中未发现图片文件」用户可读分支，ROM 无回归。
 - **真机 picker 形态差异记录**（踩坑 #61）：手机版半屏 Sheet 点行=直接选中（浮动卡显示「已选中 X」）、右上 ✓ 确认、浮动卡遮挡列表尾部行、picker 记住滚动与选中（首次默认预选 Download 勿直接 ✓）；真机 filesDir `/data/app/el2/100/base/<bundle>/haps/entry/files/`（多 haps/entry 层级）、RDB `/data/app/el2/100/database/<bundle>/entry/rdb/`。
-- **真机仍未覆盖（需用户辅助测试数据）**：happy path 图片拷贝链（真机无含白名单图片的合适测试目录——相机是 .NEF、浏览器全是文档/APK、其余个人文件不动）、章节目录结构导入、批量导入、卷层扁平化分支（真机 shell 同样无用户文件写通道）。
+- **happy path 图片拷贝真机闭环（2026-12-16 用户辅助测试数据）**：用户在 Download 建测试文件夹放 4 张 jpg（1.0-2.3MB），真机全链路：picker 选「text」（ASCII 名 path 形式直接成功，无解码/URI 兜底日志）→ 沙箱 `downloads/text/` 生成（4 张 jpg 字节数与源一致 + ComicInfo.xml 88B）→ 本地源浏览页热门 tab 即时出现「text」+「已经到底啦」（hasNextPage=false）→ 详情页「散图」章合并 + 续读按钮 → 阅读器 4 页全渲染（截图 10 万 uniqueColors、翻页 meanDiff 22.1 图像区变化、菜单页码 2/4、阅读模式/方向/屏幕方向 persistProp 回填正常）。
+- **真机仍未覆盖（需用户辅助测试数据）**：章节目录结构导入、批量导入、卷层扁平化分支（真机 shell 无用户文件写通道，需用户手工建文件夹层级）。
 
 ### 📦 历史状态块（2026-12-08 快照 / 待真机回归 / 旧 Backlog）
 
