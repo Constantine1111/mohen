@@ -80,7 +80,8 @@ export struct HistoryPage {
               ListItem() {
                 Row({ space: 12 }) {
                   if (item.coverUrl !== '') {
-                    Image(this.coverFiles.get(item.coverUrl) ?? item.coverUrl)
+                    Image(ImageFetcher.coverSrc(item.coverUrl, this.coverFiles.get(item.coverUrl),
+                      SourceManager.getSourceById(item.sourceId)))
                       .width(44)
                       .height(60)
                       .objectFit(ImageFit.Cover)

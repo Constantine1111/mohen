@@ -113,6 +113,8 @@ export struct LibraryPage {
   @State recentTitle: string = '';
   @State recentChapterName: string = '';
   @State recentCoverUrl: string = '';
+  /** 最近阅读封面所属源 id（封面需代理判断用；0 表示未知/直连） */
+  @State recentSourceId: number = 0;
   /** 检查更新（2.4）：进行中标记 + 进度计数（驱动头部按钮文案，防连点） */
   @State updateRunning: boolean = false;
   @State updateDone: number = 0;
@@ -222,6 +224,7 @@ export struct LibraryPage {
         this.recentTitle = '';
         this.recentChapterName = '';
         this.recentCoverUrl = '';
+        this.recentSourceId = 0;
         return;
       }
       this.recentPresent = true;
@@ -229,6 +232,7 @@ export struct LibraryPage {
       this.recentTitle = r.mangaTitle;
       this.recentChapterName = r.chapterName;
       this.recentCoverUrl = r.coverUrl;
+      this.recentSourceId = r.sourceId;
       if (r.coverUrl !== '' && !this.coverFiles.has(r.coverUrl)) {
         const src = SourceManager.getSourceById(r.sourceId);
         if (src !== null) {
@@ -435,7 +439,8 @@ export struct LibraryPage {
               GridItem() {
                 MangaCard({
                   cardTitle: m.title,
-                  coverUrl: this.coverFiles.get(m.coverUrl) ?? m.coverUrl,
+                  coverUrl: ImageFetcher.coverSrc(m.coverUrl, this.coverFiles.get(m.coverUrl),
+                    SourceManager.getSourceById(m.sourceId)),
                   badgeText: this.badgeTextOf(m),
                   badgeAccent: (this.unreadMap.get(m.id) ?? 0) > 0,
                   onCardClick: (): void => {
@@ -466,7 +471,8 @@ export struct LibraryPage {
   @Builder
   recentCardBuilder() {
     Row({ space: 12 }) {
-      Image(this.coverFiles.get(this.recentCoverUrl) ?? this.recentCoverUrl)
+      Image(ImageFetcher.coverSrc(this.recentCoverUrl, this.coverFiles.get(this.recentCoverUrl),
+        this.recentSourceId > 0 ? SourceManager.getSourceById(this.recentSourceId) : null))
         .width(50)
         .height(68)
         .borderRadius(8)

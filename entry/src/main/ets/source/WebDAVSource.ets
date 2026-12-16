@@ -97,6 +97,11 @@ export class WebDAVSource extends CatalogueSource {
     return this.server.id;
   }
 
+  /** 封面直链需 Basic 认证，未经 ImageFetcher 下载时 Image 直连会 401，须走本地代理 */
+  coverNeedsProxy(): boolean {
+    return true;
+  }
+
   getName(): string {
     return this.server.name;
   }

@@ -69,6 +69,16 @@ export abstract class CatalogueSource {
   }
 
   /**
+   * 封面是否必须经 ImageFetcher 带头下载到本地后才能显示（v0.13.1）。
+   * 默认 false：未缓存时可直连原始 URL（普通源直连即可显示，头仅防盗链优化）。
+   * 返回 true 的源（如需 Basic 认证的 WebDAV）：原始 URL 无头直连必然 401/403，
+   * UI 在 file:// 缓存就绪前须显示占位块，不得把原始 URL 交给 Image 组件。
+   */
+  public coverNeedsProxy(): boolean {
+    return false;
+  }
+
+  /**
    * 源筛选器声明（v0.9.2，对应 Mihon getFilterList）：返回空数组 = 该源无筛选栏。
    * JS 插件源懒调插件 fetchFilterList；老插件无此方法降级空表。
    */

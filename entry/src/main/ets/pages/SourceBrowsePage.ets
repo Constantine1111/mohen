@@ -346,7 +346,7 @@ struct SourceBrowsePage {
                 GridItem() {
                   MangaCard({
                     cardTitle: m.title,
-                    coverUrl: this.coverFiles.get(m.thumbnailUrl) ?? m.thumbnailUrl,
+                    coverUrl: ImageFetcher.coverSrc(m.thumbnailUrl, this.coverFiles.get(m.thumbnailUrl), this.source),
                     badgeText: mangaStatusToLabel(m.status),
                     onCardClick: (): void => {
                       this.openManga(m);

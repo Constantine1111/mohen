@@ -41,6 +41,8 @@ export struct MangaDetailPage {
   @State favBtnFavored: boolean = false;
   /** 源要求带头下载时的封面本地路径（file://），空串表示直连或未就绪 */
   @State coverFile: string = '';
+  /** 封面是否必须走代理（Basic 认证源）：未就绪时用占位块，不直连原始 URL 避免 401 */
+  @State coverNeedsProxy: boolean = false;
   /** 收藏分类选择弹层 */
   @State categoryPickerVisible: boolean = false;
   @State categories: Category[] = [];
@@ -178,6 +180,7 @@ export struct MangaDetailPage {
   /** 源声明图片头或路由时，封面经 ImageFetcher 下载/路由到本地再显示 */
   private resolveCover(src: CatalogueSource): void {
     const url: string = this.manga.coverUrl;
+    this.coverNeedsProxy = src.coverNeedsProxy();
     if (url === '') {
       return;
     }
@@ -635,7 +638,7 @@ export struct MangaDetailPage {
   @Builder
   infoBuilder() {
       Row({ space: 14 }) {
-      if (this.manga.coverUrl !== '') {
+      if (this.manga.coverUrl !== '' && !(this.coverNeedsProxy && this.coverFile === '')) {
         Image(this.coverFile !== '' ? this.coverFile : this.manga.coverUrl)
           .width(100)
           .height(140)

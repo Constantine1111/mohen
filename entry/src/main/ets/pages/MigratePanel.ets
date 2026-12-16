@@ -278,9 +278,10 @@ export struct MigratePanel {
 
   /** 收藏行封面（file:// 或已解析的本地缓存，无封面时占位块） */
   @Builder
-  favoriteCoverBuilder(url: string) {
+  favoriteCoverBuilder(url: string, sourceId: number = 0) {
     if (url !== '') {
-      Image(this.coverFiles.get(url) ?? url)
+      Image(ImageFetcher.coverSrc(url, this.coverFiles.get(url),
+        sourceId > 0 ? SourceManager.getSourceById(sourceId) : null))
         .width(44)
         .height(60)
         .objectFit(ImageFit.Cover)
@@ -328,7 +329,7 @@ export struct MigratePanel {
         Column() {
           ForEach(this.favorites, (m: Manga) => {
             Row({ space: 12 }) {
-              this.favoriteCoverBuilder(m.coverUrl)
+              this.favoriteCoverBuilder(m.coverUrl, m.sourceId)
               Column({ space: 4 }) {
                 Text(m.title)
                   .fontSize(15)
@@ -504,7 +505,7 @@ export struct MigratePanel {
             ForEach(this.results, (m: SManga) => {
               Row({ space: 12 }) {
                 if (m.thumbnailUrl !== '') {
-                  Image(this.coverFiles.get(m.thumbnailUrl) ?? m.thumbnailUrl)
+                  Image(ImageFetcher.coverSrc(m.thumbnailUrl, this.coverFiles.get(m.thumbnailUrl), this.targetSource))
                     .width(44)
                     .height(60)
                     .objectFit(ImageFit.Cover)

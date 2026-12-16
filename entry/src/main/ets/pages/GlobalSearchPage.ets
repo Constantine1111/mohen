@@ -154,7 +154,7 @@ struct GlobalSearchGroupView {
           Row({ space: 10 }) {
             ForEach(this.group.results, (m: SManga) => {
               Column({ space: 6 }) {
-                Image(this.coverFiles.get(m.thumbnailUrl) ?? m.thumbnailUrl)
+                Image(ImageFetcher.coverSrc(m.thumbnailUrl, this.coverFiles.get(m.thumbnailUrl), this.source))
                   .width(96)
                   .aspectRatio(0.72)
                   .objectFit(ImageFit.Cover)

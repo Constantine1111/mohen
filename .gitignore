@@ -21,6 +21,8 @@
 /build-profile.json5
 # 造源探针 CLI 抓取产物（临时 fixture / 报告）
 /tools/probe/out/
+# WebDAV 本地验证服务器自动生成的测试图片
+/tools/webdav-test-fixtures/
 # 本地状态文档（当前进度真相源，含坐标/测试数据，不入库）
 /STATUS.md
 # IDE 本地状态与崩溃日志

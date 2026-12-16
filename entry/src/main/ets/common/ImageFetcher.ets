@@ -83,6 +83,23 @@ export class ImageFetcher {
     });
   }
 
+  /**
+   * 封面显示的同步安全地址（v0.13.1）：
+   * - 缓存命中 → file://（带头下载完成）
+   * - 源要求代理但尚未缓存 → ''（UI 用占位块，不把需认证的原始 URL 交给 Image 直连）
+   * - 普通源 → 原 URL（可直连，异步下载只是加速）
+   * 配合各列表页已存在的 fetchForSource 预取，缓存落地后调用方 Map 更新触发重渲染。
+   */
+  public static coverSrc(raw: string, cached: string | undefined, src: CatalogueSource | null): string {
+    if (cached !== undefined && cached !== '') {
+      return cached;
+    }
+    if (src !== null && src.coverNeedsProxy()) {
+      return '';
+    }
+    return raw;
+  }
+
   /** 清空图片缓存（设置页手动释放空间用；正在显示的内存图不受影响） */
   public static clearCache(): number {
     let removed: number = 0;
