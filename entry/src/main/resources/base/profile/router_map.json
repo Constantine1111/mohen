@@ -39,11 +39,6 @@
       "buildFunction": "GlobalSearchBuilder",
       "name": "globalSearch",
       "pageSourceFile": "src/main/ets/pages/GlobalSearchPage.ets"
-    },
-    {
-      "buildFunction": "SourceWorkshopBuilder",
-      "name": "sourceWorkshop",
-      "pageSourceFile": "src/main/ets/pages/SourceWorkshopPage.ets"
     }
   ]
 }
