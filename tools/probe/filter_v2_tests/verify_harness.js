@@ -16,7 +16,9 @@ const FAKE_PLUGIN = `
 var source = {
   meta: function () { return { name: 'harness-test', version: 1 }; },
   echo: function (x) { return Promise.resolve({ value: x }); },
-  boom: function () { return Promise.reject(new Error('boom')); }
+  boom: function () { return Promise.reject(new Error('boom')); },
+  setPref: function (k, v) { return mochen.prefs.set(k, v); },
+  getPref: function (k, d) { return mochen.prefs.get(k, d); }
 };
 `;
 
@@ -79,6 +81,12 @@ async function main() {
   const noPlugin = await settle(h.invoke('p_unknown', 'meta', []), 'unknown plugin');
   assert(noPlugin.ok === false && /plugin not loaded|unauthorized/.test(noPlugin.error || ''),
     '未装载插件经 onResult 返回错误（非挂起）');
+
+  // prefs 往返：token→pid 反查正确（v0.9.6 后 bridgePrefsGet 第二参是 token 非 pid）
+  const setR = await settle(h.invoke('p_test', 'setPref', ['k1', 'v1']), 'setPref');
+  const getR = await settle(h.invoke('p_test', 'getPref', ['k1', 'DEF']), 'getPref');
+  assert(setR.ok === true && getR.ok === true && getR.data === 'v1',
+    'prefs.set/get 往返正确（token→pid 映射，无 TypeError）');
 
   console.log('\n' + pass + '/' + (pass + fail) + ' PASS');
   if (fail > 0) {

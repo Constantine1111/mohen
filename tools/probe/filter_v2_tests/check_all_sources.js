@@ -140,6 +140,14 @@ function createLiveHarness() {
   const bridgeLogs = [];
   /** invoke 的 callId -> resolver；onResult dispatcher 按 id 精确派发，避免并发串扰 */
   const resultWaiters = {};
+  /**
+   * v0.9.6 安全加固后：runtime 内部 prefs.get 调 bridgePrefsGet(id, token, ...)，
+   * 第二参是 loadPlugin 下发的 token（桥层只认 token→pid 映射，不信任 JS 传的 pid）。
+   * harness 必须忠实维护 token→pid 双向映射，否则 prefsGet 把 token 当 pid，
+   * pid.replace() 拿到 undefined → TypeError（bika 强依赖 prefs 故独有此症状）。
+   */
+  const tokenByPid = {};
+  const pidByToken = {};
 
   const mohenBridge = {
     httpGet: (callId, url, headersJson, optsJson) => {
@@ -168,7 +176,9 @@ function createLiveHarness() {
         .catch((e) => window.__mohenHost.onHttpResult(callId,
           JSON.stringify({ ok: false, error: String(e.message || e) })));
     },
-    prefsGet: (callId, pid, key, defJson) => {
+    /** 第二参是 token（非 pid），按 token→pid 反查，与原生 JSRuntimeHub 一致 */
+    prefsGet: (callId, token, key, defJson) => {
+      const pid = pidByToken[token] || '';
       let v;
       const inject = PREFS_INJECT[pid.replace(/^p_/, '')];
       if (inject && Object.prototype.hasOwnProperty.call(inject, key)) {
@@ -184,7 +194,8 @@ function createLiveHarness() {
       }
       window.__mohenHost.onHttpResult(callId, JSON.stringify({ ok: true, data: v }));
     },
-    prefsSet: (callId, pid, key, valueJson) => {
+    prefsSet: (callId, token, key, valueJson) => {
+      const pid = pidByToken[token] || '';
       if (!prefsStore[pid]) {
         prefsStore[pid] = {};
       }
@@ -226,16 +237,19 @@ function createLiveHarness() {
     loadPlugin(pid, file) {
       this.loadPluginCode(pid, fs.readFileSync(path.join(PLUGINS_DIR, file), 'utf8'));
     },
-    /** 直接装载源码（离线回归用，不依赖 plugins-dist 文件） */
+    /** 直接装载源码（离线回归用，不依赖 plugins-dist 文件）；分配 token 并双向登记 */
     loadPluginCode(pid, code) {
-      window.__mohenHost.loadPlugin(pid, code);
+      const token = 'harness_tok_' + pid;
+      tokenByPid[pid] = token;
+      pidByToken[token] = pid;
+      window.__mohenHost.loadPlugin(pid, code, token);
     },
     invoke(pid, method, args) {
       seq += 1;
       const callId = 'c' + seq;
       return new Promise((res) => {
         resultWaiters[callId] = res;
-        window.__mohenHost.invoke(callId, pid, method, JSON.stringify(args || []));
+        window.__mohenHost.invoke(callId, pid, method, JSON.stringify(args || []), tokenByPid[pid]);
       });
     }
   };
