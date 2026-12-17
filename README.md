@@ -16,7 +16,7 @@ HarmonyOS（NEXT）原生**开放内容聚合阅读平台**：JS 插件源（网
 | 本文件（README） | 项目门面：定位、特性、构建、路线图 | ✅ |
 | `STATUS.md` | **当前状态**：版本/下一步/关键约束/验收/工具链（本地工作文档，随时更新） | ❌ 本地 |
 | `DEVLOG.md` | 历史档案：版本编年史、ADR、踩坑 #1-57、环境与对照表 | ✅ |
-| `mohen-plugins/README.md` | 专题：插件仓库格式与插件开发指南 | ✅ |
+| [mohen-plugins](https://gitee.com/constantine1/mohen-plugins) | 专题仓库（独立）：插件仓库格式与插件开发指南 | ✅ |
 
 ## 特性
 
@@ -48,7 +48,7 @@ https://gitee.com/constantine1/mohen-plugins
 
 App 内「我的 → 图源管理 → 插件仓库」添加仓库地址即可（主页 / raw 目录 / index.json 直链均可识别）。
 
-插件开发指南见 [mohen-plugins/README.md](mohen-plugins/README.md)。
+插件开发指南见独立的 [mohen-plugins 仓库](https://gitee.com/constantine1/mohen-plugins)。
 
 ## 工程结构
 
