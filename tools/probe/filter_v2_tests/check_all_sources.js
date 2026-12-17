@@ -19,9 +19,35 @@ const PLUGINS_DIR = 'E:/HW/Mohen/plugins-dist';
 const ACTIVE = ['mh1234', 'guazi', 'mh160', 'jiuling', 'zazhimi', 'kanman', 'bika', 'baozimh', 'dogemanga'];
 const DELISTED = ['copymanga', 'woimh', 'mangadex'];
 
-/** 哔咔登录态注入（其余源零 prefs）。凭据已脱敏：环境变量 BIKA_USER / BIKA_PASS 注入 */
+/**
+ * 哔咔登录态注入（其余源零 prefs）。凭据脱敏优先级：
+ *   1) 环境变量 BIKA_USER / BIKA_PASS（CI / 临时覆盖）
+ *   2) 本地凭据文件 .local-credentials.json（本目录，已 gitignore，不入库）
+ * 两者都没有时留空 → bika 自检给出「未配置账号」的业务提示（预期，非故障）。
+ */
+function loadLocalCredentials() {
+  const cred = {
+    username: process.env.BIKA_USER || '',
+    password: process.env.BIKA_PASS || ''
+  };
+  if (!cred.username || !cred.password) {
+    const localPath = path.join(__dirname, '.local-credentials.json');
+    try {
+      if (fs.existsSync(localPath)) {
+        const j = JSON.parse(fs.readFileSync(localPath, 'utf8'));
+        const bika = j.bika || {};
+        if (!cred.username && bika.username) cred.username = bika.username;
+        if (!cred.password && bika.password) cred.password = bika.password;
+      }
+    } catch (e) {
+      console.warn('[warn] 本地凭据文件读取失败:', String(e.message || e));
+    }
+  }
+  return cred;
+}
+const LOCAL_CRED = loadLocalCredentials();
 const PREFS_INJECT = {
-  bika: { username: process.env.BIKA_USER || '', password: process.env.BIKA_PASS || '', channel: '2' }
+  bika: { username: LOCAL_CRED.username, password: LOCAL_CRED.password, channel: '2' }
 };
 
 const DEFAULT_HEADERS = {
@@ -415,10 +441,18 @@ async function checkSource(h, key) {
 async function main() {
   const h = createLiveHarness();
   const results = [];
+  // 可选单源参数：node check_all_sources.js bika → 只跑指定源（复验用，省去全源 ~4min）
+  const only = (process.argv[2] || '').trim();
+  const activeKeys = only ? ACTIVE.filter((k) => k === only) : ACTIVE;
+  const delistedKeys = only ? DELISTED.filter((k) => k === only) : DELISTED;
+  if (only && !activeKeys.length && !delistedKeys.length) {
+    console.error(`未知源: ${only}。可选: ${ACTIVE.concat(DELISTED).join(', ')}`);
+    process.exit(2);
+  }
 
-  console.log('== 全源实网自检（PC 网络，链路对齐 App 全部源自检） ==\n');
-  console.log('—— 在架 9 源 ——');
-  for (const key of ACTIVE) {
+  console.log(`== 实网自检${only ? '（单源: ' + only + '）' : '（PC 网络，链路对齐 App 全部源自检）'} ==\n`);
+  console.log(`—— 在架 ${activeKeys.length} 源 ——`);
+  for (const key of activeKeys) {
     console.log(`\n[${key}]`);
     const r = await Promise.race([
       checkSource(h, key),
@@ -427,8 +461,8 @@ async function main() {
     results.push(r);
   }
 
-  console.log('\n—— 已下架 3 源（观察恢复情况） ——');
-  for (const key of DELISTED) {
+  console.log(`\n—— 已下架 ${delistedKeys.length} 源（观察恢复情况） ——`);
+  for (const key of delistedKeys) {
     console.log(`\n[${key}]`);
     const r = await Promise.race([
       checkSource(h, key),
@@ -438,13 +472,13 @@ async function main() {
   }
 
   console.log('\n== 汇总 ==');
-  const act = results.filter((r) => ACTIVE.indexOf(r.key) >= 0);
-  const deact = results.filter((r) => DELISTED.indexOf(r.key) >= 0);
+  const act = results.filter((r) => activeKeys.indexOf(r.key) >= 0);
+  const deact = results.filter((r) => delistedKeys.indexOf(r.key) >= 0);
   for (const r of act) {
     console.log(`${r.ok ? '✓' : '✗'} ${r.key}${r.name ? '（' + r.name + '）' : ''}${r.ok ? ' ' + r.secs + 's' : ''}`);
   }
   const passCount = act.filter((r) => r.ok).length;
-  console.log(`\n在架源可用 ${passCount}/${ACTIVE.length}`);
+  console.log(`\n在架源可用 ${passCount}/${activeKeys.length}`);
   for (const r of deact) {
     console.log(`${r.ok ? '⚠ 已恢复' : '✗ 仍不可用'} ${r.key}`);
   }

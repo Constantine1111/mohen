@@ -28,6 +28,8 @@
 # IDE 本地状态与崩溃日志
 /.deveco/
 hs_err_pid*.log
+# 本地测试凭据（含明文账号密码，绝不入库）
+**/.local-credentials.json
 
 # OS junk
 Thumbs.db
