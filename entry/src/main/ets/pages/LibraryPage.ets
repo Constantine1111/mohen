@@ -632,6 +632,29 @@ export struct LibraryPage {
         .onClick(() => {
           LocalEventBus.emit(EVENT_SWITCH_TAB);
         })
+      /** 无任何内容图源时补充引导：新用户直接加图源 / 看使用说明（v0.16） */
+      if (!SourceManager.getSources().some((s: CatalogueSource): boolean => s.getId() !== 900001)) {
+        Row({ space: 10 }) {
+          Button('添加图源')
+            .height(34)
+            .fontSize(13)
+            .backgroundColor($r('app.color.surface_translucent'))
+            .fontColor($r('app.color.accent'))
+            .border({ width: 0.5, color: $r('app.color.surface_border') })
+            .onClick(() => {
+              this.navPathStack.pushPathByName('pluginRepo', '');
+            })
+          Button('使用说明')
+            .height(34)
+            .fontSize(13)
+            .backgroundColor($r('app.color.surface_translucent'))
+            .fontColor($r('app.color.accent'))
+            .border({ width: 0.5, color: $r('app.color.surface_border') })
+            .onClick(() => {
+              this.navPathStack.pushPathByName('help', '');
+            })
+        }
+      }
     }
     .width('100%')
     .margin({ top: 120 })

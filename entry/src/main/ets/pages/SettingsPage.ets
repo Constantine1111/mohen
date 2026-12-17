@@ -9,7 +9,7 @@ import { AutoUpdateConfig, AutoUpdateService } from '../common/AutoUpdateService
 import { SourceManager } from '../source/SourceManager';
 import { showToast } from '../common/Toast';
 import { GlassModal } from '../components/Glass';
-import { LocalEventBus, EVENT_INCOGNITO_CHANGED, EVENT_SHOW_ONBOARDING } from '../common/EventBus';
+import { LocalEventBus, EVENT_INCOGNITO_CHANGED } from '../common/EventBus';
 
 interface SettingEntry {
   title: string;
@@ -532,7 +532,7 @@ export struct SettingsPage {
           .fontSize(13)
           .fontColor($r('app.color.text_secondary'))
 
-        Button('查看新手引导')
+        Button('使用说明')
           .height(38)
           .fontSize(14)
           .width('100%')
@@ -541,7 +541,7 @@ export struct SettingsPage {
           .margin({ top: 6 })
           .onClick(() => {
             this.aboutVisible = false;
-            LocalEventBus.emit(EVENT_SHOW_ONBOARDING);
+            this.navPathStack.pushPathByName('help', '');
           })
 
         Button('关闭')

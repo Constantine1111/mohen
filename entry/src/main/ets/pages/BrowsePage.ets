@@ -34,6 +34,8 @@ export struct BrowsePage {
   @State currentTab: number = 0;
   @State groups: SourceGroup[] = [];
   @State pluginList: CatalogueSource[] = [];
+  /** 是否有「内容图源」（排除本地源 900001）：无则显示新用户引导空态 */
+  @State hasContentSource: boolean = false;
   @State disabledIds: Set<number> = new Set();
   @State importing: boolean = false;
   /** 源设置弹层目标（插件子页「源设置」菜单项驱动 SourcePrefsSheet） */
@@ -71,6 +73,8 @@ export struct BrowsePage {
       }
     }
     this.groups = this.buildGroups(enabled, recentIds);
+    // 内容图源 = 启用源中除本地源(900001)外还有任意源；WebDAV 源也算内容源
+    this.hasContentSource = enabled.some((s: CatalogueSource): boolean => s.getId() !== 900001);
   }
 
   /** 最近使用 → 中文 → 其他（Mihon 图源页分组；空组自动收起） */
@@ -328,6 +332,48 @@ export struct BrowsePage {
         .onClick(() => {
           this.navPathStack.pushPathByName('globalSearch', '');
         })
+
+        /** 新用户空态：无任何内容图源时给出明确引导（v0.16，取代首启三页教程） */
+        if (!this.hasContentSource) {
+          Column({ space: 12 }) {
+            Text('还没有图源')
+              .fontSize(17)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+            Text('墨痕不自带漫画内容。添加图源或导入插件后，就能在这里浏览、搜索和阅读。')
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+              .lineHeight(20)
+            Row({ space: 10 }) {
+              Button('添加图源')
+                .fontSize(14)
+                .height(40)
+                .layoutWeight(1)
+                .backgroundColor($r('app.color.accent'))
+                .onClick(() => {
+                  this.navPathStack.pushPathByName('pluginRepo', '');
+                })
+              Button('使用说明')
+                .fontSize(14)
+                .height(40)
+                .layoutWeight(1)
+                .backgroundColor($r('app.color.surface_translucent'))
+                .fontColor($r('app.color.accent'))
+                .border({ width: 0.5, color: $r('app.color.surface_border') })
+                .onClick(() => {
+                  this.navPathStack.pushPathByName('help', '');
+                })
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .padding(20)
+          .margin({ left: 16, right: 16, top: 8 })
+          .backgroundColor($r('app.color.surface_translucent'))
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+          .borderRadius(16)
+          .border({ width: 0.5, color: $r('app.color.surface_border') })
+        }
 
         ForEach(this.groups, (g: SourceGroup) => {
           Text(g.title)

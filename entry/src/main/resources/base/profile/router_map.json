@@ -44,6 +44,11 @@
       "buildFunction": "WebDAVManageBuilder",
       "name": "webdavManage",
       "pageSourceFile": "src/main/ets/pages/WebDAVManagePage.ets"
+    },
+    {
+      "buildFunction": "HelpBuilder",
+      "name": "help",
+      "pageSourceFile": "src/main/ets/pages/HelpPage.ets"
     }
   ]
 }
