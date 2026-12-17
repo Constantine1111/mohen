@@ -79,8 +79,9 @@ entry/src/main/ets/
 - [x] v0.11 造源工坊一期（网址 → DOM 摊开 → 点选映射 → 选择器预览 → 插件骨架安装，真实站点端到端验证）
 - [x] v0.11.1 本地漫画文件夹导入（DocumentViewPicker 选文件夹 → 结构判定 → 拷贝入沙箱，散图/批量/卷层扁平化，端到端验证）
 - [x] v0.12 造源工坊拆出为独立网页工具（`workshop.html`，拖入页面 HTML 免跨域，产物经「导入插件」安装，真实站点 e2e 对齐内置版）；二期（调试器联动/搜索翻页/详情页映射）在网页版上推进
-- [x] v0.13 图片预加载/缓存优化、前台自动检查更新、CBZ/ZIP 导入、WebDAV 源（覆盖 SMB/NAS）、Legado 源导入器（v0.14 扩展为 CSS/XPath/JSONPath 三合一；代码级完成，构建 PASS，待真机 e2e）
-- [ ] v0.13+ WebDAV/Legado/CBZ 真机端到端验证、SMB 原生协议（如需）、AppGallery 上架评估
+- [x] v0.13 图片预加载/缓存优化、前台自动检查更新、CBZ/ZIP 导入、WebDAV 源（覆盖 SMB/NAS）、Legado 源导入器（代码级完成，构建 PASS）
+- [x] v0.14 Legado 导入器规则扩展为 CSS/XPath/JSONPath 三合一；PC 桥测试 harness 安全加固适配（onResult dispatcher + token→pid 映射）+ 首图探测 ECONNRESET 稳健化；全源实网自检在架 8/9（失败均为站点/凭据非代码）
+- [ ] WebDAV/Legado/CBZ 真机端到端验证、SMB 原生协议（如需）、AppGallery 上架评估；bika 源待注入账号凭据后复验
 
 ## 致谢
 
