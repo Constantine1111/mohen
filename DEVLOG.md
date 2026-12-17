@@ -960,7 +960,7 @@ entry/src/main/ets/
 
 ### ✅ 已完成（2026-12-16 v0.13 五项功能批次：图片缓存 / 自动更新 / CBZ-ZIP / WebDAV / Legado，代码级构建 PASS）
 
-- **本批取舍（用户拍板）**：① 后台定时检查更新 → 选「前台自动检查」——WorkSchedulerExtensionAbility 独立扩展进程无 WebView 沙箱，插件源跑不了，故改前台触发+周期节流；② SMB → 选「WebDAV 覆盖 NAS」——ArkTS 零三方无 SMB 协议栈，多数 NAS 自带 WebDAV；③ Legado → 选「CSS 选择器子集」——XPath/JSONPath/@js 规则与 DOMParser 沙箱不等价，只转声明式 @css。
+- **本批取舍（用户拍板）**：① 后台定时检查更新 → 选「前台自动检查」——WorkSchedulerExtensionAbility 独立扩展进程无 WebView 沙箱，插件源跑不了，故改前台触发+周期节流；② SMB → 选「WebDAV 覆盖 NAS」——ArkTS 零三方无 SMB 协议栈，多数 NAS 自带 WebDAV；③ Legado → 先做「CSS 选择器子集」，v0.14 已扩展为 CSS/XPath/JSONPath 三合一（@js/java 脚本仍跳过）。
 - **① 图片预加载/缓存优化**：`ImageFetcher.fetchForSource` 从「仅带头源缓存、无头直连返回原 URL」改为**全源统一落盘**（file:// 直读、缓存命中跳过、in-flight 去重保留）；加 512MB 上限 + FIFO 淘汰（每 16 次写入 stat 全目录，超限按 mtime 升序删到 80%）；新增 `preload()`（失败静默）/`clearCache()`。`ReaderScreen` 管线改为邻近页优先顺序 `pageOrder`（当前→后3→前1→全量，Set 去重），`onPageChanged` 触发 `prefetchAround` 对懒解析页（imageUrl 空）提前 `fetchPageImageUrl`+预热，一次性带回 URL 的源跳过。
 - **② 前台自动检查更新**：新 `AutoUpdateService`（`filesDir/auto_update.json` = enabled/intervalHours/lastCheckAt，默认关闭/12h；判间隔、先写时间后检查防退出重试、静默跑 LibraryUpdateService）；`EventBus` 加 `EVENT_APP_FOREGROUND`；`EntryAbility.onForeground` 广播，`Index` 冷启动兜底+回前台监听（服务内节流去重）；设置页加一行式 Select（关闭/6/12/24h）。设计边界：结果不弹窗，仅日志+书架未读角标被动呈现。
 - **③ CBZ/ZIP 导入**：新 `ArchiveImportService`（picker `.cbz/.zip` → 复制进 `filesDir/archive_tmp/import_{ts}.zip`（decompressFile 强制 .zip 后缀）→ `zlib.decompressFile`（`@kit.BasicServicesKit`，Promise 版 API9+，沙箱路径、中文需 UTF-8）解到 `out_{ts}` → `LocalImportService.importFromExtracted` → finally 清理）。`LocalImportService` 抽出公共入口 `importFromExtracted(base, rawTitle, filesDir, onProgress)`（复用 scanWork/importOne，同款单作品/批量降级判定）；加 `BusinessError` import。图源管理页本地源行加「导入 ZIP」入口。
@@ -968,6 +968,13 @@ entry/src/main/ets/
 - **⑤ Legado 源导入器**：新 `LegadoImportService`（picker .json 单源或数组 → 解析 `@css:选择器@属性`（末个 @ 分 selector/attr）→ 生成墨痕 JS 插件源码（DOMParser 执行器 + 九方法 source 对象，规则以 JSON 内插）→ `PluginManager.importPlugin` 正式链走沙箱校验落盘挂载）；不兼容规则（xpath:/json:/@js:）记入 `skippedRules` 跳过；新 `CssRule`/`LegadoConfig` class（ArkTS 显式类型，null 规则转空 CssRule）；图源管理页加「导入 Legado 源」入口。
 - **验证与修复**：`devecocli build --build-mode debug` 初报 11 处 ArkTS 严格类型错误——① CssRule|null 不能赋 Object（7 处）→ 规则 cfg 改显式 class + `?? new CssRule()`；② 无类型对象字面量（cfg/Map 值）→ `LegadoConfig`/`ListCacheEntry` class；③ PROPFIND href 相对路径缺 host（运行时隐患，非编译错）→ 解析时统一拼 origin 成绝对 URL + sameUrl 改去协议去尾斜杠比较。修复后 BUILD SUCCESSFUL；lint 无新增（仍 7 条既有性能 warn）。
 - **待真机 e2e（低优先，代码级完成）**：WebDAV 连真实 NAS / CBZ 中文名多章 / Legado 真源拉列表 / 自动更新短间隔观察节流。
+
+### ✅ 已完成（2026-12-17 v0.14 Legado 导入器规则扩展：CSS 子集 → CSS/XPath/JSONPath 声明式三合一）
+- **背景**：调研 `harmony-book-source-engine`（GPL-3.0 书源内核）后定案「借鉴不集成」——墨痕 Apache-2.0、漫画九方法契约与内核小说书源不同层，直接链接有授权风险；但内核的 Legado 全语法兼容 + coverDecode/imageDecode + QuickJS 受限执行思路值得自研复用，首个落地即扩展导入器规则覆盖。
+- **规则模型泛化**：`CssRule` → `SourceRule{t,e,a}`（t=css|xpath|json，e=表达式，a=CSS 属性）；`parseOne` 识别 `@css:`/`css:`/裸 `选择器@属性`、`@xpath:`/`xpath:`/`//` `./` `/` 开头、`@json:`/`json:`/`$.` `$[` 开头；`@js:`/`<js>`/`java:`/`{{}}`/正则替换仍跳过记 `skippedRules`。字段值支持字符串/字符串数组/`A||B` 候选（首个可解析胜出）。列表规则从必填 `bookList+bookUrl` 放宽为仅必填 `bookList`（其余规则缺省走 DOM href/标签兜底）。
+- **生成插件执行器**（模板内置，随插件源码交付）：CSS → `querySelector(All)`（属性 text/textNodes/html/outerHtml/href/src/`a.href` 子元素属性）；XPath → `document.evaluate`（节点集/text()/@attr/相对路径，含 `@attr` 末尾容错 retype）；JSONPath → 自研精简求值器 `jpTokens`/`jpQuery`/`jpFirst`（`$ .key ['key'] [n] [*] ..key`，深度 32 + tokens 64 上限防失控）。三类规则可交叉组合（XPath 列表 + CSS 字段、JSON 列表 + XPath 字段等）；`selectList`/`pickVal` 用共享 `ref{html,json,doc}` 避免重复 parse。
+- **验证**：新 `tools/verify_legado_rules.js`（Node 零依赖）——从 ETS 提取模板注入三种 CFG，mini DOM + mock mochen 装载生成插件，跑通 CSS/XPath/JSONPath 四组用例共 26 项断言（搜索/详情/章节/图片全链路 + 相对路径 + JSON 括号语法）**26/26 PASS**；`DEVECO_SDK_HOME` 显式注入 + hvigorw `--no-daemon` 编译，`CompileArkTS` 通过（仅 3 条 readUri 既有 warn，非新增）；最终 `PackageHap` 因环境缺 Java（`spawn java ENOENT`）失败，与代码无关。
+- **待办**：真机导入含 XPath/JSONPath 的 Legado 真源跑全链路（Node mini DOM 仅验证逻辑，不覆盖真机 ArkWeb evaluate 与真实站点）；XPath 高级语法（轴/函数/谓词表达式）、JSONPath 过滤（`[?()]`）仍未覆盖，遇真源再按样本补。
 
 ### ✅ 已完成（2026-12-16 v0.12 沉浸光感批次：底部导航迁系统悬浮页签栏 + 内容区标签迁系统 ChipGroup，模拟器验证 PASS）
 - **目标**：用户要求的「手碰标签后膨胀粘滞在手指且泛蓝」= `uiMaterial.ImmersiveMaterial` 的 `interactive: true`（按压弹性形变）+ `lightEffect: {color}`（点光源流光跟随），生效范围铁律：弹窗类全页面、**其他组件仅 Navigation/NavDestination 标题栏或横向 Tabs 底部 TabBar**（FAQ 日志特征 `Material inactive: out of scope`）。

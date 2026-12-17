@@ -26,7 +26,7 @@ HarmonyOS（NEXT）原生**开放内容聚合阅读平台**：JS 插件源（网
 - **备份**：JSON 全量导出/导入
 - **JS 插件图源**：沙箱运行时（`mochen.http.get/post` + DOMParser，登录源插件 prefs），Legado 式「一个 .js 文件即一个源」；内置插件调试器（实时日志）
 - **造源工坊（网页版）**：单文件网页工具（见插件仓库 `mohen-plugins/workshop.html`，本地直接打开），拖入目标列表页 HTML → DOM 树摊开点选映射（容器/标题/链接/封面）→ 选择器预览（命中统计）→ 生成插件骨架 .js 下载，经 App「导入插件」安装；列表链路即刻可用，预览即所得
-- **Legado 源导入器**：导入 Legado 书源 JSON，自动转换 `@css` 声明式规则为墨痕插件（XPath/JS 规则跳过并提示）
+- **Legado 源导入器**：导入 Legado 书源 JSON，自动转换 CSS / XPath / JSONPath 声明式规则为墨痕插件（三类可混用；`@js`/java 脚本规则跳过并提示）
 - **插件仓库**：在线添加仓库 → 探测预览 → 确认入库 → 浏览索引 → 一键安装/更新（兼容 Gitee/GitHub/任意静态 HTTP 目录）；支持粘贴控件添加
 - **首启引导**：三屏可跳过，讲清框架定位与添加仓库路径
 
@@ -79,7 +79,7 @@ entry/src/main/ets/
 - [x] v0.11 造源工坊一期（网址 → DOM 摊开 → 点选映射 → 选择器预览 → 插件骨架安装，真实站点端到端验证）
 - [x] v0.11.1 本地漫画文件夹导入（DocumentViewPicker 选文件夹 → 结构判定 → 拷贝入沙箱，散图/批量/卷层扁平化，端到端验证）
 - [x] v0.12 造源工坊拆出为独立网页工具（`workshop.html`，拖入页面 HTML 免跨域，产物经「导入插件」安装，真实站点 e2e 对齐内置版）；二期（调试器联动/搜索翻页/详情页映射）在网页版上推进
-- [x] v0.13 图片预加载/缓存优化、前台自动检查更新、CBZ/ZIP 导入、WebDAV 源（覆盖 SMB/NAS）、Legado CSS 源导入器（代码级完成，构建 PASS，待真机 e2e）
+- [x] v0.13 图片预加载/缓存优化、前台自动检查更新、CBZ/ZIP 导入、WebDAV 源（覆盖 SMB/NAS）、Legado 源导入器（v0.14 扩展为 CSS/XPath/JSONPath 三合一；代码级完成，构建 PASS，待真机 e2e）
 - [ ] v0.13+ WebDAV/Legado/CBZ 真机端到端验证、SMB 原生协议（如需）、AppGallery 上架评估
 
 ## 致谢
