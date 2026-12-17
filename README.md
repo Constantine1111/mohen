@@ -2,6 +2,13 @@
 
 HarmonyOS（NEXT）原生**开放内容聚合阅读平台**：JS 插件源（网络站点）与本地源（文件夹）统一为一个「源」体系；服务器源（WebDAV/SMB）与 CBZ/ZIP 压缩包导入规划中。全部代码原创；受 [Mihon](https://github.com/mihonapp/mihon) / Tachiyomi（插件生态模式）与 [Legado](https://github.com/gedoor/legado)（JS 书源模式）启发，非任何项目的移植。
 
+## 下载与安装
+
+- **发布包**：在 [Releases](https://github.com/Constantine1111/mohen/releases) 下载 `mohen-vX.Y-unsigned.hap`（未签名，供自行签名侧载）
+- **安装方式**：纯血鸿蒙只信任应用市场签名与自有账号调试签名，墨痕不在应用市场上架。用你的华为账号签名后安装即可，全程图形化操作，见 [BUILD-AND-INSTALL.md](BUILD-AND-INSTALL.md)
+- **源码**：GitHub 主仓（本仓库）｜ Gitee 镜像 `https://gitee.com/constantine1/mohen`
+- 应用不内置、不推荐任何图源，安装后需自行添加
+
 ## 文档导航
 
 | 文档 | 内容 | 入库 |

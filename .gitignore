@@ -25,6 +25,9 @@
 /tools/webdav-test-fixtures/
 # 本地状态文档（当前进度真相源，含坐标/测试数据，不入库）
 /STATUS.md
+# 上架合规与分发决策（内部条款分析/决策记录，不公开）
+/APPGALLERY-COMPLIANCE.md
+/DISTRIBUTION-OPTIONS.md
 # IDE 本地状态与崩溃日志
 /.deveco/
 hs_err_pid*.log
