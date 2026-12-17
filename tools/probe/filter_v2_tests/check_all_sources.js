@@ -91,10 +91,21 @@ function httpText(url, method, body, headers, opts, depth) {
   });
 }
 
-/** 首图可达性探测：只取状态码，立即断开（不下载图体） */
-function probeImage(url, headers) {
+/**
+ * 首图可达性探测（信息项）：Range 取首 1KB、拿到状态码即判定，不下载完整图体。
+ * 稳健化（针对偶发 ECONNRESET）：
+ *  1. 不再拿 status 就 req.destroy() 硬断——那会对服务端发 RST，反招 ECONNRESET；
+ *     改 res.resume() 把 1KB 自然消费完、连接正常关闭。
+ *  2. 瞬时网络错误（ECONNRESET/socket hang up/ETIMEDOUT…）指数退避重试，最多 3 次。
+ *  3. 协议自适应 http/https（原写死 https，遇 http 首图直接抛错）。
+ */
+const PROBE_RETRIES = 3;
+const PROBE_RETRY_DELAY = 150;
+
+function probeImageOnce(url, headers) {
   return new Promise((resolve) => {
     let settled = false;
+    let req = null;
     const done = (r) => {
       if (!settled) {
         settled = true;
@@ -103,30 +114,53 @@ function probeImage(url, headers) {
     };
     try {
       const u = new URL(url);
-      const req = https.request({
+      const isHttp = u.protocol === 'http:';
+      const lib = isHttp ? http : https;
+      req = lib.request({
         hostname: u.hostname,
-        port: u.port || 443,
+        port: u.port || (isHttp ? 80 : 443),
         path: u.pathname + u.search,
         method: 'GET',
         headers: Object.assign({}, headers, { Host: u.hostname, Range: 'bytes=0-1023' }),
-        servername: u.hostname,
+        servername: isHttp ? undefined : u.hostname,
         timeout: 15000
       }, (res) => {
-        req.destroy();
+        // 拿到状态码即判定；res.resume() 让 1KB 正常流干，避免 RST
         done({ status: res.statusCode });
+        res.on('error', () => {}); // 关闭阶段的残包错误忽略（已拿到 status）
+        res.resume();
       });
       req.on('timeout', () => {
         req.destroy();
-        done({ status: 0, error: 'timeout' });
+        done({ status: 0, error: 'timeout', transient: true });
       });
       req.on('error', (e) => {
-        done({ status: 0, error: e.message });
+        const msg = e.message || String(e);
+        const transient = /ECONNRESET|socket hang up|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|EPIPE|EAI_AGAIN/i.test(msg);
+        done({ status: 0, error: msg, transient: transient });
       });
       req.end();
     } catch (e) {
-      done({ status: 0, error: String(e) });
+      done({ status: 0, error: String(e), transient: true });
     }
   });
+}
+
+function probeImage(url, headers) {
+  return (async () => {
+    let last = { status: 0, error: 'unknown' };
+    for (let i = 0; i < PROBE_RETRIES; i += 1) {
+      last = await probeImageOnce(url, headers);
+      if (last.status > 0) {
+        return last; // 拿到 HTTP 状态码即成功（含 4xx/5xx，交上层标注异常）
+      }
+      if (!last.transient || i === PROBE_RETRIES - 1) {
+        return last; // 非瞬时错误（如证书/DNS 永久失败）或重试耗尽，不再试
+      }
+      await new Promise((r) => setTimeout(r, PROBE_RETRY_DELAY * (i + 1)));
+    }
+    return last;
+  })();
 }
 
 /** 实网 harness：桥回调走真实 https */
@@ -416,8 +450,8 @@ async function main() {
   }
 }
 
-/** 导出 harness 供离线回归（verify_harness.js）复用；直接运行时才执行全源实网扫描 */
-module.exports = { createLiveHarness };
+/** 导出 harness / 首图探测供离线回归复用；直接运行时才执行全源实网扫描 */
+module.exports = { createLiveHarness, probeImage };
 
 if (require.main === module) {
   main().catch((e) => {
