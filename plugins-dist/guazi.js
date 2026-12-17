@@ -15,6 +15,10 @@
  *    排序（今日热门daily/人气hits/更新update/评分score，默认人气）
  *  - fetchSearchManga 接 filters：keyword 与筛选共存（.kt 行为），
  *    全部项(0)不传参，/category.php?…&sort=&page=
+ * v3（v0.12.2 改版加固）：站点在「mobile-comic-*」与「#chapters/all-chapter-grid」
+ *  两套 DOM 之间切换过，曾导致章节/图片抓取失败；本版改为多候选选择器 fallback，
+ *  新旧结构都能解析；章节号兼容「334 标题」格式；图片优先精确正文图避免混入封面。
+ *  注意：本源 id 固定 100103，与造源工坊测试源（100203）区分。
  * 约定：脚本顶层定义 source 对象；方法集与 CatalogueSource 对齐。
  */
 
@@ -85,7 +89,7 @@ function cacheGet(url) {
 
 var source = {
   meta: function () {
-    return { id: 100103, name: '瓜子漫画', lang: 'zh', version: 2 };
+    return { id: 100103, name: '瓜子漫画', lang: 'zh', version: 3 };
   },
 
   /** v2 筛选器声明（对齐 .kt Filters.kt 五筛选器 + Header，全静态） */
@@ -303,7 +307,8 @@ var source = {
       };
       var tags = elText(firstOf(doc, 'p.mobile-comic-tags'));
       if (tags !== '') {
-        var words = tags.split(/[\s,，、]+/);
+        // v3: 站点用 " / " 作分隔符，补 / 与 · 避免把斜杠当成独立标签
+        var words = tags.split(/[\s,，、/·]+/);
         for (var i = 0; i < words.length; i++) {
           if (words[i] !== '') {
             out.genre.push(words[i]);
@@ -340,7 +345,20 @@ var source = {
     return this.detailHtml(manga.url).then(function (html) {
       var doc = parseHtml(html);
       var out = [];
-      var links = doc.querySelectorAll('section.mobile-comic-all-chapters div.mobile-chapter-grid a');
+      // v3: 站点在两套 DOM 间切换过，逐个候选取命中最多的一组，避免改版期抓空
+      var candidates = [
+        'section.mobile-comic-all-chapters div.mobile-chapter-grid a',
+        '#chapters > div.all-chapter-grid > a',
+        '.all-chapter-grid a',
+        '.mobile-chapter-grid a'
+      ];
+      var links = [];
+      for (var c = 0; c < candidates.length; c++) {
+        var trial = doc.querySelectorAll(candidates[c]);
+        if (trial.length > links.length) {
+          links = trial;
+        }
+      }
       for (var i = 0; i < links.length; i++) {
         var a = links[i];
         var href = a.getAttribute('href') || '';
@@ -349,7 +367,11 @@ var source = {
           continue;
         }
         var num = 0;
+        // v3: 兼容「第X话」与站点实际用的「334 标题」两种格式
         var m = name.match(/第\s*([0-9.]+)\s*[话話回]/);
+        if (!m) {
+          m = name.match(/^\s*([0-9]+(?:\.[0-9]+)?)/);
+        }
         if (m) {
           num = parseFloat(m[1]) || 0;
         } else {
@@ -378,10 +400,15 @@ var source = {
     return this.http(curl).then(function (r) {
       var doc = parseHtml(r.body);
       var out = [];
-      var sec = doc.querySelector('section[data-reader-images]');
-      var imgs = sec ? sec.querySelectorAll('img') : [];
+      // v3: 优先精确正文图（避免把封面/推荐位混入正文）；旧结构回退到 section 内全部 img
+      var imgs = doc.querySelectorAll('img.reading-image, section[data-reader-images] img.reading-image');
+      if (imgs.length === 0) {
+        var sec = doc.querySelector('section[data-reader-images]');
+        imgs = sec ? sec.querySelectorAll('img') : [];
+      }
       for (var i = 0; i < imgs.length; i++) {
-        var src = imgs[i].getAttribute('src') || imgs[i].getAttribute('data-src') || '';
+        var src = imgs[i].getAttribute('src') || imgs[i].getAttribute('data-src') ||
+          imgs[i].getAttribute('data-original') || imgs[i].getAttribute('data-lazy-src') || '';
         if (!src) {
           continue;
         }
