@@ -95,12 +95,19 @@ function respond(callId, payload) {
 }
 
 const bridgeLogs = [];
+const resultWaiters = {}; // runtime.html boot 时 bind+freeze onResult；必须是固定 dispatcher
 const mohenBridge = {
   httpGet: (callId, url, headersJson, optsJson) => execHttp(callId, 'GET', url, '', headersJson, optsJson),
   httpPost: (callId, url, body, headersJson, optsJson) => execHttp(callId, 'POST', url, body, headersJson, optsJson),
   prefsGet,
   prefsSet,
-  onResult: () => {},
+  onResult: (cid, payloadJson) => {
+    const waiter = resultWaiters[cid];
+    if (waiter) {
+      delete resultWaiters[cid];
+      waiter(payloadJson);
+    }
+  },
   log: (msg) => bridgeLogs.push(String(msg)),
 };
 
@@ -136,15 +143,14 @@ prefsDisk['p100207'] = {
 console.log('== UI 保存账密 + imageQuality=low + channel=2（p100207.json） ==');
 
 // ===== invoke fetchPopularManga（调试台等价路径） =====
-let invokeResolve;
-const resultPromise = new Promise((res) => { invokeResolve = res; });
-const origOnResult = mohenBridge.onResult;
-mohenBridge.onResult = (callId, payloadJson) => {
-  const env = JSON.parse(payloadJson);
-  console.log('== invoke 结果 ==');
-  console.log(JSON.stringify(env).substring(0, 400));
-  invokeResolve(env);
-};
+const resultPromise = new Promise((res) => {
+  resultWaiters['c1'] = (payloadJson) => {
+    const env = JSON.parse(payloadJson);
+    console.log('== invoke 结果 ==');
+    console.log(JSON.stringify(env).substring(0, 400));
+    res(env);
+  };
+});
 window.__mohenHost.invoke('c1', 'p100207', 'fetchPopularManga', '[1]');
 
 resultPromise.then((env) => {
@@ -184,7 +190,7 @@ resultPromise.then((env) => {
   httpLog.length = 0;
   prefsDisk['p100207'].channel = '1';
   const p2 = new Promise((res) => {
-    mohenBridge.onResult = (callId, payloadJson) => res(JSON.parse(payloadJson));
+    resultWaiters['c2'] = (payloadJson) => res(JSON.parse(payloadJson));
   });
   window.__mohenHost.invoke('c2', 'p100207', 'fetchPopularManga', '[1]');
   p2.then((env2) => {
@@ -208,7 +214,7 @@ resultPromise.then((env) => {
     prefsDisk['p100207'].channel = '2';
     prefsDisk['p100207'].blocklist = '爱情，禁词';
     const p3 = new Promise((res) => {
-      mohenBridge.onResult = (callId, payloadJson) => res(JSON.parse(payloadJson));
+      resultWaiters['c3'] = (payloadJson) => res(JSON.parse(payloadJson));
     });
     window.__mohenHost.invoke('c3', 'p100207', 'fetchPopularManga', '[1]');
     p3.then((env3) => {

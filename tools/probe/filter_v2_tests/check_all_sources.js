@@ -138,6 +138,8 @@ function createLiveHarness() {
   }
   const prefsStore = {};
   const bridgeLogs = [];
+  /** invoke 的 callId -> resolver；onResult dispatcher 按 id 精确派发，避免并发串扰 */
+  const resultWaiters = {};
 
   const mohenBridge = {
     httpGet: (callId, url, headersJson, optsJson) => {
@@ -193,7 +195,21 @@ function createLiveHarness() {
       }
       window.__mohenHost.onHttpResult(callId, JSON.stringify({ ok: true, data: null }));
     },
-    onResult: () => {
+    /**
+     * 稳定 dispatcher：runtime.html 在 boot 时执行
+     *   bridgeOnResult = mohenBridge.onResult.bind(mohenBridge)  // :26
+     *   Object.freeze(mohenBridge)                              // :29
+     * 内部一律调用 boot 时捕获的绑定引用。若像旧版那样在 invoke() 里
+     * 重设 mohenBridge.onResult，因对象已冻结赋值静默失败，callback 永不触发，
+     * 所有 invoke 挂起直到 SRC_TIMEOUT → 假 ✗。这里改为固定 dispatcher，
+     * 按 callId 从 resultWaiters 取 resolver 派发。
+     */
+    onResult: (cid, payloadJson) => {
+      const waiter = resultWaiters[cid];
+      if (waiter) {
+        delete resultWaiters[cid];
+        waiter(JSON.parse(payloadJson));
+      }
     },
     log: (msg) => bridgeLogs.push(String(msg))
   };
@@ -208,14 +224,17 @@ function createLiveHarness() {
   return {
     bridgeLogs: bridgeLogs,
     loadPlugin(pid, file) {
-      window.__mohenHost.loadPlugin(pid,
-        fs.readFileSync(path.join(PLUGINS_DIR, file), 'utf8'));
+      this.loadPluginCode(pid, fs.readFileSync(path.join(PLUGINS_DIR, file), 'utf8'));
+    },
+    /** 直接装载源码（离线回归用，不依赖 plugins-dist 文件） */
+    loadPluginCode(pid, code) {
+      window.__mohenHost.loadPlugin(pid, code);
     },
     invoke(pid, method, args) {
       seq += 1;
       const callId = 'c' + seq;
       return new Promise((res) => {
-        mohenBridge.onResult = (cid, payloadJson) => res(JSON.parse(payloadJson));
+        resultWaiters[callId] = res;
         window.__mohenHost.invoke(callId, pid, method, JSON.stringify(args || []));
       });
     }
@@ -383,7 +402,12 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error('FATAL', e);
-  process.exit(1);
-});
+/** 导出 harness 供离线回归（verify_harness.js）复用；直接运行时才执行全源实网扫描 */
+module.exports = { createLiveHarness };
+
+if (require.main === module) {
+  main().catch((e) => {
+    console.error('FATAL', e);
+    process.exit(1);
+  });
+}

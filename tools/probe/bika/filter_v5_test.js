@@ -69,12 +69,19 @@ function respond(callId, payload) {
   setImmediate(() => window.__mohenHost.onHttpResult(callId, JSON.stringify(payload)));
 }
 
+const resultWaiters = {}; // runtime.html boot 时 bind+freeze；onResult 必须是固定 dispatcher
 const mohenBridge = {
   httpGet: (callId, url, headersJson, optsJson) => execHttp(callId, 'GET', url, '', headersJson, optsJson),
   httpPost: (callId, url, body, headersJson, optsJson) => execHttp(callId, 'POST', url, body, headersJson, optsJson),
   prefsGet,
   prefsSet,
-  onResult: () => {},
+  onResult: (cid, payloadJson) => {
+    const waiter = resultWaiters[cid];
+    if (waiter) {
+      delete resultWaiters[cid];
+      waiter(JSON.parse(payloadJson));
+    }
+  },
   log: (msg) => bridgeLogs.push(String(msg)),
 };
 
@@ -95,7 +102,7 @@ function invoke(method, argsJson) {
   invokeSeq += 1;
   const callId = 'c' + invokeSeq;
   return new Promise((res) => {
-    mohenBridge.onResult = (cid, payloadJson) => res(JSON.parse(payloadJson));
+    resultWaiters[callId] = res;
     window.__mohenHost.invoke(callId, 'p100207', method, argsJson);
   });
 }

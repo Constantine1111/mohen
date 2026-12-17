@@ -45,6 +45,8 @@ function httpText(url, method, body, headers, depth) {
 
 const html = fs.readFileSync(RUNTIME, 'utf8');
 const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+/** runtime.html boot 时 bind+freeze mohenBridge；onResult 必须是固定 dispatcher */
+const resultWaiters = {};
 const mohenBridge = {
   httpGet: (callId, url, headersJson) => {
     httpText(url, 'GET', null, JSON.parse(headersJson || '{}'))
@@ -66,7 +68,13 @@ const mohenBridge = {
   prefsSet: (callId) => {
     window.__mohenHost.onHttpResult(callId, JSON.stringify({ ok: true, data: null }));
   },
-  onResult: () => {},
+  onResult: (cid, payloadJson) => {
+    const waiter = resultWaiters[cid];
+    if (waiter) {
+      delete resultWaiters[cid];
+      waiter(JSON.parse(payloadJson));
+    }
+  },
   log: (m) => console.log('  [log]', String(m).substring(0, 120))
 };
 const window = { mohenBridge: mohenBridge };
@@ -80,7 +88,7 @@ function invoke(method, args) {
   seq += 1;
   const callId = 'c' + seq;
   return new Promise((res) => {
-    mohenBridge.onResult = (cid, payloadJson) => res(JSON.parse(payloadJson));
+    resultWaiters[callId] = res;
     window.__mohenHost.invoke(callId, pid, method, JSON.stringify(args || []));
   });
 }

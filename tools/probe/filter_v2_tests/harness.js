@@ -20,6 +20,8 @@ function fixture(name) {
 function createHarness(routes) {
   const httpLog = [];
   const bridgeLogs = [];
+  /** callId -> resolver；onResult 必须在 boot(freeze) 前固定为 dispatcher */
+  const resultWaiters = {};
 
   function respond(callId, payload) {
     setImmediate(() => window.__mohenHost.onHttpResult(callId, JSON.stringify(payload)));
@@ -56,7 +58,15 @@ function createHarness(routes) {
       } catch (e) { v = null; }
       respond(callId, { ok: true, data: v });
     },
-    onResult: () => {},
+    /** runtime.html 在 boot 时 bind+freeze 本对象；invoke 里重设 onResult 会静默失败导致挂起。
+     *  改为固定 dispatcher，按 callId 派发到 resultWaiters。 */
+    onResult: (cid, payloadJson) => {
+      const waiter = resultWaiters[cid];
+      if (waiter) {
+        delete resultWaiters[cid];
+        waiter(JSON.parse(payloadJson));
+      }
+    },
     log: (msg) => bridgeLogs.push(String(msg)),
   };
 
@@ -78,7 +88,7 @@ function createHarness(routes) {
       seq += 1;
       const callId = 'c' + seq;
       return new Promise((res) => {
-        mohenBridge.onResult = (cid, payloadJson) => res(JSON.parse(payloadJson));
+        resultWaiters[callId] = res;
         window.__mohenHost.invoke(callId, pid, method, JSON.stringify(args || []));
       });
     },

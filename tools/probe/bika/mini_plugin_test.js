@@ -3,6 +3,7 @@ const fs = require('fs');
 
 const bridgeLogs = [];
 const calls = [];
+const resultWaiters = {}; // runtime.html boot 时 bind+freeze；onResult 必须是固定 dispatcher
 const mohenBridge = {
   prefsGet: (callId, pid, key, defJson) => {
     calls.push({ op: 'prefsGet', pid, key, defJson });
@@ -13,7 +14,13 @@ const mohenBridge = {
   prefsSet: () => {},
   httpGet: () => {},
   httpPost: () => {},
-  onResult: () => {},
+  onResult: (cid, payloadJson) => {
+    const waiter = resultWaiters[cid];
+    if (waiter) {
+      delete resultWaiters[cid];
+      waiter(JSON.parse(payloadJson));
+    }
+  },
   log: (m) => bridgeLogs.push(String(m)),
 };
 
@@ -27,12 +34,12 @@ boot(window, mohenBridge);
 const miniCode = "var source = { probe: function () { return mochen.prefs.get('k', 'DEF').then(function (v) { return 'value=' + v; }); } };";
 window.__mohenHost.loadPlugin('pX', miniCode);
 
-let done;
-const p = new Promise((res) => { done = res; });
-mohenBridge.onResult = (callId, payloadJson) => {
-  console.log('onResult:', payloadJson);
-  done(JSON.parse(payloadJson));
-};
+const p = new Promise((res) => {
+  resultWaiters['c1'] = (env) => {
+    console.log('onResult:', JSON.stringify(env));
+    res(env);
+  };
+});
 window.__mohenHost.invoke('c1', 'pX', 'probe', '[]');
 p.then((env) => {
   console.log('calls:', JSON.stringify(calls));
