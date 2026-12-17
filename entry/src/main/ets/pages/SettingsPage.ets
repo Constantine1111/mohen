@@ -9,7 +9,7 @@ import { AutoUpdateConfig, AutoUpdateService } from '../common/AutoUpdateService
 import { SourceManager } from '../source/SourceManager';
 import { showToast } from '../common/Toast';
 import { GlassModal } from '../components/Glass';
-import { LocalEventBus, EVENT_SHOW_ONBOARDING } from '../common/EventBus';
+import { LocalEventBus, EVENT_INCOGNITO_CHANGED, EVENT_SHOW_ONBOARDING } from '../common/EventBus';
 
 interface SettingEntry {
   title: string;
@@ -23,11 +23,15 @@ export struct SettingsPage {
   @State sourceCount: number = 0;
   @State readerMode: string = 'webtoon';
   @State appTheme: string = 'system';
+  @State incognitoMode: boolean = false;
   /** 前台自动检查更新间隔（0=关闭 / 6 / 12 / 24 小时） */
   @State autoUpdateInterval: number = 0;
   @State aboutVisible: boolean = false;
   @State backupVisible: boolean = false;
   @State backupBusy: boolean = false;
+  private incognitoListener: () => void = (): void => {
+    this.incognitoMode = AppStorage.get<boolean>('incognitoMode') === true;
+  };
 
   aboutToAppear(): void {
     this.sourceCount = SourceManager.getSources().length;
@@ -39,6 +43,7 @@ export struct SettingsPage {
     if (theme === 'light' || theme === 'dark') {
       this.appTheme = theme;
     }
+    this.incognitoMode = AppStorage.get<boolean>('incognitoMode') === true;
     const ctx = this.getUIContext().getHostContext();
     if (ctx !== undefined) {
       const cfg: AutoUpdateConfig = AutoUpdateService.load(ctx);
@@ -51,6 +56,17 @@ export struct SettingsPage {
     } catch (e) {
       this.versionName = '';
     }
+    LocalEventBus.on(EVENT_INCOGNITO_CHANGED, this.incognitoListener);
+  }
+
+  aboutToDisappear(): void {
+    LocalEventBus.off(EVENT_INCOGNITO_CHANGED, this.incognitoListener);
+  }
+
+  private setIncognitoMode(isOn: boolean): void {
+    this.incognitoMode = isOn;
+    AppStorage.setOrCreate('incognitoMode', isOn);
+    LocalEventBus.emit(EVENT_INCOGNITO_CHANGED);
   }
 
   /** 切换默认阅读模式（AppStorage 全局生效，阅读器 @StorageLink 同步） */
@@ -243,6 +259,43 @@ export struct SettingsPage {
               } else {
                 this.setAppTheme('system');
               }
+            })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.surface_translucent'))
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+        .borderRadius(16)
+        .border({ width: 0.5, color: $r('app.color.surface_border') })
+        .shadow({
+          radius: 10,
+          color: $r('app.color.shadow_soft'),
+          offsetX: 0,
+          offsetY: 4
+        })
+        .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+
+        Row({ space: 12 }) {
+          Column({ space: 2 }) {
+            Text('无痕浏览')
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+              .width('100%')
+            Text('阅读不写入历史、进度与已读状态')
+              .fontSize(11)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.incognitoMode })
+            .selectedColor($r('app.color.accent'))
+            .onChange((isOn: boolean) => {
+              if (isOn === this.incognitoMode) {
+                return;
+              }
+              this.setIncognitoMode(isOn);
             })
         }
         .width('100%')

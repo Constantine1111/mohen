@@ -28,7 +28,7 @@ import { display, window } from '@kit.ArkUI';
 import { ImageFetcher } from '../common/ImageFetcher';
 import { DownloadManager, IMAGE_EXTS } from '../common/DownloadManager';
 import { AppBreakpoint, BreakpointListener, BreakpointManager } from '../common/BreakpointManager';
-import { LocalEventBus, EVENT_HISTORY_CHANGED } from '../common/EventBus';
+import { LocalEventBus, EVENT_HISTORY_CHANGED, EVENT_INCOGNITO_CHANGED } from '../common/EventBus';
 import {
   chapterToSChapter,
   getAdjacentChapter,
@@ -70,6 +70,8 @@ export struct ReaderScreen {
   @StorageLink('readerOrientation') readerOrientation: string = 'auto';
   /** ltr 从左到右 / rtl 从右到左（日漫右开本：paged 模式页序反转渲染+点击分区反转） */
   @StorageLink('readerDirection') readerDirection: string = 'ltr';
+  /** 无痕浏览：不写阅读历史、不更新进度、不标已读 */
+  @StorageLink('incognitoMode') @Watch('onIncognitoChanged') incognitoMode: boolean = false;
   /** 阅读内容宽度（sm 全宽 / md 70% / lg 56%，大屏限宽居中） */
   @State contentWidth: string = '100%';
   private chapterId: number = 0;
@@ -100,6 +102,24 @@ export struct ReaderScreen {
     this.flushReadDuration();
     /** 退出阅读器恢复系统方向（进入时可能锁定竖屏/横屏） */
     this.setWindowOrientation(window.Orientation.UNSPECIFIED);
+  }
+
+  /** 无痕开关切换：开启即丢弃未落库时长；关闭后从当前时刻重新计时，不追溯补记无痕期间的阅读 */
+  private onIncognitoChanged(): void {
+    if (this.disposed) {
+      return;
+    }
+    if (this.incognitoMode) {
+      // 开启无痕：丢弃此前未落库的时长，清续读恢复点
+      this.chapterOpenAt = 0;
+      this.pendingRestoreIndex = -1;
+      return;
+    }
+    // 关闭无痕：仅从当前时刻重新计时；后续翻页/切章/退出由既有链路正常写进度与历史。
+    // 不追溯补记无痕期间读过的章节（含当前章），保持"不留痕"语义一致。
+    if (this.chapter.id > 0 && !this.loading) {
+      this.chapterOpenAt = Date.now();
+    }
   }
 
   /** 屏幕方向偏好 → window.Orientation */
@@ -150,8 +170,8 @@ export struct ReaderScreen {
         return;
       }
       this.manga = m;
-      /** 续读：上次阅读进度有效（0 < lastPageRead < 页数）时恢复到该页 */
-      const restore: number = c.lastPageRead;
+      /** 续读：上次阅读进度有效（0 < lastPageRead < 页数）时恢复到该页；无痕模式不读旧进度 */
+      const restore: number = this.incognitoMode ? 0 : c.lastPageRead;
       this.pendingRestoreIndex = -1;
       /** 离线优先（v0.10 Phase B）：download 表有 done 记录直接读本地文件，不走网络管线 */
       const offline: ReaderPage[] | null = await this.buildOfflinePages(chapterId);
@@ -186,11 +206,17 @@ export struct ReaderScreen {
         }
       }
       this.menuVisible = false;
-      await markChapterRead(chapterId, true);
-      await upsertHistory(c.mangaId, chapterId, Date.now(), 0);
-      this.chapterOpenAt = Date.now();
+      if (!this.incognitoMode) {
+        await markChapterRead(chapterId, true);
+        await upsertHistory(c.mangaId, chapterId, Date.now(), 0);
+        this.chapterOpenAt = Date.now();
+      } else {
+        this.chapterOpenAt = 0;
+      }
       await this.refreshNeighbors();
-      LocalEventBus.emit(EVENT_HISTORY_CHANGED);
+      if (!this.incognitoMode) {
+        LocalEventBus.emit(EVENT_HISTORY_CHANGED);
+      }
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(0x0000, 'MohenReader', `loadChapter ${chapterId} failed: ${err.message}`);
@@ -254,6 +280,10 @@ export struct ReaderScreen {
 
   /** 把当前章节的阅读时长落库（切章/退出时调用；用 chapterOpenAt==0 防重） */
   private flushReadDuration(): void {
+    if (this.incognitoMode) {
+      this.chapterOpenAt = 0;
+      return;
+    }
     if (this.chapterOpenAt === 0 || this.chapter.id === 0) {
       return;
     }
@@ -390,7 +420,7 @@ export struct ReaderScreen {
 
   private onPageChanged(index: number): void {
     this.currentPageIndex = index;
-    if (this.chapter.id > 0) {
+    if (!this.incognitoMode && this.chapter.id > 0) {
       updateLastPageRead(this.chapter.id, index).catch(() => {
       });
     }
@@ -855,6 +885,11 @@ export struct ReaderScreen {
             .fontColor('#99FFFFFF')
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.incognitoMode) {
+            Text('无痕浏览中')
+              .fontSize(11)
+              .fontColor($r('app.color.accent'))
+          }
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -992,6 +1027,32 @@ export struct ReaderScreen {
             })
         }
         .width('100%')
+
+        Row({ space: 12 }) {
+          Column({ space: 2 }) {
+            Text('无痕浏览')
+              .fontSize(14)
+              .fontColor(Color.White)
+              .width('100%')
+            Text('不记录历史、进度与已读状态')
+              .fontSize(11)
+              .fontColor('#99FFFFFF')
+              .width('100%')
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.incognitoMode })
+            .selectedColor($r('app.color.accent'))
+            .onChange((isOn: boolean) => {
+              if (isOn === this.incognitoMode) {
+                return;
+              }
+              this.incognitoMode = isOn;
+              LocalEventBus.emit(EVENT_INCOGNITO_CHANGED);
+            })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 14, bottom: 24 })

@@ -16,6 +16,8 @@ export const EVENT_SWITCH_TAB: string = 'switch_tab';
 export const EVENT_SHOW_ONBOARDING: string = 'show_onboarding';
 /** App 回到前台（EntryAbility.onForeground 广播；前台自动检查更新等订阅） */
 export const EVENT_APP_FOREGROUND: string = 'app_foreground';
+/** 无痕浏览开关变更（阅读器快捷开关 → 设置页同步） */
+export const EVENT_INCOGNITO_CHANGED: string = 'incognito_changed';
 
 export class LocalEventBus {
   private static listeners: Map<string, Array<() => void>> =

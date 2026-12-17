@@ -49,6 +49,7 @@ export default class EntryAbility extends UIAbility {
       PersistentStorage.persistProp('readerOrientation', 'auto');
       PersistentStorage.persistProp('readerDirection', 'ltr');
       PersistentStorage.persistProp('appTheme', 'system');
+      PersistentStorage.persistProp('incognitoMode', false);
       // persistProp 内部同步回填磁盘值，此处读到的即持久化主题；随后立即应用
       // （setColorMode 须在页面加载完成后调用；COLOR_MODE_NOT_SET = 跟随系统）
       try {
